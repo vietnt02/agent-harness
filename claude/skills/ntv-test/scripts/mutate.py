@@ -332,6 +332,8 @@ def main():
     ap.add_argument("--jobs", default="1", help="mutants run at once: a number, or auto (fits the machine); default 1")
     ap.add_argument("--python", default=sys.executable, help="interpreter with the repo's dependencies")
     a = ap.parse_args()
+    a.root = Path(str(a.root).strip())
+    a.archive = [x.strip() for x in a.archive] if a.archive else None
     if a.copy_only:
         if not a.archive:
             ap.error("--copy-only needs --archive")
@@ -343,9 +345,8 @@ def main():
     a.module = a.module.strip()
     a.tests = [t.strip() for t in a.tests if t.strip()]
     a.confirm_tests = [t.strip() for t in a.confirm_tests if t.strip()] if a.confirm_tests else None
-    a.root, a.out, a.python = Path(str(a.root).strip()), Path(str(a.out).strip()), a.python.strip()
+    a.out, a.python = Path(str(a.out).strip()), a.python.strip()
     a.diff = Path(str(a.diff).strip()) if a.diff else None
-    a.archive = [x.strip() for x in a.archive] if a.archive else None
     jobs_arg = str(a.jobs).strip().lower()
     if jobs_arg != "auto" and not jobs_arg.isdigit():
         ap.error("--jobs takes a number or auto")

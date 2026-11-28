@@ -154,6 +154,7 @@ function writesMainCheckout(command, cwd) {
   const cds = [];
   const sets = [];
   const made = new Set(); // paths a `worktree add` or `mkdir` earlier in the command makes
+  const mkdirs = new Set(); // those `mkdir` makes: plain dirs, part of whatever repo holds them
   const inScope = (scope, of) => scope === of || scope.startsWith(`${of}.`);
   const dirIn = (scope) => {
     let dir = cwd;
@@ -174,8 +175,8 @@ function writesMainCheckout(command, cwd) {
     return vars;
   };
   const mains = new Map();
-  // A dir that does not exist yet (one this command makes) is judged by its nearest existing ancestor:
-  // a new subdir of a main checkout is that checkout.
+  // A dir `mkdir` makes in this command is judged by its nearest existing ancestor: a new subdir of a main
+  // checkout is that checkout. A path `worktree add` makes is a linked worktree, wherever it sits.
   const existing = (dir) => {
     let d = dir;
     while (!fs.existsSync(d) && path.dirname(d) !== d) d = path.dirname(d);
@@ -183,7 +184,7 @@ function writesMainCheckout(command, cwd) {
   };
   const isMain = (dir) => {
     if (dir === null) return true;
-    if (!mains.has(dir)) mains.set(dir, !inScratchpad(dir) && isMainCheckout(existing(dir)));
+    if (!mains.has(dir)) mains.set(dir, !inScratchpad(dir) && isMainCheckout(mkdirs.has(dir) ? existing(dir) : dir));
     return mains.get(dir);
   };
   // One variable map per word of each `for` loop seen (`vars[X]` an array): [vars] when none.
@@ -206,7 +207,7 @@ function writesMainCheckout(command, cwd) {
     if (words[0] === 'mkdir') {
       for (const a of words.slice(1).filter((w) => !w.startsWith('-'))) {
         const to = expandVars(a, vars);
-        if (to !== null && (here !== null || absolute(to))) made.add(resolveDir(to, here));
+        if (to !== null && (here !== null || absolute(to))) { made.add(resolveDir(to, here)); mkdirs.add(resolveDir(to, here)); }
       }
       continue;
     }

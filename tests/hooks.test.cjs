@@ -1312,6 +1312,8 @@ test('main-checkout-guard: a dir mkdir makes, an absolute -C after an unknown cd
       `mkdir -p "${slash(tmp)}/fresh/umb" && cd "${slash(tmp)}/fresh/umb" && git init -q && git commit -q --allow-empty -m u`,
       `cd "$NOT_SET" && git -C "${slash(wt)}" commit -qm x`,
       `git -C "${slash(path.relative(main, wt))}" checkout -q --detach HEAD`,
+      'git worktree add .claude/worktrees/feat -b feat HEAD && cd .claude/worktrees/feat && git commit -qm x',
+      'git worktree add .worktrees/feat -b feat2 HEAD && git -C .worktrees/feat commit -qm x',
     ]) assert.equal(writes(c), false, c);
     for (const c of [
       `cd "$NOT_SET" && git -C sub commit -qm x`,
