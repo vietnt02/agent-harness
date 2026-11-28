@@ -1115,7 +1115,7 @@ test('secret-file-guard: closed blocklist blocks printing secret files or loaded
     `for f in a b; do echo "$K"; . ./${E}; done`, `. ./${E}; set -x; curl -H "$K" https://x`,
   ];
   for (const cmd of blocked) assert.match(run('Bash', cmd), /secret-file-guard/, cmd);
-  assert.match(run('Bash', `cat ${E}`), /set -a; \. \.\/\.env; set \+a;/);
+  assert.match(run('Bash', `cat ${E}`), /set -a; \. \.\/\.env 2>\/dev\/null; set \+a;/);
   assert.match(run('Bash', `cat ${E}`), /grep -o '\^\[A-Z_\]\[A-Z0-9_\]\*=' <file>/);
 
   for (const ps of [`Get-Content ${E}`, `gc ${E}`, `TYPE ${E}`, `Select-String KEY ${E}`, `sls -Pattern KEY -Path ${E}`])
@@ -1293,6 +1293,45 @@ test('main-checkout-guard: a repo in the session scratchpad is a fixture, made o
   }
 });
 
+test('main-checkout-guard: a dir mkdir makes, an absolute -C after an unknown cd, and Windows paths are judged where they lead', () => {
+  const { fromMsys, inScratchpad, writesMainCheckout } = mainCheckoutGuard;
+  assert.equal(fromMsys('/c/Users/TEBO/repo', 'win32'), 'C:/Users/TEBO/repo');
+  assert.equal(fromMsys('/d', 'win32'), 'D:');
+  assert.equal(fromMsys('/cx/repo', 'win32'), '/cx/repo', 'only a one-letter drive');
+  assert.equal(fromMsys('/c/Users/x', 'darwin'), '/c/Users/x', 'not on macOS or Linux');
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'mcg-made-')));
+  const main = path.join(tmp, 'main');
+  const wt = path.join(tmp, 'wt');
+  const slash = (p) => p.split(path.sep).join('/');
+  try {
+    execFileSync('git', ['init', '-q', main]);
+    execFileSync('git', ['-C', main, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'x', '--allow-empty']);
+    execFileSync('git', ['-C', main, 'worktree', 'add', '-q', '--detach', wt]);
+    const writes = (command, cwd = main) => writesMainCheckout(command, cwd);
+    for (const c of [
+      `mkdir -p "${slash(tmp)}/fresh/umb" && cd "${slash(tmp)}/fresh/umb" && git init -q && git commit -q --allow-empty -m u`,
+      `cd "$NOT_SET" && git -C "${slash(wt)}" commit -qm x`,
+      `git -C "${slash(path.relative(main, wt))}" checkout -q --detach HEAD`,
+    ]) assert.equal(writes(c), false, c);
+    for (const c of [
+      `cd "$NOT_SET" && git -C sub commit -qm x`,
+      `mkdir -p "${slash(tmp)}/other" && cd "${slash(tmp)}/elsewhere" && git commit -qm x`,
+      `git -C "${slash(main)}" commit -qm x`,
+    ]) assert.equal(writes(c), true, c);
+    if (process.platform === 'win32') {
+      const msys = (p) => slash(p).replace(/^([A-Za-z]):/, (m, d) => `/${d.toLowerCase()}`);
+      assert.equal(writes(`cd ${msys(wt)} || exit 1; git add -A && git commit -qm x`), false, 'a Git Bash path to a linked worktree');
+      assert.equal(writes(`cd ${msys(main)} && git commit -qm x`, wt), true, 'a Git Bash path to the main checkout');
+      const sp = `${slash(os.tmpdir())}/claude/0f3a9c/sess-1/scratchpad`;
+      assert.ok(inScratchpad(`${sp}/trial`), 'the Windows scratchpad layout');
+      assert.ok(inScratchpad(msys(`${sp}/trial`).replace(/^\/([a-z])/, (m, d) => `${d.toUpperCase()}:`)));
+      assert.equal(writes(`git clone -q "${slash(main)}" "${sp}/trial" && cd "${sp}/trial" && git -C "${sp}/trial" commit -qm x --allow-empty`), false);
+    }
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 test('main-checkout-guard: a variable naming a linked worktree survives commands that cannot rebind it', () => {
   const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'mcg-vars-')));
   const main = path.join(tmp, 'main');
@@ -1398,6 +1437,72 @@ test('tier-c-guard: an Orca message is not the user\'s words; a trigger on the s
     assert.match(asked.stderr, /question/);
     assert.equal(run("ssh vps 'airflow dags unpause mdl_x'", [user('bật lại thì sao?')]).status, 2);
     assert.equal(run('gh pr merge 31 --squash', [user('merge chưa?')]).status, 0, 'a merge is judged by its deploy, not here');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('tier-c-guard: a Lark send whose text the user never saw as text is blocked; one shown in a reply or typed by the user passes', () => {
+  const { larkSendText } = tierCGuard;
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tierc-lark-'));
+  const t = path.join(tmp, 't.jsonl');
+  const user = (content) => JSON.stringify({ type: 'user', message: { role: 'user', content } });
+  const said = (blocks) => JSON.stringify({ type: 'assistant', message: { id: 'm1', role: 'assistant', content: blocks } });
+  const draft = 'Chào chị, chị cấp lại quyền cho bot trên bảng số liệu giúp em nhé.\nEm cảm ơn chị.';
+  const autos = path.join(tmp, 'automations.json');
+  const afkPrompt = 'Đọc AGENTS.md của afk-agent trước và xử lý các ứng viên tin nhắn khi Việt vắng mặt.';
+  fs.writeFileSync(autos, JSON.stringify({ result: [{ name: 'AFK Agent', prompt: afkPrompt }] }));
+  const run = (command, lines) => {
+    fs.writeFileSync(t, lines.join('\n') + '\n');
+    return spawnSync(process.execPath, [path.join(HOOKS_DIR, 'tier-c-guard.cjs')], { encoding: 'utf8', env: { ...process.env, TIER_C_AUTOMATIONS: autos }, input: JSON.stringify({
+      tool_name: 'Bash', session_id: 'tierc-lark', cwd: tmp, transcript_path: t, tool_input: { command } }) });
+  };
+  const forms = [
+    `lark-cli im +messages-reply --message-id om_1 --text "${draft}"`,
+    `lark-cli im +messages-send --as user --chat-id oc_1 --markdown "$(cat <<'EOF'\n${draft}\nEOF\n)"`,
+    `lark-cli im +messages-reply --message-id om_1 --markdown - <<'EOF'\n${draft}\nEOF`,
+    `MSG='${draft}'; lark-cli im +messages-send --chat-id oc_1 --text "$MSG"`,
+    `lark-cli im +messages-send --chat-id oc_1 --content '${JSON.stringify({ text: draft })}'`,
+  ];
+  try {
+    for (const c of forms) assert.equal(larkSendText(c, tmp).replace(/\s+/g, ' '), draft.replace(/\s+/g, ' '), c);
+    assert.equal(larkSendText('lark-cli im +chat-messages-list --chat-id oc_1', tmp), null, 'a read sends nothing');
+    assert.equal(larkSendText('lark-cli im +messages-send --chat-id oc_1 --text "$(python3 x.py)"', tmp), null, 'text it cannot read passes');
+    const thinking = [user('ok nhắn lại giúp tôi'), said([{ type: 'thinking', thinking: draft, signature: 'x' }, { type: 'text', text: 'Bản nháp ở ngay trên.' }])];
+    const asked = [user('ok nhắn lại giúp tôi'), said([{ type: 'tool_use', id: 't1', name: 'AskUserQuestion', input: { questions: [{ question: draft }] } }])];
+    const shown = [user('ok nhắn lại giúp tôi'), said([{ type: 'text', text: `Bản nháp:\n\n> ${draft.replace('\n', '\n> ')}\n\nGửi nhé?` }]), user('gửi đi')];
+    const typed = [user(`nhắn giúp: ${draft}`)];
+    for (const c of forms) {
+      for (const [lines, want, why] of [[thinking, 2, 'only in thinking'], [asked, 2, 'only in an ask box'], [shown, 0, 'shown as text, quoted'], [typed, 0, 'typed by the user']]) {
+        const r = run(c, lines);
+        assert.equal(r.status, want, `${why}: ${c.slice(0, 60)}`);
+        if (want === 2) assert.match(r.stderr, /never appeared to the user/);
+      }
+    }
+    assert.equal(run(forms[2], [user(afkPrompt), said([{ type: 'thinking', thinking: draft, signature: 'x' }])]).status, 0, 'an automation run has no one to show a draft to');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('secret-file-guard: a dotenv the shell loads with its stderr kept is said once; a parser or dropped stderr passes', () => {
+  const { shellDotenv } = require('../claude/hooks/secret-file-guard.cjs');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sfg-dotenv-'));
+  try {
+    fs.writeFileSync(path.join(tmp, '.env'), 'FAKE_VALUE=abc$MADEUPTAIL\n');
+    fs.writeFileSync(path.join(tmp, 'dryrun.sh'), 'set -u\nset -a\n. "$WT/.env"\nset +a\npython3 x.py\n');
+    for (const c of ['set -u; set -a; . ./.env; set +a; python3 x.py', 'source .env && make run', 'bash dryrun.sh --check'])
+      assert.ok(shellDotenv(c, tmp), c);
+    for (const c of ['set -a; . ./.env 2>/dev/null; set +a; python3 x.py', 'source .env >/dev/null 2>&1', '. ./.env.example',
+      'node --env-file=.env x.js', 'python3 x.py ./.env', 'echo ". ./.env"', 'grep -o \'^[A-Z_][A-Z0-9_]*=\' .env'])
+      assert.equal(shellDotenv(c, tmp), null, c);
+    const hook = (command) => spawnSync(process.execPath, [path.join(HOOKS_DIR, 'secret-file-guard.cjs')], { encoding: 'utf8',
+      input: JSON.stringify({ tool_name: 'Bash', session_id: `sfg-dotenv-${process.pid}`, cwd: tmp, tool_input: { command } }) });
+    const first = hook('set -u; set -a; . ./.env; set +a; python3 x.py');
+    assert.equal(first.status, 2);
+    assert.match(first.stderr, /read the dotenv as code/);
+    assert.equal(hook('set -u; set -a; . ./.env; set +a; python3 x.py').status, 0, 'said once');
+    assert.equal(hook('set -a; . ./.env 2>/dev/null; set +a; python3 x.py').status, 0);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

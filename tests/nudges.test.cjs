@@ -806,7 +806,7 @@ test('ask-format-guard: an ask with no text of the reply since the last tool res
     tool_input: { questions: [{ question: 'Chạy plan ~/.claude/plans/x/261126-a.md bằng autopilot chứ?' }] } };
   const first = hook('ask-format-guard.cjs', call);
   assert.equal(first.status, 2);
-  assert.match(first.stderr, /text right before the ask/);
+  assert.match(first.stderr, /last text of your reply/);
   assert.equal(hook('ask-format-guard.cjs', call).status, 0, 'the same ask sent again passes');
   fs.writeFileSync(transcript, [typed, text].map((r) => JSON.stringify(r)).join('\n') + '\n');
   assert.equal(hook('ask-format-guard.cjs', { ...call, session_id: sid('ask-context-2') }).status, 0, 'an ask after text passes');
@@ -868,7 +868,7 @@ test('ask-format-guard: a transcript that lags behind the ask is read again befo
     setTimeout(() => fs.appendFileSync(transcript, line(reply([{ type: 'tool_use', id: 'q9', name: 'AskUserQuestion', input: {} }]))), 200);
     const held = await bare;
     assert.equal(held.status, 2);
-    assert.match(held.stderr, /text right before the ask/);
+    assert.match(held.stderr, /last text of your reply/);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
@@ -995,4 +995,34 @@ test('heavy-reminder: each common heavy shape is recognised, each light one is n
   for (const c of ['npm run lint', 'npm run dev', 'yarn dev', 'npm run start', 'pnpm add lodash', 'npm --version', 'git status',
     'ls -la', 'bun', 'tsc --version', 'npm run build:watch', 'npm test -- --watch', 'npx jest --watch', 'npx vitest', 'vitest'])
     assert.equal(findHeavy(c), null, `took a light or long-running command for heavy: ${c}`);
+});
+
+test('orca-restart-nudge: a new runtime id since the last prompt of a session with workers is said once', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'orn-'));
+  const status = path.join(tmp, 'status.json');
+  const t = path.join(tmp, 't.jsonl');
+  const setRuntime = (id) => fs.writeFileSync(status, JSON.stringify({ result: { runtime: { runtimeId: id } } }));
+  const spawned = JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'b1', name: 'Bash',
+    input: { command: 'orca orchestration worker-start --run r1 --name "w1-x" --agent antigravity' } }] } });
+  const prompt = (sid) => spawnSync(process.execPath, [path.join(__dirname, '..', 'claude', 'hooks', 'orca-restart-nudge.cjs')], { encoding: 'utf8',
+    env: { ...process.env, ORCA_RESTART_STATUS: status, ORCA_RESTART_STATE_DIR: path.join(tmp, 'state') },
+    input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', session_id: sid, transcript_path: t }) }).stdout;
+  try {
+    fs.writeFileSync(t, JSON.stringify({ type: 'user', message: { content: 'giao worker giúp tôi' } }) + '\n');
+    setRuntime('rt-1');
+    assert.equal(prompt('s1'), '', 'no worker yet');
+    fs.appendFileSync(t, spawned + '\n');
+    assert.equal(prompt('s1'), '', 'first look stores the runtime');
+    assert.equal(prompt('s1'), '', 'same runtime');
+    setRuntime('rt-2');
+    assert.match(JSON.parse(prompt('s1')).hookSpecificOutput.additionalContext, /Orca restarted/);
+    assert.equal(prompt('s1'), '', 'said once per restart');
+    fs.writeFileSync(t, JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'dùng `orca orchestration worker-start` để giao' }] } }) + '\n');
+    setRuntime('rt-3');
+    assert.equal(prompt('s2'), '');
+    setRuntime('rt-4');
+    assert.equal(prompt('s2'), '', 'a reply naming the command started no worker');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });
