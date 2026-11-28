@@ -63,8 +63,10 @@ python3 -I ~/.claude/skills/ntv-test/scripts/mutate.py <scratch>/copy <scratch>/
   target). Dependencies come from `--python`; a repo whose tests need files the archive lacks makes
   the copy with `--copy-only`, installs into it, then runs without `--archive`. Every file is read
   as UTF-8; a run stopped mid-mutant is restored by the next one.
-- Mutants run in parallel lanes (`--jobs`, default fitted to the machine's cores and free RAM),
-  each test run capped by `--mem-mb` (default 2048). Only killed, killed_elsewhere, survived and
+- `--jobs auto` (or a number) runs mutants in parallel lanes, each a copy of the copy, fitted to the
+  machine's cores and free RAM; only for tests that share no fixed port, path or database (they fail on
+  each other, which reads as killed). Default one at a time. Each test run is capped by `--mem-mb`
+  (default 2048). Only killed, killed_elsewhere, survived and
   invalid are results; `timeout`, `memory`, `pytest exit <n>` and `unconfirmed` (a confirm run
   that measured nothing) are not, and the summary lists them.
 

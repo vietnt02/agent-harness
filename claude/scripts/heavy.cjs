@@ -40,7 +40,7 @@
  *      HEAVY_NOTE_EVERY (seconds, default 60),
  *      HEAVY_LOG (default ~/.cache/agent-harness/heavy-log.jsonl), HEAVY_LOG_MAX_BYTES (default 5242880).
  * State: <dir>/slot-<i>.json = { key, root, holders: [{ pid, since }] }; <dir>/wait-<pid>.json = { pid,
- * key, since }, a waiting command's ticket; <dir>/.lock, a short mutex.
+ * key, since, seen }, a waiting command's ticket, rewritten at each look; <dir>/.lock, a short mutex.
  */
 const fs = require('fs');
 const os = require('os');
@@ -69,6 +69,7 @@ const LOG = process.env.HEAVY_LOG || path.join(os.homedir(), '.cache', 'agent-ha
 const LOG_MAX = Math.max(1, Number(process.env.HEAVY_LOG_MAX_BYTES) || 5 * 1024 * 1024);
 const LOCK = path.join(DIR, '.lock');
 const TICKET = path.join(DIR, `wait-${process.pid}.json`);
+const TICKET_STALE_MS = Math.max(60000, 10 * POLL_MS);
 const LOCK_STALE_MS = 30000;
 
 function topLevel(cwd) {
@@ -156,7 +157,9 @@ function tickets() {
     let t = null;
     try { t = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { /* half-written: its writer rewrites it */ }
     if (!t || !Number.isInteger(t.pid)) continue;
-    if (t.pid !== process.pid && !alive(t.pid)) drop(file);
+    // A waiter rewrites its ticket at each look: one unseen for TICKET_STALE_MS belongs to a process that
+    // died (its pid perhaps reused by another), and holds no place.
+    if (t.pid !== process.pid && (!alive(t.pid) || Date.now() - (t.seen || t.since) > TICKET_STALE_MS)) drop(file);
     else out.push(t);
   }
   return out.sort((a, b) => a.since - b.since || a.pid - b.pid);
@@ -175,7 +178,7 @@ function take(since) {
     drop(TICKET);
     return { file: own.file, others };
   }
-  if (!fs.existsSync(TICKET)) write(TICKET, { pid: process.pid, key: KEY, since });
+  write(TICKET, { pid: process.pid, key: KEY, since, seen: Date.now() });
   const held = new Set(slots.map((s) => s.slot.key));
   const queue = [...new Set(tickets().map((t) => t.key).filter((k) => !held.has(k)))];
   if (slots.length >= SLOTS || queue.indexOf(KEY) >= SLOTS - slots.length) {
@@ -277,7 +280,7 @@ async function main() {
       others = got.others;
       if (got.file) break;
       const waited = Date.now() - t0;
-      const held = `${got.busy.length}/${SLOTS} held by: ${got.busy.join(', ')}${got.ahead ? `; ${got.ahead} waiting ahead` : ''}`;
+      const held = `${got.busy.length}/${SLOTS} held${got.busy.length ? ` by: ${got.busy.join(', ')}` : ''}${got.ahead ? `; ${got.ahead} waiting ahead` : ''}`;
       if (waited >= MAX_WAIT_MS) {
         drop(TICKET);
         process.stderr.write(`heavy: waited ${Math.round(waited / 1000)}s for a slot (${held}); running without a slot\n`);

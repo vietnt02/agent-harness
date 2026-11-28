@@ -174,9 +174,16 @@ function writesMainCheckout(command, cwd) {
     return vars;
   };
   const mains = new Map();
+  // A dir that does not exist yet (one this command makes) is judged by its nearest existing ancestor:
+  // a new subdir of a main checkout is that checkout.
+  const existing = (dir) => {
+    let d = dir;
+    while (!fs.existsSync(d) && path.dirname(d) !== d) d = path.dirname(d);
+    return d;
+  };
   const isMain = (dir) => {
     if (dir === null) return true;
-    if (!mains.has(dir)) mains.set(dir, !inScratchpad(dir) && isMainCheckout(dir));
+    if (!mains.has(dir)) mains.set(dir, !inScratchpad(dir) && isMainCheckout(existing(dir)));
     return mains.get(dir);
   };
   // One variable map per word of each `for` loop seen (`vars[X]` an array): [vars] when none.

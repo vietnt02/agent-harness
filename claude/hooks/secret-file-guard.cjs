@@ -498,10 +498,15 @@ const inspectionNote = (hit) =>
   'env keys (`--format \'{{range .Config.Env}}{{println (index (split . "=") 0)}}{{end}}\'`), or a hash (`| sha256sum | cut -c1-12`).';
 
 // A dotenv the shell loads (`source`/`.`) with its stderr kept, in the command or a script it runs, or null.
+const NULL_DEV = /^(\/dev\/null|NUL|\$null)$/i;
 const DROPS_STDERR = (w) => w.some((a, k) => /^(2>|&>)(\/dev\/null|NUL|\$null)$/i.test(a) ||
-  (/^(2|&)>$/.test(a) && /^(\/dev\/null|NUL)$/i.test(w[k + 1] || '')) || (a === '2>&1' && w.slice(0, k).some((b) => /^1?>(\/dev\/null|NUL)$/i.test(b))));
+  (/^(2|&)>$/.test(a) && NULL_DEV.test(w[k + 1] || '')) ||
+  (a === '2>&1' && w.slice(0, k).some((b, j) => /^1?>(\/dev\/null|NUL)$/i.test(b) || (/^1?>$/.test(b) && NULL_DEV.test(w[j + 1] || '')))));
+// A `{ …; }` or `( … )` group whose stderr goes to null drops it for every load inside.
+const GROUP_DROPS = /[})]\s*(2|&)>\s*(\/dev\/null|NUL)\b/i;
 function shellDotenv(command, cwd) {
   for (const text of [command, ...scriptsRun(command, cwd || process.cwd()).map((x) => x.text)]) {
+    if (GROUP_DROPS.test(text)) continue;
     for (const words of commands(text)) {
       const w = program(words);
       const name = (w[0] || '').replace(/^.*[\\/]/, '');

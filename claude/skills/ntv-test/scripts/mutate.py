@@ -10,8 +10,10 @@ survived: timeout, memory (a test run passed --mem-mb, as a mutant that loops fo
 `pytest exit <n>` (a crash); a survivor whose confirm run is one of those is `unconfirmed`.
 
 --archive <repo> <rev> makes the copy itself (`git archive`, a symlink that cannot be made on this
-machine becomes a copy of its target). --jobs N runs N mutants at once, each in its own copy of the
-copy; the default fits the machine (cores - 1, and half the free RAM at start over --mem-mb).
+machine becomes a copy of its target). --jobs N (or auto: cores - 1, at most half the free RAM at start
+over --mem-mb) runs N mutants at once, each in its own copy of the copy; default 1, since lanes share the
+machine and tests that use a fixed port, path or database fail on each other, which reads as killed. A lane
+whose tests do not import the module from its own copy (an install that points at the first copy) is dropped.
 Every file is read and written as UTF-8. A run stopped mid-mutant (a kill, a restart) leaves the
 module's original as <module>.mutate-orig: the next run restores it and goes on.
 
@@ -252,7 +254,7 @@ def run_tests(root, python, tests, timeout, module_path, mem):
 def make_copy(root, repo, rev):
     """`git archive <rev>` of `repo` into `root`; a symlink this machine cannot make becomes a copy."""
     if root.exists() and any(root.iterdir()):
-        sys.exit(f"--archive: {root} is not empty")
+        sys.exit(f"--archive: {root} is not empty: to run again on this copy, drop --archive")
     root.mkdir(parents=True, exist_ok=True)
     p = subprocess.Popen(["git", "-C", str(repo), "archive", rev], stdout=subprocess.PIPE)
     links = []
@@ -327,7 +329,7 @@ def main():
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--timeout", type=int, default=90, help="seconds per test run")
     ap.add_argument("--mem-mb", type=int, default=2048, help="memory cap per test-run process, MB (0: none)")
-    ap.add_argument("--jobs", type=int, help="mutants run at once (default: fits the machine)")
+    ap.add_argument("--jobs", default="1", help="mutants run at once: a number, or auto (fits the machine); default 1")
     ap.add_argument("--python", default=sys.executable, help="interpreter with the repo's dependencies")
     a = ap.parse_args()
     if a.copy_only:
@@ -341,6 +343,12 @@ def main():
     a.module = a.module.strip()
     a.tests = [t.strip() for t in a.tests if t.strip()]
     a.confirm_tests = [t.strip() for t in a.confirm_tests if t.strip()] if a.confirm_tests else None
+    a.root, a.out, a.python = Path(str(a.root).strip()), Path(str(a.out).strip()), a.python.strip()
+    a.diff = Path(str(a.diff).strip()) if a.diff else None
+    a.archive = [x.strip() for x in a.archive] if a.archive else None
+    jobs_arg = str(a.jobs).strip().lower()
+    if jobs_arg != "auto" and not jobs_arg.isdigit():
+        ap.error("--jobs takes a number or auto")
     mem = max(0, a.mem_mb) * 1024 * 1024
 
     root = a.root.resolve()
@@ -360,7 +368,7 @@ def main():
         sentinel.unlink()
         print(f"restored {a.module} from {sentinel.name}, left by a run that was stopped", file=sys.stderr)
     original_bytes = path.read_bytes()
-    original = original_bytes.decode("utf-8")
+    original = original_bytes.decode("utf-8-sig")  # a BOM is no source; the restore writes the bytes back
     tree = ast.parse(original)
     pts = points(tree)
     if a.diff:
@@ -371,7 +379,7 @@ def main():
     run = lambda lane, tests: run_tests(lane, a.python, tests, a.timeout, lane / rel, mem)
     random.Random(a.seed).shuffle(pts)
     chosen = pts[: a.n]
-    jobs = max(1, min(a.jobs or default_jobs(mem), max(1, len(chosen))))
+    jobs = max(1, min(default_jobs(mem) if jobs_arg == "auto" else int(jobs_arg), max(1, len(chosen))))
     # The extra lanes are copies of the copy, made before anything is mutated; a stopped run's are redone.
     lanes = [root]
     for i in range(1, jobs):
@@ -406,6 +414,19 @@ def main():
         path.write_text('raise RuntimeError("mutate canary")\n', encoding="utf-8")
         if run(root, a.tests)[0] == "survived":
             sys.exit(f"the tests do not import {a.module} from {root}")
+        # Each extra lane must import its own copy (an editable install points every lane at the first one):
+        # the first copy back to passing code, the lane's to the canary, its tests must fail.
+        path.write_text(ast.unparse(tree), encoding="utf-8")
+        for lane in lanes[1:]:
+            (lane / rel).write_text('raise RuntimeError("mutate canary")\n', encoding="utf-8")
+            own = run(lane, a.tests)[0] != "survived"
+            (lane / rel).write_bytes(original_bytes)
+            if not own:
+                print(f"lanes import {a.module} from {root}, not their own copy: running one at a time", file=sys.stderr)
+                for extra in lanes[1:]:
+                    shutil.rmtree(extra, ignore_errors=True)
+                lanes, jobs = [root], 1
+                break
         walk = list(ast.walk(tree))
         src_lines = original.splitlines()
         free = queue.Queue()

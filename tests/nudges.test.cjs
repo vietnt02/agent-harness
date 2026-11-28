@@ -806,7 +806,7 @@ test('ask-format-guard: an ask with no text of the reply since the last tool res
     tool_input: { questions: [{ question: 'Chạy plan ~/.claude/plans/x/261126-a.md bằng autopilot chứ?' }] } };
   const first = hook('ask-format-guard.cjs', call);
   assert.equal(first.status, 2);
-  assert.match(first.stderr, /last text of your reply/);
+  assert.match(first.stderr, /option's description/);
   assert.equal(hook('ask-format-guard.cjs', call).status, 0, 'the same ask sent again passes');
   fs.writeFileSync(transcript, [typed, text].map((r) => JSON.stringify(r)).join('\n') + '\n');
   assert.equal(hook('ask-format-guard.cjs', { ...call, session_id: sid('ask-context-2') }).status, 0, 'an ask after text passes');
@@ -868,7 +868,7 @@ test('ask-format-guard: a transcript that lags behind the ask is read again befo
     setTimeout(() => fs.appendFileSync(transcript, line(reply([{ type: 'tool_use', id: 'q9', name: 'AskUserQuestion', input: {} }]))), 200);
     const held = await bare;
     assert.equal(held.status, 2);
-    assert.match(held.stderr, /last text of your reply/);
+    assert.match(held.stderr, /option's description/);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
@@ -1022,6 +1022,12 @@ test('orca-restart-nudge: a new runtime id since the last prompt of a session wi
     assert.equal(prompt('s2'), '');
     setRuntime('rt-4');
     assert.equal(prompt('s2'), '', 'a reply naming the command started no worker');
+    fs.writeFileSync(t, JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'g', name: 'Bash',
+      input: { command: 'grep -n "orchestration worker-start" README.md' } }] } }) + '\n');
+    setRuntime('rt-5');
+    assert.equal(prompt('s3'), '');
+    setRuntime('rt-6');
+    assert.equal(prompt('s3'), '', 'a command that only names worker-start started no worker');
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

@@ -116,3 +116,26 @@ test('mutate.py: a run past --mem-mb, a confirm run that times out, and a stoppe
     assert.equal(fs.existsSync(path.join(copy, 'm.py.mutate-orig')), false);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('mutate.py: lanes that import the first copy fall back to one at a time; a BOM module runs', { skip: !PY && 'no python with pytest' }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mutate-lanes-'));
+  try {
+    // Like an editable install: the tests import the module from the first copy's absolute path.
+    const copy = path.join(dir, 'copy');
+    smallCopy(dir, { tests: { 'test_m.py': `import sys\nsys.path.insert(0, ${JSON.stringify(copy)})\nfrom m import f\n\ndef test_f():\n    assert f(3, 1) == 2\n    assert f(1, 3) == 0\n` } });
+    const [o1, o3] = [path.join(dir, 'one.json'), path.join(dir, 'three.json')];
+    assert.equal(runPy([copy, o1, '--module', 'm.py', '--tests', 'tests/test_m.py']).status, 0);
+    const r3 = runPy([copy, o3, '--module', 'm.py', '--tests', 'tests/test_m.py', '--jobs', '3']);
+    assert.equal(r3.status, 0, r3.stderr);
+    assert.match(r3.stderr, /running one at a time/);
+    const [a, b] = [o1, o3].map((f) => JSON.parse(fs.readFileSync(f, 'utf8')).mutants);
+    assert.deepEqual(strip(b), strip(a));
+    const bom = smallCopy(path.join(dir, 'bom'));
+    const text = fs.readFileSync(path.join(bom, 'm.py'));
+    fs.writeFileSync(path.join(bom, 'm.py'), Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), text]));
+    const before = fs.readFileSync(path.join(bom, 'm.py'));
+    const r = runPy([bom, path.join(dir, 'b.json'), '--module', 'm.py', '--tests', 'tests/test_m.py']);
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(before.equals(fs.readFileSync(path.join(bom, 'm.py'))), 'the BOM comes back');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

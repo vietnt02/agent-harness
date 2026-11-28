@@ -14,7 +14,8 @@
  * it, an ask sent again after a hook held it): the user decides from the text just above the box,
  * never from thinking, which Orca folds into "Thought for Ns". Text written right before a tool call
  * can itself be kept as narration and folded, while text ending a turn always shows, so the hold
- * says to end the turn with the context and the question instead. Fails open on any error.
+ * says to put what decides it in the options' descriptions, or end the turn with a long context and
+ * ask after the reply. Fails open on any error.
  */
 'use strict';
 
@@ -114,9 +115,9 @@ const NO_CONTEXT =
   'ask-format-guard: no text of yours stands between the last tool result (or the user\'s message) and this ask, ' +
   'so the box shows with nothing above it to decide from; thinking is not shown (Orca folds it into "Thought for Ns"). ' +
   'Text you wrote right before a tool call can be kept by the server as a narration summary, folded like thinking: ' +
-  'if you did write it, the user did not see it, so never point to it as "above". End this turn instead: write the ' +
-  'context (what you found, what each option changes) and the question as the last text of your reply, which is ' +
-  'always shown, and ask nothing more in this turn; the user answers in chat.';
+  'if you did write it, the user did not see it, so never point to it as "above". Put what decides it in each ' +
+  'option\'s description, which the box shows. A long context or a draft (a send, a tier-C step): end this turn with ' +
+  'it as the last text of your reply, which always shows, and ask once the user has replied.';
 
 module.exports = { runOnQuestions, hasContext, envMs };
 if (require.main !== module) return;

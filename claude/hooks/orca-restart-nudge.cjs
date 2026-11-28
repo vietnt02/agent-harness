@@ -17,7 +17,7 @@ const { execFileSync } = require('child_process');
 const STATE_DIR = process.env.ORCA_RESTART_STATE_DIR || path.join(os.homedir(), '.cache', 'agent-harness', 'orca-restart');
 const NOTE =
   'orca-restart-nudge: Orca restarted since your last turn, and this session runs workers. A worker that was ' +
-  'waiting on a background command or on a message is not told: `orca orchestration worker-list --json`, then ' +
+  'waiting on a background command or on a message is not told: `orca orchestration worker-list --run <your run> --json`, then ' +
   '`orca orchestration send` to each worker not yet `worker_done` ("Orca vừa khởi động lại: kiểm lệnh nền của ' +
   'bạn rồi làm tiếp"). Your own `watch.sh` loops died with the old runtime: start them again.';
 
@@ -32,7 +32,9 @@ function runtimeId() {
 // Whether the transcript holds a `worker-start` this session ran (a Bash tool call naming it).
 function startedWorkers(transcript) {
   const text = fs.readFileSync(transcript, 'utf8');
-  return /"command":"(?:[^"\\]|\\.)*orchestration worker-start/.test(text);
+  // The command runs `orca orchestration worker-start` (first, or after `&&`, `;`, `|`, a newline, env assignments),
+  // not a command that only names it (`grep "orchestration worker-start" …`).
+  return /"command":"(?:(?:[^"\\]|\\.)*?(?:&&|;|\|\||\\n|\()\s*)?(?:[A-Z_][A-Z0-9_]*=\S*\s+)*orca\s+orchestration\s+worker-start\b/.test(text);
 }
 
 function nudge(input) {

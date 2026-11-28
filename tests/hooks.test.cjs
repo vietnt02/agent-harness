@@ -1316,6 +1316,7 @@ test('main-checkout-guard: a dir mkdir makes, an absolute -C after an unknown cd
     for (const c of [
       `cd "$NOT_SET" && git -C sub commit -qm x`,
       `mkdir -p "${slash(tmp)}/other" && cd "${slash(tmp)}/elsewhere" && git commit -qm x`,
+      `mkdir -p newpkg && cd newpkg && git add . && git commit -qm x`,
       `git -C "${slash(main)}" commit -qm x`,
     ]) assert.equal(writes(c), true, c);
     if (process.platform === 'win32') {
@@ -1480,6 +1481,16 @@ test('tier-c-guard: a Lark send whose text the user never saw as text is blocked
       }
     }
     assert.equal(run(forms[2], [user(afkPrompt), said([{ type: 'thinking', thinking: draft, signature: 'x' }])]).status, 0, 'an automation run has no one to show a draft to');
+    fs.writeFileSync(autos, JSON.stringify({ result: [{ name: 'AFK Agent', prompt: afkPrompt }, { name: 'Nhắc', prompt: '/nhac-viec chạy lượt sáng' }] }));
+    const slash = user('<command-message>nhac-viec</command-message>\n<command-name>/nhac-viec</command-name>\n<command-args>chạy lượt sáng</command-args>');
+    assert.equal(run(forms[2], [slash, said([{ type: 'thinking', thinking: draft, signature: 'x' }])]).status, 0, 'an automation whose prompt is a slash command');
+    const card = JSON.stringify({ config: { wide_screen_mode: true }, header: { template: 'blue', title: { tag: 'plain_text', content: 'Nhắc quyền' } },
+      elements: [{ tag: 'markdown', content: draft }] });
+    const shownCard = [user('gửi thẻ'), said([{ type: 'text', text: `Thẻ sẽ gửi:\n\nNhắc quyền\n\n${draft}` }])];
+    assert.equal(run(`lark-cli im +messages-send --chat-id oc_1 --msg-type interactive --content '${card}'`, shownCard).status, 0, 'a card is compared by its words, not its layout');
+    assert.equal(run(`lark-cli im +messages-send --chat-id oc_1 --text "${draft}" --dry-run`, thinking).status, 0, 'a dry run sends nothing');
+    fs.writeFileSync(autos, 'not json');
+    assert.equal(run(forms[0], thinking).status, 0, 'an Orca that cannot answer fails open');
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
@@ -1494,6 +1505,7 @@ test('secret-file-guard: a dotenv the shell loads with its stderr kept is said o
     for (const c of ['set -u; set -a; . ./.env; set +a; python3 x.py', 'source .env && make run', 'bash dryrun.sh --check'])
       assert.ok(shellDotenv(c, tmp), c);
     for (const c of ['set -a; . ./.env 2>/dev/null; set +a; python3 x.py', 'source .env >/dev/null 2>&1', '. ./.env.example',
+      '. ./.env > /dev/null 2>&1', '{ set -a; . ./.env; set +a; } 2>/dev/null; python3 x.py',
       'node --env-file=.env x.js', 'python3 x.py ./.env', 'echo ". ./.env"', 'grep -o \'^[A-Z_][A-Z0-9_]*=\' .env'])
       assert.equal(shellDotenv(c, tmp), null, c);
     const hook = (command) => spawnSync(process.execPath, [path.join(HOOKS_DIR, 'secret-file-guard.cjs')], { encoding: 'utf8',

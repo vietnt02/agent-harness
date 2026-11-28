@@ -315,6 +315,15 @@ test('the ticket of a waiter that died blocks no one', { timeout: 20000 }, async
   assert.deepEqual(fs.readdirSync(slots).filter((f) => f.startsWith('wait-')), []);
 });
 
+test('a ticket not rewritten for a minute (a live pid that is no waiter) holds no place', { timeout: 20000 }, async () => {
+  const slots = tmp('heavy-slots-');
+  fs.writeFileSync(path.join(slots, `wait-${process.pid}.json`), JSON.stringify({ pid: process.pid, key: 'reused', since: 1, seen: 1 }));
+  const t = Date.now();
+  const r = await done(run(tmp('heavy-wt-'), slots, 1, [process.execPath, '-e', '0']));
+  assert.equal(r.code, 0);
+  assert.ok(Date.now() - t < 5000, 'waited behind a stale ticket');
+});
+
 test('with no HEAVY_SLOTS the slot count follows the machine RAM', { timeout: 20000 }, async () => {
   const log = path.join(tmp('heavy-logdir-'), 'heavy-log.jsonl');
   const r = await done(run(tmp('heavy-wt-'), tmp('heavy-slots-'), '', [process.execPath, '-e', '0'], { HEAVY_LOG: log }));
