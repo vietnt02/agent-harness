@@ -53,12 +53,22 @@ docs or tests-only diff is exempt. On a disposable copy of the exact commit, nev
 ```bash
 top=$(git rev-parse --show-toplevel); sha=<commit under review, after git fetch>
 git -C "$top" diff -U0 --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ <base>...$sha > <scratch>/change.diff
-mkdir <scratch>/copy && git -C "$top" archive $sha | tar -x -C <scratch>/copy
-(cd <scratch>/copy && <the repo's install step, e.g. npm ci>)   # git archive carries no dependencies
 python3 -I ~/.claude/skills/ntv-test/scripts/mutate.py <scratch>/copy <scratch>/mutants.json \
-  --module <path.py> --tests <tests reaching it> --confirm-tests <the suite, as it passes> \
-  --diff <scratch>/change.diff --python <the repo's interpreter>        # minutes: background
+  --archive "$top" $sha --module <path.py> --tests <tests reaching it> \
+  --confirm-tests <the suite, as it passes> --diff <scratch>/change.diff \
+  --python <the repo's interpreter>                                     # minutes: background
 ```
+
+- `--archive` makes the copy (`git archive`; a symlink the OS cannot make becomes a copy of its
+  target). Dependencies come from `--python`; a repo whose tests need files the archive lacks makes
+  the copy with `--copy-only`, installs into it, then runs without `--archive`. Every file is read
+  as UTF-8; a run stopped mid-mutant is restored by the next one.
+- `--jobs auto` (or a number) runs mutants in parallel lanes, each a copy of the copy, fitted to the
+  machine's cores and free RAM; only for tests that share no fixed port, path or database (they fail on
+  each other, which reads as killed). Default one at a time. Each test run is capped by `--mem-mb`
+  (default 2048). Only killed, killed_elsewhere, survived and
+  invalid are results; `timeout`, `memory`, `pytest exit <n>` and `unconfirmed` (a confirm run
+  that measured nothing) are not, and the summary lists them.
 
 - `--tests` are the tests the repo's own change-based selection picks, else those importing the
   module; `--confirm-tests` reruns each survivor on the whole passing suite, so a fault another
@@ -81,7 +91,8 @@ Mutation gate), since deleting tests this work did not write is not this change'
   lower to a cheaper layer or retire; never deleted for the suite's size, age or speed alone, nor
   for a mutation sample alone, which shows what is caught, not what is safe to drop.
 - Retiring or merging tests reruns the same mutants (same module, seed and `--confirm-tests`): no
-  mutant killed or killed_elsewhere before survives now, else the change is rejected. Never both of two tests that each look redundant with
+  mutant killed or killed_elsewhere before survives now, else the change is rejected. The two
+  tables compare only when neither holds a result that is not one (§ 3): rerun those mutants first. Never both of two tests that each look redundant with
   the other.
 - A skipped or disabled test carries the reason and what reopens it; one without is fixed, or
   removed with that stated.

@@ -195,6 +195,10 @@
           {
             "type": "command",
             "command": "\"{NODE}\" \"{HOME}/.claude/hooks/session-notes.cjs\""
+          },
+          {
+            "type": "command",
+            "command": "\"{NODE}\" \"{HOME}/.claude/hooks/orca-restart-nudge.cjs\""
           }
         ]
       }

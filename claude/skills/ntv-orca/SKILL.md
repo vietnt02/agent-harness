@@ -84,6 +84,7 @@ một dòng:
       Kế hoạch: <k> phase · <n> worker · w1-<việc> (<agent> <slug> <effort> · <dấu hiệu>): phase 1, 2 · w2-<việc> (…): phase 3
       <repo> · <worktree> · <paths> · được: rà, đối chiếu thiết kế, edit, commit, push nhánh, mở PR
       KHÔNG (worker): merge, deploy, publish, ghi prod (Lark, n8n, DB), chạy job thật, gửi tin: chỉ dry-run
+      Lỗi ngoài việc được giao: `ask` coordinator ngay (không tự mở issue), làm tiếp phần không vướng
 
 - Mỗi phase kèm bằng chứng chưa làm, đọc từ nhánh chính và PR/MR đang mở của repo đích, không từ
   cột trạng thái của plan. Worker không sửa bảng trạng thái trong file plan dùng chung (các nhánh
@@ -133,7 +134,11 @@ không có thì `--worktree new-child`; worktree `path:`, Setup Script, port dev
 `references/orca.md`.
 
 **Song song:** mọi việc đủ điều kiện giao cùng lúc: mỗi track — nhóm việc chung file nguồn — một
-worker, một nhánh, dispatch ngay, không chờ cả wave. Không cap cố định theo số worker: RAM phụ thuộc
+worker, một nhánh, dispatch ngay, không chờ cả wave. Ngoại lệ: từ 3 track cùng một loại việc trên cùng
+một thư viện dùng chung (dời người gọi, chuẩn hoá adapter) → giao trước một track thí điểm (track có
+nhiều kiểu lời gọi nhất, cỡ vừa); câu hỏi nó gửi thành luật trong spec chung, chỗ thư viện còn thiếu
+sửa một lần ngay sau thí điểm, rồi mới giao các track còn lại (các câu hỏi lặp và lần dời hai lượt tốn
+hơn thời gian chờ thí điểm). Không cap cố định theo số worker: RAM phụ thuộc
 loại lệnh worker chạy hơn số worker (`references/lessons.md`); đỉnh RAM của lệnh nặng do slot của
 `heavy.cjs` chặn (spec, trên). Chỉ ngừng giao thêm khi áp lực bộ nhớ ở mức 4
 (`sysctl -n kern.memorystatus_vm_pressure_level`; Windows không có mức áp lực: RAM còn dùng được
@@ -187,8 +192,11 @@ vậy thành một PR/MR để pipeline chạy một lần: gộp nhánh, không
   đọc `check`), vì worker lặp lỗi API hay đứng im thì Orca không đánh thức.
 - **Trả lời `ask` ngay.** Worker hỏi vì thiếu quyền hay credential → trả lời bằng đường đã ghi trong
   `AGENTS.md`/`docs/` của repo, không chạy hộ. Ngoại lệ: lệnh ghi production là việc của coordinator.
+  Worker báo lỗi ngoài việc → coordinator chỉ cách gỡ nếu nó chặn việc, và mở issue ở repo của lỗi
+  (theo luật issue của repo đó) khi lỗi còn để lại; báo cáo dẫn link issue.
 - **Session worker là tài sản** (~30–60k token nạp). Việc kế tiếp cụ thể cần đúng context của worker
-  đó và tới trong TTL cache (codex 30 phút, Claude 1 giờ) → giao tiếp cho chính worker đó, cách giao
+  đó và tới trong TTL cache (codex 30 phút, Claude 1 giờ) → giao tiếp cho chính worker đó; builder của
+  việc sẽ qua review luôn có việc kế tiếp (vòng sửa) → `worker-keep-open` ngay khi nhận `worker_done`, cách giao
   theo trạng thái của nó ở `references/orca.md`. Việc định giao tiếp như vậy phải xét lại **Chọn
   model** (§ 2) như một lần giao mới: khác loại task, hoặc làm task vượt mức § 2 cho model context
   ngắn → worker mới (ngoài manifest đã duyệt thì hỏi lại, § 2). Đừng để worker release rồi vài phút sau
@@ -211,7 +219,7 @@ tác giả chấm).
   high`, Codex `sol high`; agy và Codex đều khác dòng với tác giả và
   còn quota ngang nhau: phần còn lại của agy `Gemini Models` và của cửa sổ Codex chặt hơn chênh không quá 20
   điểm phần trăm, hay một bên không đọc được → neon); không thì model nào còn quota; hết cả thì một Claude context mới (subagent
-  hay worker Claude). Đọc quota: agy `agy -p "/usage"` (dòng `Gemini Models`); Codex `rate_limits`
+  hay worker Claude). Đọc quota: agy `MSYS_NO_PATHCONV=1 agy -p "/usage"` (dòng `Gemini Models`; biến này giữ `/usage` khỏi bị Git Bash đổi thành đường dẫn); Codex `rate_limits`
   (`primary` 5 giờ và `secondary` tuần: `used_percent`, `resets_at`) ở log phiên mới nhất dưới `~/.codex/sessions/`; không đọc được
   thì giao, gặp lỗi hết quota thì chuyển model kế. Đổi theo quota làm luôn, ghi vào report. Reviewer ở mọi model, mọi vòng chạy effort high, dù
   frontmatter của model ghi gì. **Checker** theo cùng luật; khi là agy: `gemini-4-hydrogen high`.

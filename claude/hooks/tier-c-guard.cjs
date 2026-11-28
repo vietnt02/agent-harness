@@ -22,6 +22,16 @@
  *    worker (its manifest forbids production writes) are always blocked; the main session is gated
  *    like check 1. `docker run --rm` still pulls an image and mounts volumes; a file in a volume is
  *    read with `docker exec` or from the volume's path on the host.
+ * 4. A Lark message send (`lark-cli … im +messages-send|+messages-reply|+messages-edit`) whose text
+ *    (`--text`, `--markdown`, `--content`, as typed, from a heredoc on stdin (`-`), a `$(cat <<EOF)`,
+ *    a variable this command set, or an `@file`) never appeared to the user is blocked, every time:
+ *    the message reaches another person and cannot be taken back (CLAUDE.md § Irreversible actions: a
+ *    tier-C ask carries its drafts). "Appeared" means inside a text block of the assistant or a prompt
+ *    of the user in the transcript, whitespace and markdown marks aside; thinking (narration
+ *    included, which Orca folds) and a tool's input (an AskUserQuestion box) do not count. A run of an
+ *    Orca automation (its first prompt is an automation's prompt: `orca automations list`, read only
+ *    before a block) has no one to show a draft to and passes; so do a subagent and text this hook
+ *    cannot resolve.
  * Fails open when the transcript cannot be read.
  */
 const fs = require('fs');
@@ -36,6 +46,89 @@ const POST_INTERRUPT_PROMPTS = 3;
 const TIER_C = /\bairflow\s+dags\s+(pause|unpause|backfill)\b|\bairflow\s+dags\s+trigger\b[^;&|'"\n]*?\s(-c|--conf)(\s|=)/;
 const ASK_ANSWER = /(Your questions have been answered|User has answered your questions?)/;
 const INTERRUPT = /^\[Request interrupted by user/;
+// Check 4: the text a Lark send carries, or null when this is no Lark send or its text cannot be read here.
+const LARK_SEND = /^\+messages-(send|reply|edit)$/;
+const BODY_FLAG = /^--(text|markdown|content)$/;
+const firstHeredoc = (raw) => {
+  const m = /<<-?\s*(['"]?)(\w+)\1[^\n]*\n([\s\S]*?)\n[ \t]*\2[ \t]*(?=\n|\)|$)/.exec(raw);
+  return m ? m[3] : null;
+};
+// The words a message's JSON shows: the strings under `text`, `content` or `title` (a post, a card's
+// markdown and plain_text), never layout values (`template`, `width`, `tag`).
+const jsonStrings = (v, key = 'text') => (typeof v === 'string' ? (/^(text|content|title)$/.test(key) ? [v] : [])
+  : Array.isArray(v) ? v.flatMap((x) => jsonStrings(x, key))
+  : v && typeof v === 'object' ? Object.entries(v).flatMap(([k, x]) => jsonStrings(x, k)) : []);
+function resolveBody(value, flag, raw, vars, cwd) {
+  let v = value;
+  const ref = /^\$\{?(\w+)\}?$/.exec(v);
+  if (ref) { if (!Object.hasOwn(vars, ref[1])) return null; v = vars[ref[1]]; }
+  if (v === '-') v = firstHeredoc(raw);
+  else if (/^\$\(\s*cat\s+<<-?/.test(v || '')) v = firstHeredoc(raw);
+  else if (/^@/.test(v || '')) { try { v = fs.readFileSync(path.resolve(cwd || '.', v.slice(1)), 'utf8'); } catch { return null; } }
+  if (v === null || v === undefined || /\$\(|`/.test(v)) return null;
+  if (flag === 'content') { try { v = jsonStrings(JSON.parse(v)).join(' '); } catch { return null; } }
+  return v;
+}
+function larkSendText(raw, cwd) {
+  const vars = {};
+  for (const words of commands(raw)) {
+    const set = assignments(words);
+    if (set) { for (const [k, x] of set) vars[k] = x; continue; }
+    const w = program(words);
+    if (path.basename(w[0] || '') !== 'lark-cli') continue;
+    const at = w.indexOf('im');
+    if (at < 0 || !LARK_SEND.test(w[at + 1] || '') || w.includes('--dry-run')) continue;
+    for (let k = at + 2; k < w.length; k++) {
+      const eq = /^--(text|markdown|content)=([\s\S]*)$/.exec(w[k]);
+      if (eq) return resolveBody(eq[2], eq[1], raw, vars, cwd);
+      if (BODY_FLAG.test(w[k]) && k + 1 < w.length) return resolveBody(w[k + 1], w[k].slice(2), raw, vars, cwd);
+    }
+    return null;
+  }
+  return null;
+}
+// Text as a reader compares it: markdown marks, quote markers and fences dropped, whitespace collapsed.
+const plain = (t) => String(t).normalize('NFC').replace(/^```.*$/gm, ' ').replace(/^[ \t]*>[ \t]?/gm, '')
+  .replace(/[*_`~#]/g, '').replace(/\s+/g, ' ').trim();
+// Whether `text` appeared to the user: in an assistant text block or a user prompt of the records.
+function shownToUser(records, text) {
+  const want = plain(text);
+  if (!want) return true;
+  return records.some((r) => {
+    const c = r?.message?.content;
+    if (r?.type === 'assistant' && Array.isArray(c)) return c.some((b) => b?.type === 'text' && plain(b.text).includes(want));
+    const p = promptText(r);
+    return p !== null && plain(p).includes(want);
+  });
+}
+// Whether this session is a run of an Orca automation: its first user record starts like an automation's
+// prompt (a slash command too). An Orca that cannot answer counts as yes: a guardrail, and no one is there
+// to unblock an automation.
+function automationRun(transcript) {
+  let first = null;
+  try {
+    for (const l of fs.readFileSync(transcript, 'utf8').slice(0, 512 * 1024).split('\n')) {
+      let r; try { r = JSON.parse(l); } catch { continue; }
+      if (r?.type !== 'user' || r.isMeta) continue;
+      first = textOf(r.message?.content).replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '').trim();
+      if (first) break;
+    }
+  } catch { return false; }
+  if (!first) return false;
+  try {
+    const { execFileSync } = require('child_process');
+    // Tests hand the list in a file (TIER_C_AUTOMATIONS), so they never ask the machine's Orca.
+    const out = JSON.parse(process.env.TIER_C_AUTOMATIONS ? fs.readFileSync(process.env.TIER_C_AUTOMATIONS, 'utf8')
+      : execFileSync('orca', ['automations', 'list', '--json'], { encoding: 'utf8', timeout: 8000, stdio: ['ignore', 'pipe', 'ignore'] }));
+    const list = [out?.result?.automations, out?.result, out?.automations, out].find(Array.isArray) || [];
+    // A slash command is recorded as <command-name>/x</command-name><command-args>…</command-args>: its prompt was `/x …`.
+    const tag = (n) => (new RegExp(`<command-${n}>([\\s\\S]*?)</command-${n}>`).exec(first) || [])[1];
+    const typed = tag('name') ? `${tag('name')} ${tag('args') || ''}` : first;
+    const lead = plain(typed).slice(0, 120);
+    return list.some((a) => a && a.prompt && lead && (plain(a.prompt).startsWith(lead) || lead.startsWith(plain(a.prompt).slice(0, 120))));
+  } catch { return true; }
+}
+
 const dropHeredocs = (s) => s.replace(/<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n[ \t]*\2[ \t]*(?=\n|$)/g, '<<heredoc');
 
 // A production write this hook knows, as one simple command's words (after program()). `npx`-style
@@ -168,6 +261,9 @@ const READ_INSTEAD = 'To read a file in a volume: `docker exec <running containe
 // The read hint fits a container started (or an image pulled) to read something, not a restart or a removal.
 const readHint = (hit) => (/ (run|pull|create)$/.test(hit) ? ` ${READ_INSTEAD}` : '');
 
+function allRecords(file) {
+  return fs.readFileSync(file, 'utf8').split('\n').map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+}
 function tailRecords(file) {
   const fd = fs.openSync(file, 'r');
   try {
@@ -216,7 +312,7 @@ function latestHuman(records) {
   return { prompt, askAnswered, sinceInterrupt: Infinity };
 }
 
-module.exports = { chainedProdWrite, latestHuman, remoteDockerWrite, READ_INSTEAD, readHint };
+module.exports = { chainedProdWrite, latestHuman, remoteDockerWrite, READ_INSTEAD, readHint, larkSendText, shownToUser };
 if (require.main !== module) return;
 
 let input = '';
@@ -234,6 +330,18 @@ process.stdin.on('end', () => {
     };
     if (remote && data.agent_id) refuse('a subagent never makes (it only reads, CLAUDE.md § Delegation); report what you need read');
     if (data.agent_id) process.exit(0);
+    const larkText = data.transcript_path ? larkSendText(raw, data.cwd) : null;
+    if (larkText !== null && !shownToUser(tailRecords(data.transcript_path), larkText) &&
+      !shownToUser(allRecords(data.transcript_path), larkText) && !automationRun(data.transcript_path)) {
+      process.stderr.write(
+        'tier-c-guard: the message this command sends never appeared to the user as text: not in your replies ' +
+          '(thinking, a summary the server keeps as narration, and an AskUserQuestion box are not seen) nor in ' +
+          'their own words. It reaches another person and cannot be taken back. Write the full draft as the ' +
+          'last text of a reply first, then send exactly that text: with the user\'s go-ahead, or under an approved ' +
+          'plan that names this send.\n'
+      );
+      process.exit(2);
+    }
     if (remote && data.transcript_path && dispatchedWorker(data.transcript_path)) {
       refuse('a worker never makes (its manifest); ask the coordinator');
     }

@@ -83,9 +83,9 @@ tier-C step: ask in an AskUserQuestion), a correction or an interrupt (do only w
 answer, no plan approved: only answered (reads aside) till my go-on, even one naming a step. **After a stop every tier-C step is asked again.**
 
 **Fixes need no ask**: whatever makes the open block's output do what was approved (a bug, a doc
-the change made wrong, a gap found after merge, the step that makes it reach users). A defect you
-meet outside it (stale doc): an issue in its repo (its `identities.md` account), linked,
-left unless it blocks this (`~/.claude`: `ntv-kaizen`); never report it bare. A **new branch goes
+the change made wrong, a gap found after merge, the step that makes it reach users). A defect
+outside it: an issue in its repo (its `identities.md` account), linked, left unless it
+blocks this (`~/.claude`: `ntv-kaizen`; a worker asks its coordinator); never bare. A **new branch goes
 in its own worktree** from `origin/<base>`, never `git checkout`/`switch` in my checkout.
 
 **Standing permission** for every action it covers, tier C included: a plan set to `status:

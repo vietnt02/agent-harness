@@ -20,7 +20,12 @@
  *   file, or one loaded after a `cd` to an unknown place, counts every named variable). A print
  *   counts only when it runs after the load: later in the command, or in a loop around the load;
  *   one before it cannot show the file's values. Shell trace counts in any order.
- * Everything else naming a secret file (`set -a; . ./.env; set +a; <cmd>`, passing its path to a
+ * - Said once (lib/block-once.cjs): a dotenv loaded by the shell (`source`/`.`, in the command or a
+ *   script it runs) whose stderr is not dropped (`2>/dev/null`, `&>`, `>… 2>&1`): the shell reads the
+ *   file as code, and a value with `$`, a space or a backtick makes it print part of that value in
+ *   an error (`line 24: <value part>: unbound variable` under `set -u`). The advice is a parser
+ *   that never runs the file (the repo's own loader, `--env-file`).
+ * Everything else naming a secret file (`set -a; . ./.env 2>/dev/null; set +a; <cmd>`, passing its path to a
  * `python3`/`node` script, `--env-file`, `ssh -i <key>`, `cp .env.example .env`, prose in heredocs
  * or quoted strings) passes.
  * - Which paths are secret: AgentKit's `~/.claude/hooks/lib/privacy-checker.cjs` (`checkPrivacy`,
@@ -30,7 +35,8 @@
  *   (`userTexts`) or picked as an answer in an AskUserQuestion box.
  * Known limits: a script (`python3 x.py ./.env`, `node app.js`) or unlisted subcommand (`git diff` /
  * `git show` on a dotenv) that prints secret values itself, command substitution feeding a dotenv
- * into `export`/`env` without `source`/`.`, an unquoted dotenv line that fails shell parsing, a key
+ * into `export`/`env` without `source`/`.`, a dotenv loaded with its stderr dropped that the shell still
+ * reads wrong (silently), a key
  * fed by `<<<` to a filter inside `$(…)` that an echo prints, or an escaped backtick (`\``) around
  * a key in an echo, is not caught; this hook is a guardrail naming the risk on ordinary commands, never a wall.
  * Secrets outside files: a command that prints process command lines or a container's config, where a
@@ -420,7 +426,8 @@ function decide(data, opts = {}) {
   return (
     `secret-file-guard: this ${tool} call would print a secret file into the conversation (${what}). ` +
     (access.onlyDotenv
-      ? 'Use the file without printing it: `set -a; . ./.env; set +a; <command>`, `--env-file=<file>`, ' +
+      ? 'Use the file without printing it: a loader that parses it (the repo\'s own, `--env-file=<file>`; ' +
+        'the shell reads it as code: `set -a; . ./.env 2>/dev/null; set +a; <command>`, never after `set -u`), ' +
         'or pass its path to a script that parses it without printing (`grep -q`/`grep -c \'^KEY=\' <file>` to check a key is set, ' +
         '`grep -o \'^[A-Z_][A-Z0-9_]*=\' <file>` to list its keys). '
       : 'Keys and credentials stay unprinted; pass the path to a command or script that uses it without printing. ') +
@@ -490,7 +497,31 @@ const inspectionNote = (hit) =>
   'flag names (`docker inspect <c> --format \'{{json .Config.Cmd}}\' | jq -c \'map(if startswith("-") then . else "<val>" end)\'`), ' +
   'env keys (`--format \'{{range .Config.Env}}{{println (index (split . "=") 0)}}{{end}}\'`), or a hash (`| sha256sum | cut -c1-12`).';
 
-module.exports = { decide, judge, printedSecrets, inspectionLeak, inspectionNote, loadChecker, askAnswers };
+// A dotenv the shell loads (`source`/`.`) with its stderr kept, in the command or a script it runs, or null.
+const NULL_DEV = /^(\/dev\/null|NUL|\$null)$/i;
+const DROPS_STDERR = (w) => w.some((a, k) => /^(2>|&>)(\/dev\/null|NUL|\$null)$/i.test(a) ||
+  (/^(2|&)>$/.test(a) && NULL_DEV.test(w[k + 1] || '')) ||
+  (a === '2>&1' && w.slice(0, k).some((b, j) => /^1?>(\/dev\/null|NUL)$/i.test(b) || (/^1?>$/.test(b) && NULL_DEV.test(w[j + 1] || '')))));
+// A `{ …; }` or `( … )` group whose stderr goes to null drops it for every load inside.
+const GROUP_DROPS = /[})]\s*(2|&)>\s*(\/dev\/null|NUL)\b/i;
+function shellDotenv(command, cwd) {
+  for (const text of [command, ...scriptsRun(command, cwd || process.cwd()).map((x) => x.text)]) {
+    if (GROUP_DROPS.test(text)) continue;
+    for (const words of commands(text)) {
+      const w = program(words);
+      const name = (w[0] || '').replace(/^.*[\\/]/, '');
+      if ((name === 'source' || name === '.') && w[1] && isDotenv(w[1]) && !DROPS_STDERR(words)) return w[1];
+    }
+  }
+  return null;
+}
+const dotenvNote = (file) =>
+  `secret-file-guard: \`. ${file}\` makes the shell read the dotenv as code: a value with \`$\`, a space or a backtick ` +
+  'makes it print part of that value in an error (`line 24: <part>: unbound variable` under `set -u`), into the ' +
+  'conversation. Load it with a parser that never runs it (the repo\'s own loader, `--env-file=<file>`); if the ' +
+  'shell must, drop its stderr and set no `set -u` before it: `set -a; . ./.env 2>/dev/null; set +a`.';
+
+module.exports = { decide, judge, printedSecrets, inspectionLeak, inspectionNote, loadChecker, askAnswers, shellDotenv };
 if (require.main !== module) return;
 
 try {
@@ -502,10 +533,11 @@ try {
   }
   const command = data.tool_name === 'Bash' ? String((data.tool_input || {}).command || '') : '';
   const hit = command && inspectionLeak(command, data.cwd);
-  if (hit) {
+  const dotenv = command && !hit && shellDotenv(command, data.cwd);
+  if (hit || dotenv) {
     const { firstTime, again } = require('./lib/block-once.cjs');
     if (firstTime(data.session_id, 'secret-file-guard', command)) {
-      process.stderr.write(`${inspectionNote(hit)}${again(data.session_id)}\n`);
+      process.stderr.write(`${hit ? inspectionNote(hit) : dotenvNote(dotenv)}${again(data.session_id)}\n`);
       process.exit(2);
     }
   }

@@ -51,16 +51,22 @@ const rebinds = (raw, words) => words.length === 0
   ? raw.some((w) => /^[A-Za-z_]\w*\+?=/.test(w))
   : REBINDS.has(words[0]) || (words[0] === 'printf' && words[1] === '-v');
 const unquote = (s) => s.replace(/^(["'])(.*)\1$/, '$2');
-const resolveDir = (p, base) => path.resolve(base, expandHome(unquote(p)));
+// Git Bash writes a Windows drive as `/c/…`; Node reads that as `C:\\c\\…`. On Windows it is `C:/…`.
+const fromMsys = (p, platform = process.platform) =>
+  (platform === 'win32' ? p.replace(/^\/([a-zA-Z])(?=\/|$)/, (m, d) => `${d.toUpperCase()}:`) : p);
+const resolveDir = (p, base) => path.resolve(base || path.sep, fromMsys(expandHome(unquote(p))));
+const absolute = (p) => path.isAbsolute(fromMsys(expandHome(unquote(p))));
 
 // True for a path inside a Claude Code session scratchpad (`<tmp>/claude-<uid>/<project>/<session>/
-// scratchpad`), made or not yet: a repo there is a fixture of the session, never the user's checkout.
+// scratchpad`; on Windows `<tmp>/claude/<hash>/<session>/scratchpad`), made or not yet: a repo there is a
+// fixture of the session, never the user's checkout.
 const TMP_ROOTS = [...new Set(['/tmp', '/private/tmp', os.tmpdir()].flatMap((r) => {
   try { return [r, fs.realpathSync(r)]; } catch { return [r]; }
 }).map(toSlash))];
 const inScratchpad = (dir) => {
-  const d = toSlash(dir);
-  return TMP_ROOTS.some((r) => d.startsWith(`${r}/`) && /^\/claude-\d+\/[^/]+\/[^/]+\/scratchpad(\/|$)/.test(d.slice(r.length)));
+  const fold = (x) => (process.platform === 'win32' ? x.toLowerCase() : x);
+  const d = fold(toSlash(dir));
+  return TMP_ROOTS.map(fold).some((r) => d.startsWith(`${r}/`) && /^\/claude(-\d+)?\/[^/]+\/[^/]+\/scratchpad(\/|$)/.test(d.slice(r.length)));
 };
 
 // True when the directory is a repo's main checkout, not a linked worktree.
@@ -147,7 +153,8 @@ function cdTarget(words, base, vars = {}, made = new Set()) {
 function writesMainCheckout(command, cwd) {
   const cds = [];
   const sets = [];
-  const made = new Set(); // paths a `worktree add` earlier in the command makes
+  const made = new Set(); // paths a `worktree add` or `mkdir` earlier in the command makes
+  const mkdirs = new Set(); // those `mkdir` makes: plain dirs, part of whatever repo holds them
   const inScope = (scope, of) => scope === of || scope.startsWith(`${of}.`);
   const dirIn = (scope) => {
     let dir = cwd;
@@ -168,9 +175,16 @@ function writesMainCheckout(command, cwd) {
     return vars;
   };
   const mains = new Map();
+  // A dir `mkdir` makes in this command is judged by its nearest existing ancestor: a new subdir of a main
+  // checkout is that checkout. A path `worktree add` makes is a linked worktree, wherever it sits.
+  const existing = (dir) => {
+    let d = dir;
+    while (!fs.existsSync(d) && path.dirname(d) !== d) d = path.dirname(d);
+    return d;
+  };
   const isMain = (dir) => {
     if (dir === null) return true;
-    if (!mains.has(dir)) mains.set(dir, !inScratchpad(dir) && isMainCheckout(dir));
+    if (!mains.has(dir)) mains.set(dir, !inScratchpad(dir) && isMainCheckout(mkdirs.has(dir) ? existing(dir) : dir));
     return mains.get(dir);
   };
   // One variable map per word of each `for` loop seen (`vars[X]` an array): [vars] when none.
@@ -190,6 +204,13 @@ function writesMainCheckout(command, cwd) {
     }
     let here = dirIn(raw.scope);
     if (words.chdir !== undefined) here = cdTarget(['cd', words.chdir], here, vars, made);
+    if (words[0] === 'mkdir') {
+      for (const a of words.slice(1).filter((w) => !w.startsWith('-'))) {
+        const to = expandVars(a, vars);
+        if (to !== null && (here !== null || absolute(to))) { made.add(resolveDir(to, here)); mkdirs.add(resolveDir(to, here)); }
+      }
+      continue;
+    }
     if (['cd', 'pushd', 'popd'].includes(words[0])) {
       cds.push({ scope: raw.scope, dir: cdTarget(words, here, vars, made) });
       continue;
@@ -216,9 +237,10 @@ function writesMainCheckout(command, cwd) {
   // True when the git write `git`, run from `here` with `vars`, may target a main checkout. Under a loop
   // word, a directory that does not exist is unknown.
   function gitWrites(git, here, vars, looped) {
+    // An absolute `-C` path is known wherever the command stood; a relative one only from a known dir.
     const dir = git.dirs && git.dirs.reduce((d, c) => {
-      const to = d === null ? null : expandVars(c, vars);
-      const next = to === null ? null : resolveDir(to, d);
+      const to = expandVars(c, vars);
+      const next = to === null || (d === null && !absolute(to)) ? null : resolveDir(to, d);
       return next !== null && looped && !fs.existsSync(next) && !inScratchpad(next) && !made.has(next) ? null : next;
     }, here);
     if (git.adds !== undefined) {
@@ -300,7 +322,7 @@ function hooksOff(command) {
   });
 }
 
-module.exports = { resolveDir, inScratchpad, isMainCheckout, writesMainCheckout, hooksOff };
+module.exports = { fromMsys, resolveDir, inScratchpad, isMainCheckout, writesMainCheckout, hooksOff };
 if (require.main !== module) return;
 
 let raw = '';

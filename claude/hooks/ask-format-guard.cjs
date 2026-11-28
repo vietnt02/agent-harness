@@ -12,7 +12,10 @@
  * (lib/block-once.cjs): the same ask sent again passes. Also held once: an ask with no text of the
  * reply between it and the last tool result or user message (a first ask with only thinking before
  * it, an ask sent again after a hook held it): the user decides from the text just above the box,
- * never from thinking, which Orca folds into "Thought for Ns". Fails open on any error.
+ * never from thinking, which Orca folds into "Thought for Ns". Text written right before a tool call
+ * can itself be kept as narration and folded, while text ending a turn always shows, so the hold
+ * says to put what decides it in the options' descriptions, or end the turn with a long context and
+ * ask after the reply. Fails open on any error.
  */
 'use strict';
 
@@ -111,7 +114,10 @@ function contextOf(file, askId) {
 const NO_CONTEXT =
   'ask-format-guard: no text of yours stands between the last tool result (or the user\'s message) and this ask, ' +
   'so the box shows with nothing above it to decide from; thinking is not shown (Orca folds it into "Thought for Ns"). ' +
-  'Write the context (what you found, what each option changes) as text right before the ask, then ask again.';
+  'Text you wrote right before a tool call can be kept by the server as a narration summary, folded like thinking: ' +
+  'if you did write it, the user did not see it, so never point to it as "above". Put what decides it in each ' +
+  'option\'s description, which the box shows. A long context or a draft (a send, a tier-C step): end this turn with ' +
+  'it as the last text of your reply, which always shows, and ask once the user has replied.';
 
 module.exports = { runOnQuestions, hasContext, envMs };
 if (require.main !== module) return;
