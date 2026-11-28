@@ -79,7 +79,9 @@ test('mutate.py: --archive makes the copy, a symlink it cannot make becomes a co
     const copy = path.join(dir, 'made');
     const r = runPy([copy, path.join(dir, 'o.json'), '--archive', repo, 'HEAD', '--module', 'm.py', '--tests', 'tests/test_m.py']);
     assert.equal(r.status, 0, r.stderr);
-    assert.equal(fs.readFileSync(path.join(copy, 'AGENTS.md'), 'utf8'), '# luật\n');
+    // git may turn line ends to CRLF on checkout (core.autocrlf): the link holds what its target holds.
+    assert.equal(fs.readFileSync(path.join(copy, 'AGENTS.md'), 'utf8'), fs.readFileSync(path.join(copy, 'CLAUDE.md'), 'utf8'));
+    assert.match(fs.readFileSync(path.join(copy, 'AGENTS.md'), 'utf8'), /^# luật\r?\n$/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

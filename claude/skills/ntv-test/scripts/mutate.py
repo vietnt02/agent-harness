@@ -125,8 +125,10 @@ def kill_tree(p):
         pass
 
 
-# Memory: on Windows a job object caps each process of the run (its children inherit it) and its peak
-# says whether the cap was hit; elsewhere a watcher sums the resident memory of the run's process group.
+# Memory: on Windows a job object caps each process of the run (its children inherit it); the job posts
+# a memory-limit message to its completion port when an allocation passes the cap (the allocation fails
+# with MemoryError, so the peak never reaches it). Elsewhere a watcher sums the resident memory of the
+# run's process group and kills it past the cap.
 class WinJob:
     def __init__(self, cap):
         import ctypes
@@ -151,7 +153,18 @@ class WinJob:
         k.QueryInformationJobObject.argtypes = [wintypes.HANDLE, c.c_int, c.c_void_p, wintypes.DWORD, c.c_void_p]
         k.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
         k.CloseHandle.argtypes = [wintypes.HANDLE]
+        k.CreateIoCompletionPort.restype = wintypes.HANDLE
+        k.CreateIoCompletionPort.argtypes = [wintypes.HANDLE, wintypes.HANDLE, c.c_size_t, wintypes.DWORD]
+        k.GetQueuedCompletionStatus.argtypes = [wintypes.HANDLE, c.POINTER(wintypes.DWORD), c.POINTER(c.c_size_t),
+                                                c.POINTER(c.c_void_p), wintypes.DWORD]
         self.job = k.CreateJobObjectW(None, None)
+
+        class Port(c.Structure):
+            _fields_ = [("CompletionKey", c.c_void_p), ("CompletionPort", wintypes.HANDLE)]
+
+        self.port = k.CreateIoCompletionPort(c.c_void_p(-1), None, 0, 1)
+        port = Port(None, self.port)
+        k.SetInformationJobObject(self.job, 7, c.byref(port), c.sizeof(port))  # associate completion port
         info = Extended()
         info.Basic.LimitFlags = 0x100  # JOB_OBJECT_LIMIT_PROCESS_MEMORY
         info.ProcessMemoryLimit = cap
@@ -161,10 +174,17 @@ class WinJob:
         self.k.AssignProcessToJobObject(self.job, int(p._handle))
 
     def hit(self):
+        from ctypes import wintypes
+        c, k = self.c, self.k
         info = self.Extended()
-        self.k.QueryInformationJobObject(self.job, 9, self.c.byref(info), self.c.sizeof(info), None)
-        self.k.CloseHandle(self.job)
-        return info.PeakProcessMemoryUsed >= self.cap * 0.95
+        k.QueryInformationJobObject(self.job, 9, c.byref(info), c.sizeof(info), None)
+        over = info.PeakProcessMemoryUsed >= self.cap * 0.95
+        msg, key, ov = wintypes.DWORD(), c.c_size_t(), c.c_void_p()
+        while k.GetQueuedCompletionStatus(self.port, c.byref(msg), c.byref(key), c.byref(ov), 0):
+            over = over or msg.value == 9  # JOB_OBJECT_MSG_PROCESS_MEMORY_LIMIT
+        k.CloseHandle(self.port)
+        k.CloseHandle(self.job)
+        return over
 
 
 class RssWatch:
