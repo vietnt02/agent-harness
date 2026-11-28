@@ -43,7 +43,7 @@ tin, gỡ lỗi: `orca skills get orchestration`. Máy và Settings đang dùng:
   làm worker chạy lại, nên coordinator không `worker-release` tay (release lúc thư còn trong hộp làm
   Orca báo HIGH giả). Worker được giữ mở (spawn kèm `--worktree new-child`, `--worktree new-top-level`
   hay `--keep-open`) không tự release: `worker-release` sau khi kiểm xong và không còn việc kế tiếp cho
-  nó. Có việc kế tiếp cho đúng worker đó → `worker-keep-open` ngay khi nhận `worker_done`, xong việc đó
+  nó. Có việc kế tiếp cho đúng worker đó (gồm vòng sửa sau review của builder) → `worker-keep-open` ngay khi nhận `worker_done`, xong việc đó
   thì `worker-release`. Runtime không có capability đó → `worker-release` sau khi kiểm xong (chỉ worker
   đã `worker_done`, chưa thì `worker-stop`). Gỡ worktree khi `worker-show` báo `terminalState:
   released` và báo cáo đã lưu.
@@ -56,7 +56,7 @@ Trạng thái Orca báo là claim của Orca; sự thật lấy từ thứ khôn
 | Triệu chứng | Làm gì |
 |---|---|
 | `worker-start` lỗi | Không chạy lại y nguyên; đọc `failedStage`, `next` của receipt (hook `worker-start-receipt` in sẵn dòng liên quan). Ba lần lỗi trong một chuỗi `--retry-of` thì Task bị khoá, chỉ mở lại khi user yêu cầu. |
-| Sau khi Orca restart | `worker-list --run <run> --json` và `ps` trước; thử giao tiếp worker cũ trước khi spawn mới. |
+| Sau khi Orca restart | `worker-list --run <run> --json` và `ps` trước; worker đang chờ lệnh nền hay chờ tin không được báo lại: `orchestration send` cho từng worker chưa `worker_done` một tin "Orca vừa khởi động lại: kiểm lệnh nền của bạn rồi làm tiếp"; dựng lại các vòng `watch.sh` của coordinator (chúng chết theo phiên). Thử giao tiếp worker cũ trước khi spawn mới. |
 | Worker Claude thoát về shell ở repo lạ | Repo chưa trust: nhờ user mở repo bằng Claude Code một lần. |
 | Worker agy kẹt khởi động hay lệch tài khoản | `references/antigravity.md`. |
 | Thao tác setup một lần agent không tự vượt được (login, trust) | Báo user ngay, một dòng. |
