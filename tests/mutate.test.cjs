@@ -31,3 +31,86 @@ test('mutate.py: runs mutants on a small module and reports them', { skip: !PY &
     assert.match(red.stderr, /dependencies/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+// The copy and runs of the cases below: a module with Vietnamese text (read as UTF-8 whatever the
+// locale), a repo with a symlink (`AGENTS.md` -> `CLAUDE.md`, which tar cannot make on Windows).
+const runPy = (args, opts = {}) => spawnSync(PY, ['-I', SCRIPT, ...args, '--python', PY], { encoding: 'utf8', timeout: 180000, ...opts });
+function smallCopy(dir, { body, tests } = {}) {
+  const copy = path.join(dir, 'copy');
+  fs.mkdirSync(path.join(copy, 'tests'), { recursive: true });
+  fs.writeFileSync(path.join(copy, 'm.py'), body || '"""Gửi lại thông báo khi số tiền vượt hạn mức."""\n\ndef f(a, b):\n    if a > b:\n        return a - b  # chênh lệch\n    return 0\n');
+  for (const [name, text] of Object.entries(tests || { 'test_m.py': 'from m import f\n\ndef test_f():\n    assert f(3, 1) == 2\n    assert f(1, 3) == 0\n' }))
+    fs.writeFileSync(path.join(copy, 'tests', name), text);
+  return copy;
+}
+const strip = (mutants) => mutants.map(({ secs, ...m }) => m);
+
+test('mutate.py: a module with Vietnamese text, values with a CRLF tail, and parallel lanes give the same results', { skip: !PY && 'no python with pytest' }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mutate-utf8-'));
+  try {
+    const copy = smallCopy(dir);
+    const before = fs.readFileSync(path.join(copy, 'm.py'));
+    const out1 = path.join(dir, 'one.json');
+    const out2 = path.join(dir, 'two.json');
+    const r1 = runPy([copy, out1, '--module', 'm.py\r', '--tests', 'tests/test_m.py\r', '--jobs', '1'], { env: { ...process.env, PYTHONUTF8: '0', LC_ALL: 'C' } });
+    assert.equal(r1.status, 0, r1.stderr);
+    const r2 = runPy([copy, out2, '--module', 'm.py', '--tests', 'tests/test_m.py', '--jobs', '3']);
+    assert.equal(r2.status, 0, r2.stderr);
+    const [a, b] = [out1, out2].map((f) => JSON.parse(fs.readFileSync(f, 'utf8')).mutants);
+    assert.ok(a.length > 0 && a.every((m) => m.result === 'killed'), JSON.stringify(a));
+    assert.deepEqual(strip(b), strip(a));
+    assert.ok(before.equals(fs.readFileSync(path.join(copy, 'm.py'))), 'the module is restored byte for byte');
+    assert.deepEqual(fs.readdirSync(dir).filter((f) => f.includes('mutate-lane')), [], 'lane copies are removed');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('mutate.py: --archive makes the copy, a symlink it cannot make becomes a copy of its target', { skip: !PY && 'no python with pytest' }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mutate-archive-'));
+  try {
+    const repo = smallCopy(dir);
+    fs.writeFileSync(path.join(repo, 'CLAUDE.md'), '# luật\n');
+    const git = (...args) => spawnSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'core.symlinks=true', ...args], { encoding: 'utf8' });
+    git('init', '-q');
+    // A symlink blob in the tree, made the same way on every OS (no symlink on disk needed).
+    const blob = spawnSync('git', ['-C', repo, 'hash-object', '-w', '--stdin'], { input: 'CLAUDE.md', encoding: 'utf8' }).stdout.trim();
+    git('update-index', '--add', '--cacheinfo', `120000,${blob},AGENTS.md`);
+    git('add', 'm.py', 'CLAUDE.md', 'tests');
+    assert.equal(git('commit', '-qm', 'x').status, 0);
+    const copy = path.join(dir, 'made');
+    const r = runPy([copy, path.join(dir, 'o.json'), '--archive', repo, 'HEAD', '--module', 'm.py', '--tests', 'tests/test_m.py']);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(fs.readFileSync(path.join(copy, 'AGENTS.md'), 'utf8'), '# luật\n');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('mutate.py: a run past --mem-mb, a confirm run that times out, and a stopped run are never results', { skip: !PY && 'no python with pytest' }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mutate-unmeasured-'));
+  try {
+    // Memory: a test that holds 400 MB stops the baseline with --mem-mb 100, naming the cap.
+    const hog = smallCopy(path.join(dir, 'hog'), { tests: { 'test_m.py': 'import time\nfrom m import f\n\ndef test_f():\n    x = bytearray(400 * 1024 * 1024)\n    time.sleep(3)\n    assert f(3, 1) == 2\n' } });
+    const mem = runPy([hog, path.join(dir, 'h.json'), '--module', 'm.py', '--tests', 'tests/test_m.py', '--mem-mb', '100']);
+    assert.notEqual(mem.status, 0);
+    assert.match(mem.stderr, /--mem-mb 100/);
+    // Timeout: a survivor whose confirm run hangs is unconfirmed, not survived.
+    const slow = smallCopy(path.join(dir, 'slow'), {
+      body: 'def f(x):\n    return x\n',
+      tests: { 'test_a.py': 'from m import f\n\ndef test_a():\n    f(1)\n', 'test_b.py': 'import time\nfrom m import f\n\ndef test_b():\n    if f(5) != 5:\n        time.sleep(60)\n' },
+    });
+    const out = path.join(dir, 's.json');
+    const r = runPy([slow, out, '--module', 'm.py', '--tests', 'tests/test_a.py', '--confirm-tests', 'tests/', '--timeout', '8']);
+    assert.equal(r.status, 0, r.stderr);
+    const ms = JSON.parse(fs.readFileSync(out, 'utf8')).mutants;
+    assert.ok(ms.length > 0 && ms.every((m) => m.result === 'unconfirmed' && m.confirm === 'timeout'), JSON.stringify(ms));
+    assert.match(r.stdout, /not measured \(timeout\)/);
+    // A run stopped mid-mutant left the original beside a mutated module: the next run restores it.
+    const copy = smallCopy(path.join(dir, 'stopped'));
+    const original = fs.readFileSync(path.join(copy, 'm.py'));
+    fs.writeFileSync(path.join(copy, 'm.py.mutate-orig'), original);
+    fs.writeFileSync(path.join(copy, 'm.py'), 'def f(a, b):\n    return None\n');
+    const again = runPy([copy, path.join(dir, 'a.json'), '--module', 'm.py', '--tests', 'tests/test_m.py']);
+    assert.equal(again.status, 0, again.stderr);
+    assert.match(again.stderr, /restored m\.py/);
+    assert.ok(original.equals(fs.readFileSync(path.join(copy, 'm.py'))));
+    assert.equal(fs.existsSync(path.join(copy, 'm.py.mutate-orig')), false);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
