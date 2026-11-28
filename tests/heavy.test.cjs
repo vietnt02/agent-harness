@@ -1,6 +1,6 @@
 'use strict';
 /**
- * heavy.cjs: heavy commands from different worktrees take turns in N shared slots; commands from one
+ * heavy.cjs: heavy commands from different worktrees take turns in N shared slots, in order of arrival; commands from one
  * worktree share its slot; a slot whose holder died is taken back; the command's exit code comes back
  * unchanged, and a stopped wrapper stops its command and frees the slot. Every run uses a temp slot
  * dir and a temp log, never the machine's real ones.
@@ -271,12 +271,56 @@ test('the log says why a command ran without a slot', { timeout: 20000 }, async 
   assert.equal(x.reason, 'no-dir');
 });
 
-test('a log that cannot be written changes nothing for the command', { timeout: 20000 }, async () => {
+test('a log that cannot be written goes into the slot dir and changes nothing for the command', { timeout: 20000 }, async () => {
   const file = path.join(tmp('heavy-ro-'), 'not-a-dir');
   fs.writeFileSync(file, '');
-  const r = await done(run(tmp('heavy-wt-'), tmp('heavy-slots-'), 1, [process.execPath, '-e', 'process.exit(3)'],
+  const slots = tmp('heavy-slots-');
+  const r = await done(run(tmp('heavy-wt-'), slots, 1, [process.execPath, '-e', 'process.exit(3)'],
     { HEAVY_LOG: path.join(file, 'heavy-log.jsonl') }));
   assert.equal(r.code, 3);
+  const [x] = readLog(path.join(slots, 'heavy-log.jsonl'));
+  assert.equal(x.exit, 3);
+});
+
+test('a free slot goes to the oldest waiter, never to a later arrival', { timeout: 30000 }, async () => {
+  const slots = tmp('heavy-slots-');
+  const log = tmp('heavy-log-');
+  const a = run(tmp('heavy-wt-a-'), slots, 1, hold(log, 'a', 1500));
+  await sleep(300);
+  // b polls slowly, c fast: without a queue c would take the slot a frees.
+  const b = run(tmp('heavy-wt-b-'), slots, 1, hold(log, 'b', 300), { HEAVY_POLL_MS: '700' });
+  const errB = stderrOf(b);
+  const end = Date.now() + 10000;
+  while (!/waiting for a slot/.test(errB())) {
+    if (Date.now() > end) throw new Error('b never waited');
+    await sleep(20);
+  }
+  const c = run(tmp('heavy-wt-c-'), slots, 1, hold(log, 'c', 300), { HEAVY_POLL_MS: '10' });
+  const codes = (await Promise.all([done(a), done(b), done(c)])).map((r) => r.code);
+  assert.deepEqual(codes, [0, 0, 0]);
+  assert.ok(span(log, 'b').s < span(log, 'c').s, 'the later arrival ran first');
+  assert.ok(span(log, 'a').e <= span(log, 'b').s, 'b ran while a held the only slot');
+  assert.deepEqual(fs.readdirSync(slots).filter((f) => f.startsWith('wait-')), []);
+});
+
+test('the ticket of a waiter that died blocks no one', { timeout: 20000 }, async () => {
+  const slots = tmp('heavy-slots-');
+  const dead = spawn(process.execPath, ['-e', '0']);
+  await done(dead);
+  fs.writeFileSync(path.join(slots, `wait-${dead.pid}.json`), JSON.stringify({ pid: dead.pid, key: 'gone', since: 1 }));
+  const t = Date.now();
+  const r = await done(run(tmp('heavy-wt-'), slots, 1, [process.execPath, '-e', '0']));
+  assert.equal(r.code, 0);
+  assert.ok(Date.now() - t < 5000, 'waited behind a dead ticket');
+  assert.deepEqual(fs.readdirSync(slots).filter((f) => f.startsWith('wait-')), []);
+});
+
+test('with no HEAVY_SLOTS the slot count follows the machine RAM', { timeout: 20000 }, async () => {
+  const log = path.join(tmp('heavy-logdir-'), 'heavy-log.jsonl');
+  const r = await done(run(tmp('heavy-wt-'), tmp('heavy-slots-'), '', [process.execPath, '-e', '0'], { HEAVY_LOG: log }));
+  assert.equal(r.code, 0);
+  const want = Math.max(1, Math.floor((Math.round(os.totalmem() / 2 ** 30) - 8) / 4));
+  assert.equal(readLog(log)[0].slots, want);
 });
 
 test('the log turns over past HEAVY_LOG_MAX_BYTES, keeping one old file', { timeout: 20000 }, async () => {
