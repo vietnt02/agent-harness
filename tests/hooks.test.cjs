@@ -1202,6 +1202,10 @@ test('secret-file-guard: grep of key names only, documents about secrets, and th
   assert.equal(grep({ path: dir }), '', 'file names only (the default mode)');
   assert.equal(grep({ path: path.join(dir, 'docs'), output_mode: 'content' }), '', 'a folder with no secret file');
   assert.match(grep({ path: path.join(dir, E), output_mode: 'content' }), /secret-file-guard/, 'the dotenv itself');
+  // The checker of a machine without AgentKit (SECRETISH), which a Windows path once slipped past.
+  const builtin = guard.loadChecker(path.join(dir, 'no-kit.cjs'));
+  const grepNoKit = (input) => guard.decide({ tool_name: 'Grep', tool_input: { pattern: 'N8N', ...input }, transcript_path: '/t', cwd: dir }, { checker: builtin, userTexts: () => [] });
+  assert.match(grepNoKit({ path: dir, output_mode: 'content' }), /secret-file-guard/, 'no AgentKit: the built-in checker still finds the dotenv');
   fs.writeFileSync(path.join(dir, '.gitignore'), `${E}\n`);
   execFileSync('git', ['init', '-q'], { cwd: dir });
   assert.equal(grep({ path: dir, output_mode: 'content' }), '', 'a gitignored dotenv: ripgrep never reads it');
