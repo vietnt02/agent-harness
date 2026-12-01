@@ -366,9 +366,10 @@ function approved(command, transcript, userTexts) {
 
 // The verdict on one call: { deny, paths, fallback, uninspectable, onlyDotenv, reason }.
 // The Grep tool prints matching lines only in `output_mode: content` (its default lists file names). Over
-// a file: that file. Over a folder: the first secret file under it (depth 6, 5000 entries, skipping
-// dependency and VCS folders) that its `glob`/`type` does not leave out; past the cap it passes (a known
-// limit). Returns that file's path, or ''.
+// a file: that file (ripgrep searches a named file even when ignored). Over a folder: the first secret
+// file under it (depth 6, 5000 entries, skipping dependency and VCS folders) that ripgrep would read: not
+// a symlink (the tool runs `rg --hidden --no-follow`), not ignored by git (`git check-ignore`), and not
+// left out by its `glob`/`type`; past the cap it passes (a known limit). Returns that file's path, or ''.
 const GREP_SKIP = new Set(['node_modules', '.git', '.venv', 'venv', '__pycache__', '.next', 'dist', 'build', 'target']);
 function globRe(glob) {
   const body = String(glob).replace(/^\*\*\//, '').replace(/[.+^$()|[\]\\]/g, '\\$&')
@@ -390,19 +391,30 @@ function grepToolSecret(input, cwd, isSecret) {
   try { stat = fs.statSync(root); } catch { return ''; }
   if (stat.isFile()) return isSecret(root) ? root : '';
   let seen = 0;
+  const found = [];
   const walk = (dir, depth) => {
     let entries;
-    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return ''; }
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
     for (const e of entries) {
-      if (++seen > 5000) return '';
+      if (++seen > 5000) return;
       const p = path.join(dir, e.name);
-      if (e.isDirectory()) {
-        if (depth < 6 && !GREP_SKIP.has(e.name)) { const hit = walk(p, depth + 1); if (hit) return hit; }
-      } else if (kept(e.name) && isSecret(p)) return p;
+      if (e.isSymbolicLink()) continue;
+      if (e.isDirectory()) { if (depth < 6 && !GREP_SKIP.has(e.name)) walk(p, depth + 1); }
+      else if (kept(e.name) && isSecret(p)) found.push(p);
     }
-    return '';
   };
-  return walk(root, 0);
+  walk(root, 0);
+  if (!found.length) return '';
+  let ignored = new Set();
+  try {
+    const out = require('child_process').execFileSync('git', ['check-ignore', '--stdin'], {
+      cwd: root, input: found.join('\n'), encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'], timeout: 4000 });
+    ignored = new Set(out.split(/\r?\n/).filter(Boolean).map((f) => path.resolve(root, f)));
+  } catch (e) {
+    // exit 1: none ignored; anything else (not a repo, no git): ripgrep ignores nothing either.
+    if (e && typeof e.stdout === 'string') ignored = new Set(e.stdout.split(/\r?\n/).filter(Boolean).map((f) => path.resolve(root, f)));
+  }
+  return found.find((f) => !ignored.has(path.resolve(f))) || '';
 }
 
 function judge(data, { checker = loadChecker(), userTexts = typedOrPicked } = {}) {

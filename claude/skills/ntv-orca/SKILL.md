@@ -248,7 +248,8 @@ bằng chứng; vòng 1 là lượt duy nhất đọc cả diff và báo mọi t
 yêu cầu; mutation chỉ kiểm lại một module tác giả đã báo, đo một lượt chạy thật trên bản sao state
 (`ntv-test` § 2); vòng 2 là reviewer mới cùng mức model (`worker-start`, không gửi vào reviewer cũ: lượt
 dùng lại gửi lại cả hội thoại vòng 1 và dễ xác nhận chính finding của nó), nhận danh sách finding và bản
-sửa, không nhận lập luận vòng 1; bản sửa dưới 30 dòng ngoài đường nhạy cảm thì coordinator tự kiểm vòng 2.
+sửa, không nhận lập luận vòng 1; bản sửa do worker viết, dưới 30 dòng, ngoài đường nhạy cảm thì coordinator
+tự kiểm vòng 2 (bản sửa coordinator viết luôn có reviewer).
 Vòng 2 chỉ đọc bản sửa (diff từ SHA vòng 1 tới SHA mới, cộng chỗ đọc hay ghi giá trị
 mà bản sửa đổi), trả lời mỗi finding đã sửa đúng chưa và bản sửa có làm sai chỗ nó chạm không (hai câu
 hỏi cố định chỉ hỏi lại khi bản sửa chạm tới chúng), chỉ liệt kê lỗi chặn merge. Coordinator quyết từng

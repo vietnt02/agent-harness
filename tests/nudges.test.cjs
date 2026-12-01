@@ -813,6 +813,8 @@ test('ask-format-guard: an ask with no text of the reply since the last tool res
     options: [{ label: 'Chạy', description: 'Claude làm hết A–D không hỏi lại, kể cả merge MR vào main của repo khách hàng và xoá 6 file kaizen trên Desktop; báo cáo một lần khi xong.' },
       { label: 'Chưa', description: 'Plan giữ draft.' }] }] } };
   assert.equal(hook('ask-format-guard.cjs', described).status, 0, 'an ask whose option description carries the context passes at once');
+  const resent = { ...call, tool_input: { questions: [{ question: call.tool_input.questions[0].question, options: [{ label: 'Chạy', description: 'Chạy hết A–D.' }] }] } };
+  assert.equal(hook('ask-format-guard.cjs', resent).status, 0, 'the held ask sent again with its options changed passes');
   const thin = { ...described, session_id: sid('ask-context-thin'), tool_input: { questions: [{ question: 'Chạy plan chứ?', options: [{ label: 'Chạy', description: 'Chạy ngay.' }, { label: 'Chưa' }] }] } };
   assert.equal(hook('ask-format-guard.cjs', thin).status, 2, 'a short description carries no context');
   fs.writeFileSync(transcript, [typed, text].map((r) => JSON.stringify(r)).join('\n') + '\n');
@@ -1052,9 +1054,15 @@ test('scout-guard: a scan of a whole build or dependency folder is held; a comma
     `cp ${T}/manifest.json .ci-baseline/dbt_pg/manifest.json`, `cat ${T}/manifest.json`, `dbt parse && cp ${T}/manifest.json /tmp/m.json`,
     'cat node_modules/x/package.json', 'grep -n y dist/a.js', 'ls app/dist', 'echo dist', 'find . -name x', 'grep -rn foo src/',
     'git commit -m "grep -r x dist"', 'ls .venv/bin',
+    // Option values name folders to leave out, and one file is one file, for every scanning tool.
+    'tree -I node_modules', 'tree -L 2 -I node_modules', 'grep -rn foo --exclude-dir node_modules .', 'grep -rn -e dist -e build src/',
+    'rg -n x node_modules/zod/lib/index.d.ts', 'rg -n "export" node_modules/zod/package.json', 'du -sh node_modules', 'find ./dist -maxdepth 1',
   ];
   for (const c of held) assert.ok(findScan(c, dirs), c);
   for (const c of passed) assert.equal(findScan(c, dirs), null, c);
+  assert.ok(findScan('Get-ChildItem C:/repo/node_modules -Recurse', dirs), 'a PowerShell path (backslashes turned to / by the hook)');
+  const ps = hook('scout-guard.cjs', { hook_event_name: 'PreToolUse', tool_name: 'PowerShell', tool_input: { command: 'Get-ChildItem -Recurse .\\node_modules' } });
+  assert.equal(ps.status, 2, 'a PowerShell command with backslash paths');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scout-'));
   const f = path.join(tmp, '.ckignore');
   fs.writeFileSync(f, '# c\nnode_modules\nvendor\n!vendor\nsrc/gen/*\n');
@@ -1084,6 +1092,8 @@ test('push-base-reminder: a push of a branch lacking its base is said once; one 
   assert.equal(behindBase(`git -C "${repo}" push`, tmp), 'feat (origin/main)', 'git -C');
   assert.equal(behindBase('git push origin main', repo), '', 'the base itself');
   assert.equal(behindBase('git push origin --delete feat', repo), '', 'a delete');
+  sh('git tag v1', repo);
+  assert.equal(behindBase('git push origin v1', repo), '', 'a tag');
   sh('git merge -q --no-edit origin/main', repo);
   assert.equal(behindBase('git push', repo), '', 'base merged');
   fs.rmSync(tmp, { recursive: true, force: true });

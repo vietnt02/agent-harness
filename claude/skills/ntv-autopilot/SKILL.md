@@ -59,7 +59,8 @@ whole absence. Not this: the machine goes off → `/ntv-shutdown`.
    and what it decides, what decides it in its options' descriptions (they always show). Write each
    answer into the plan (its action's `chốt làm` or `chốt hoãn`, Open questions emptied, a prerequisite it changes checked again). Once none is
    left, in that same turn, ask the final gate in one AskUserQuestion: run this plan on autopilot?
-   Its yes option's description names each tier C step; the message before it lists the actions by
+   Its yes option's description sums up the actions by group and names each tier C step (text before a
+   tool call may show folded); the message before it lists the actions by
    group, each tier C step by name, the prerequisites with their results, the defaults and out of scope; its question, one line, names
    the plan's path. Never ask it while a question
    is open. It is asked once a plan: answered with anything but its yes (skipped, a question, a

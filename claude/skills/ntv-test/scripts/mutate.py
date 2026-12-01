@@ -1,9 +1,9 @@
 """Bounded fault injection for a Python module on a disposable copy of a repo (ntv-test § 3, § 4, § 5).
 
 Collects AST mutation points in --module (comparison swap, and/or swap, dropped `not`, int + 1,
-negated `if`, `return x` -> `return None`; with --tables also a mapping's value swapped with another of
-the same dict, and a string compared or returned changed), drops a mutant that leaves the source as it
-was (`return None` -> `return None`: it would always survive), keeps those on lines --diff changed (all lines without
+negated `if`, `return x` -> `return None`; with --tables also a mapping's value replaced by the next one
+of the same dict, and a string compared or returned changed), never a mutant that leaves the source as
+it was (`return None` -> `return None`: it would always survive), keeps those on lines --diff changed (all lines without
 --diff), samples --n of them with a fixed seed, applies one at a time, runs --tests with pytest and
 restores the file. Each mutant is killed, survived or invalid (does not compile); with
 --confirm-tests, a survivor is rerun on those (the whole suite) and one they kill is
@@ -78,6 +78,7 @@ def points(tree, tables=False):
     # A guard and all under it: tests never run a `__main__` block, so its mutants always survive.
     skip = {id(n) for g in ast.walk(tree) if isinstance(g, ast.If) and is_guard(g) for n in ast.walk(g)}
     pts = []
+    strs = set()  # a string under both a `return` and a comparison is one point
     for node in ast.walk(tree):
         if id(node) in skip:
             continue
@@ -91,18 +92,21 @@ def points(tree, tables=False):
             pts.append(("int_plus1", node, None))
         elif isinstance(node, ast.If):
             pts.append(("if_negate", node, None))
-        elif isinstance(node, ast.Return) and node.value is not None:
+        elif isinstance(node, ast.Return) and node.value is not None \
+                and not (isinstance(node.value, ast.Constant) and node.value.value is None):
+            # `return None` -> `return None` equals the original: it could never fail a test.
             pts.append(("return_none", node, None))
         if tables and isinstance(node, ast.Dict) and len(node.values) >= 2:
-            pts += [("dict_value", node, i) for i, k in enumerate(node.keys) if k is not None]
+            # A value equal to the next one's would give back the original.
+            dumps = [ast.dump(v) for v in node.values]
+            pts += [("dict_value", node, i) for i, k in enumerate(node.keys)
+                    if k is not None and dumps[i] != dumps[(i + 1) % len(dumps)]]
         if tables and isinstance(node, (ast.Compare, ast.Return)):
-            pts += [("str_change", c, None) for c in ast.walk(node)
-                    if isinstance(c, ast.Constant) and type(c.value) is str and c.value]
-    pts = [p for p in pts if hasattr(p[1], "lineno")]
-    # A mutant equal to the original (`return None` -> `return None`) cannot fail any test.
-    walk = list(ast.walk(tree))
-    before = ast.unparse(tree)
-    return [p for p in pts if mutate(tree, walk, p) != before]
+            for c in ast.walk(node):
+                if isinstance(c, ast.Constant) and type(c.value) is str and c.value and id(c) not in strs:
+                    strs.add(id(c))
+                    pts.append(("str_change", c, None))
+    return [p for p in pts if hasattr(p[1], "lineno")]
 
 
 def mutate(tree, walk, point):

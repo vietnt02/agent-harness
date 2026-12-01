@@ -5,7 +5,7 @@
  * base (`<remote>/HEAD`, else `<remote>/main`, as of the last fetch) is held once (lib/block-once.cjs):
  * every push to a branch about to merge runs CI, so a branch merged with its base only at the gate pays
  * CI twice (ntv-orca § 4: fetch, merge the base, test, then push). The same push sent again passes: a
- * push is undone by another, so this only reminds. Pushes are read with push-after-pr-guard's parser
+ * push is undone by another, so this only reminds. A tag push passes. Pushes are read with push-after-pr-guard's parser
  * (`git -C`, `cd`, `bash -c`); a push of the base itself, a delete, or a repo git cannot read passes.
  * Fails open on any error.
  */
@@ -30,7 +30,9 @@ function behindBase(command, cwd) {
     const branches = branchesOf(p);
     const sources = p.refspecs.length ? p.refspecs.map((r) => r.replace(/^\+/, '').split(':')[0] || 'HEAD') : ['HEAD'];
     for (let i = 0; i < branches.length; i++) {
-      if (branches[i] === baseBranch) continue;
+      if (branches[i] === baseBranch || /^refs\/tags\//.test(p.refspecs[i] || '')) continue;
+      // A tag pushed by name (`git push origin v1`) has nothing to merge.
+      try { git(['show-ref', '--verify', '--quiet', `refs/tags/${branches[i]}`], p.dir); continue; } catch { /* not a tag */ }
       try {
         git(['merge-base', '--is-ancestor', base, sources[i] || 'HEAD'], p.dir);
       } catch (e) {

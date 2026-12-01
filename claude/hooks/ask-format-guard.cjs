@@ -16,7 +16,8 @@
  * "Thought for Ns". Text written right before a tool call can itself be kept by the server as
  * narration (Orca reads no narration marker and folds it too), so no way of writing it is sure to
  * show; an option's description always shows in full. The hold asks for one step: copy the context
- * into the first option's description and send the same ask again. Fails open on any error.
+ * into the first option's description and send the ask again: the resend passes, its options changed or not
+ * (said once per question text). Fails open on any error.
  */
 'use strict';
 
@@ -116,8 +117,8 @@ const NO_CONTEXT =
   'ask-format-guard: no visible text stands between the last tool result (or the user\'s message) and this ' +
   'ask: thinking is folded in Orca ("Thought for Ns"), and so is text the server kept as narration, so the user ' +
   'may see nothing to decide from. One step: copy what decides it (the proposal, the draft of a send, each ' +
-  'choice\'s consequence) into the first option\'s description, which the box always shows in full, keep the ' +
-  'question to one line, and send this ask again; never a note about this hold in its place.';
+  'choice\'s consequence, two lines or more) into the first option\'s description, which the box always shows in ' +
+  'full, keep the question to one line, and send this ask again; never a note about this hold in its place.';
 
 // Descriptions long enough to carry the context (about two lines in the box): an ask whose every question
 // has such an option needs no text above it.
@@ -144,7 +145,7 @@ process.stdin.on('end', () => {
       process.exit(2);
     }
     if (input.transcript_path && !describedAsk(input.tool_input) && !contextOf(input.transcript_path, input.tool_use_id) &&
-      firstTime(input.session_id, 'ask-format-guard-context', JSON.stringify(input.tool_input?.questions || []))) {
+      firstTime(input.session_id, 'ask-format-guard-context', (input.tool_input?.questions || []).map((q) => String(q?.question || '')).join('\n'))) {
       process.stderr.write(`${NO_CONTEXT}${input.session_id ? ' Said once: the same ask sent again passes.' : ''}\n`);
       process.exit(2);
     }
