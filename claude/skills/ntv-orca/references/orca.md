@@ -16,7 +16,7 @@ tin, gỡ lỗi: `orca skills get orchestration`. Máy và Settings đang dùng:
   đó; coordinator ở umbrella không gọi được MCP của repo con. Nhiều worktree cùng repo chạy dev server
   thì spec cấp port riêng kèm `--strictPort`.
 - **Model:** truyền `--agent`, `--model` (slug thật), `--effort` đúng frontmatter của dòng model
-  (reviewer, checker: `high`). Slug: agy `agy models`; codex `~/.codex/models_cache.json`
+  (reviewer: `high`). Slug: agy `agy models`; codex `~/.codex/models_cache.json`
   (`references/lessons.md`: lỗi sai slug). Orca không ghi model của worker agy (`launch.requested`,
   `launch.effective` đều null): model thật là banner trong terminal (`Gemini 4 Neon (High)`), lệnh
   watch mà receipt in so banner đó với `--model` đã giao ở lần kiểm đầu thấy banner, lệch thì báo.
@@ -33,7 +33,8 @@ tin, gỡ lỗi: `orca skills get orchestration`. Máy và Settings đang dùng:
   kiểm hộp thư) kèm `--worktree path:` cũ, `--agent`, `--model`, `--effort` theo `SKILL.md` § 2; `send`
   đã in `delivery=reopened` → `worker-stop` dispatch mới đó rồi giao như vậy.
 - **Tin `send` tới worker Chat đang trong lượt:** ngắt lượt đó hay nằm Queued tới lần `check --peek`
-  kế tiếp mà spec đòi là tuỳ bản Orca (`~/.claude/knowledge/orca.md`); khung chat của worker cho thấy
+  kế tiếp mà spec đòi là tuỳ bản Orca (`~/.claude/knowledge/orca.md`); worker Codex không chạy được
+  `check --peek` (sandbox chặn Orca CLI: `runtime_access_denied`), nên tin giữa lượt có thể không tới nó; khung chat của worker cho thấy
   lượt mới, `worker-read --source transcript` thì không. Tin gấp mà worker không làm theo trong vài
   phút (đang chạy một lệnh dài, hoặc spec giao trước khi có câu kiểm hộp thư) → coordinator tự
   `worker-stop`, rồi `worker-start --spec-file` mới gồm spec cũ, nội dung tin và câu kiểm hộp thư, cùng
@@ -43,7 +44,7 @@ tin, gỡ lỗi: `orca skills get orchestration`. Máy và Settings đang dùng:
   làm worker chạy lại, nên coordinator không `worker-release` tay (release lúc thư còn trong hộp làm
   Orca báo HIGH giả). Worker được giữ mở (spawn kèm `--worktree new-child`, `--worktree new-top-level`
   hay `--keep-open`) không tự release: `worker-release` sau khi kiểm xong và không còn việc kế tiếp cho
-  nó. Có việc kế tiếp cho đúng worker đó (gồm vòng sửa sau review của builder) → `worker-keep-open` ngay khi nhận `worker_done`, xong việc đó
+  nó. Có việc kế tiếp cho đúng worker đó (gồm vòng sửa sau review của builder; reviewer thì không, vòng 2 là reviewer mới) → `worker-keep-open` ngay khi nhận `worker_done`, xong việc đó
   thì `worker-release`. Runtime không có capability đó → `worker-release` sau khi kiểm xong (chỉ worker
   đã `worker_done`, chưa thì `worker-stop`). Gỡ worktree khi `worker-show` báo `terminalState:
   released` và báo cáo đã lưu.

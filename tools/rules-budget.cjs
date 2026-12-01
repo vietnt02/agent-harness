@@ -13,12 +13,12 @@ const fs = require('fs');
 const path = require('path');
 
 const BUDGETS = {
-  'CLAUDE.md': 8200,
-  'rules/agent-harness/communication-style.md': 1750,
+  'CLAUDE.md': 8550,
+  'rules/agent-harness/communication-style.md': 1850,
   'rules/agent-harness/session-notes.md': 900,
 };
 const NEW_FILE_CHARS = 2000;
-const TOTAL_CHARS = 10850;
+const TOTAL_CHARS = 11300;
 const RULES_DIR = 'rules/agent-harness';
 
 // "<path> n/budget" for each rule file of `claudeDir` (a checkout's `claude/`) over its budget, and

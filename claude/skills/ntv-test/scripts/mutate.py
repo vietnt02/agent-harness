@@ -1,7 +1,9 @@
 """Bounded fault injection for a Python module on a disposable copy of a repo (ntv-test § 3, § 4, § 5).
 
 Collects AST mutation points in --module (comparison swap, and/or swap, dropped `not`, int + 1,
-negated `if`, `return x` -> `return None`), keeps those on lines --diff changed (all lines without
+negated `if`, `return x` -> `return None`; with --tables also a mapping's value swapped with another of
+the same dict, and a string compared or returned changed), drops a mutant that leaves the source as it
+was (`return None` -> `return None`: it would always survive), keeps those on lines --diff changed (all lines without
 --diff), samples --n of them with a fixed seed, applies one at a time, runs --tests with pytest and
 restores the file. Each mutant is killed, survived or invalid (does not compile); with
 --confirm-tests, a survivor is rerun on those (the whole suite) and one they kill is
@@ -72,7 +74,7 @@ def is_guard(node):
     return isinstance(t, ast.Compare) and isinstance(t.left, ast.Name) and t.left.id == "__name__"
 
 
-def points(tree):
+def points(tree, tables=False):
     # A guard and all under it: tests never run a `__main__` block, so its mutants always survive.
     skip = {id(n) for g in ast.walk(tree) if isinstance(g, ast.If) and is_guard(g) for n in ast.walk(g)}
     pts = []
@@ -91,7 +93,24 @@ def points(tree):
             pts.append(("if_negate", node, None))
         elif isinstance(node, ast.Return) and node.value is not None:
             pts.append(("return_none", node, None))
-    return [p for p in pts if hasattr(p[1], "lineno")]
+        if tables and isinstance(node, ast.Dict) and len(node.values) >= 2:
+            pts += [("dict_value", node, i) for i, k in enumerate(node.keys) if k is not None]
+        if tables and isinstance(node, (ast.Compare, ast.Return)):
+            pts += [("str_change", c, None) for c in ast.walk(node)
+                    if isinstance(c, ast.Constant) and type(c.value) is str and c.value]
+    pts = [p for p in pts if hasattr(p[1], "lineno")]
+    # A mutant equal to the original (`return None` -> `return None`) cannot fail any test.
+    walk = list(ast.walk(tree))
+    before = ast.unparse(tree)
+    return [p for p in pts if mutate(tree, walk, p) != before]
+
+
+def mutate(tree, walk, point):
+    """The source of `tree` with one mutation point applied, on a copy."""
+    kind, node, idx = point
+    tree2 = copy.deepcopy(tree)
+    target = list(ast.walk(tree2))[walk.index(node)]
+    return ast.unparse(ast.fix_missing_locations(Apply(target, kind, idx).visit(tree2)))
 
 
 class Apply(ast.NodeTransformer):
@@ -114,6 +133,12 @@ class Apply(ast.NodeTransformer):
             node.test = ast.UnaryOp(op=ast.Not(), operand=node.test)
         elif self.kind == "return_none":
             node.value = ast.Constant(None)
+        elif self.kind == "dict_value":
+            # The value at idx takes the next one's: a row of the mapping points at another row's result.
+            j = (self.idx + 1) % len(node.values)
+            node.values[self.idx] = copy.deepcopy(node.values[j])
+        elif self.kind == "str_change":
+            node.value = node.value + "_mutated"
         return node
 
 
@@ -325,6 +350,7 @@ def main():
     ap.add_argument("--archive", nargs=2, metavar=("REPO", "REV"), help="make the copy: git archive REV of REPO")
     ap.add_argument("--copy-only", action="store_true", help="with --archive: make the copy and stop (install into it, then run)")
     ap.add_argument("--diff", type=Path, help="`git diff -U0` output: mutate only the lines it changed")
+    ap.add_argument("--tables", action="store_true", help="also mutate mappings and compared/returned strings")
     ap.add_argument("--n", type=int, default=40)
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--timeout", type=int, default=90, help="seconds per test run")
@@ -371,7 +397,7 @@ def main():
     original_bytes = path.read_bytes()
     original = original_bytes.decode("utf-8-sig")  # a BOM is no source; the restore writes the bytes back
     tree = ast.parse(original)
-    pts = points(tree)
+    pts = points(tree, a.tables)
     if a.diff:
         keep = changed_lines(a.diff.read_text(encoding="utf-8", errors="replace"), a.module)
         if not keep:
@@ -436,10 +462,8 @@ def main():
 
         def one(point):
             kind, node, idx = point
-            tree2 = copy.deepcopy(tree)
-            target = list(ast.walk(tree2))[walk.index(node)]
             entry = {"line": node.lineno, "kind": kind, "code": src_lines[node.lineno - 1].strip()[:160]}
-            src = ast.unparse(ast.fix_missing_locations(Apply(target, kind, idx).visit(tree2)))
+            src = mutate(tree, walk, point)
             try:
                 compile(src, a.module, "exec")
             except (SyntaxError, ValueError):

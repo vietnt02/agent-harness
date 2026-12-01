@@ -10,7 +10,7 @@ source: 2 phiên (13 commit, 3 PR) + kinh nghiệm user
 
 # gpt-luna
 
-Chỉ dùng khi user chỉ định (`SKILL.md` § 2). Spawn: `--agent codex --model <slug> --effort max` (`~/.codex/models_cache.json`).
+Không dùng ở vai nào (user chốt: không đủ năng lực), kể cả review; chỉ khi user chỉ định đích danh. Spawn: `--agent codex --model <slug> --effort max` (`~/.codex/models_cache.json`).
 
 ## Giao gì / Không giao gì
 

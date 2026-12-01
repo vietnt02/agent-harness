@@ -182,7 +182,7 @@ const NOTE =
   'since. The user answers and goes back to other work, so a later ask waits unseen and the session stands ' +
   'still (communication-style.md § Format: one ask a block, once nothing else runs or the user writes mid-turn). If work of this block ' +
   'can still run without this answer, run it first and put this question in the block\'s last ask, with ' +
-  'every other question (its drafts in the message just before it); if nothing can run without it, ask it.';
+  'every other question (its drafts in the options\' descriptions); if nothing can run without it, ask it.';
 
 module.exports = { spacedAsk, spacedAskIn, repeatGate };
 if (require.main !== module) return;

@@ -767,7 +767,7 @@ test('ask-format-guard: a question longer than one line (sentences, a list, a dr
   const call = { hook_event_name: 'PreToolUse', tool_name: 'AskUserQuestion', session_id: sid('ask-format'), tool_input: { questions: [{ question: oneLine }, { question: runOn }] } };
   const held = hook('ask-format-guard.cjs', call);
   assert.equal(held.status, 2);
-  assert.match(held.stderr, /message just before the ask/);
+  assert.match(held.stderr, /options' descriptions/);
   assert.equal(hook('ask-format-guard.cjs', call).status, 0, 'the same ask sent again passes');
   assert.equal(hook('ask-format-guard.cjs', { ...call, tool_input: { questions: [{ question: oneLine }] } }).status, 0);
   assert.equal(hook('ask-format-guard.cjs', { ...call, tool_name: 'Bash' }).status, 0);
@@ -806,8 +806,15 @@ test('ask-format-guard: an ask with no text of the reply since the last tool res
     tool_input: { questions: [{ question: 'Chạy plan ~/.claude/plans/x/261126-a.md bằng autopilot chứ?' }] } };
   const first = hook('ask-format-guard.cjs', call);
   assert.equal(first.status, 2);
-  assert.match(first.stderr, /option's description/);
+  assert.match(first.stderr, /first option's description/);
+  assert.doesNotMatch(first.stderr, /end this turn/, 'one step only: no second way out');
   assert.equal(hook('ask-format-guard.cjs', call).status, 0, 'the same ask sent again passes');
+  const described = { ...call, session_id: sid('ask-context-described'), tool_input: { questions: [{ question: 'Chạy plan ~/.claude/plans/x/261126-a.md bằng autopilot chứ?',
+    options: [{ label: 'Chạy', description: 'Claude làm hết A–D không hỏi lại, kể cả merge MR vào main của repo khách hàng và xoá 6 file kaizen trên Desktop; báo cáo một lần khi xong.' },
+      { label: 'Chưa', description: 'Plan giữ draft.' }] }] } };
+  assert.equal(hook('ask-format-guard.cjs', described).status, 0, 'an ask whose option description carries the context passes at once');
+  const thin = { ...described, session_id: sid('ask-context-thin'), tool_input: { questions: [{ question: 'Chạy plan chứ?', options: [{ label: 'Chạy', description: 'Chạy ngay.' }, { label: 'Chưa' }] }] } };
+  assert.equal(hook('ask-format-guard.cjs', thin).status, 2, 'a short description carries no context');
   fs.writeFileSync(transcript, [typed, text].map((r) => JSON.stringify(r)).join('\n') + '\n');
   assert.equal(hook('ask-format-guard.cjs', { ...call, session_id: sid('ask-context-2') }).status, 0, 'an ask after text passes');
   fs.rmSync(tmp, { recursive: true, force: true });
@@ -1031,4 +1038,53 @@ test('orca-restart-nudge: a new runtime id since the last prompt of a session wi
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test('scout-guard: a scan of a whole build or dependency folder is held; a command naming one file in it passes', () => {
+  const { findScan, blockedDirs } = require(path.join(HOOKS, 'scout-guard.cjs'));
+  const T = ['ta', 'rget'].join('');
+  const dirs = new Set(['node_modules', 'dist', T, '.venv']);
+  const held = [
+    `grep -rn foo ${T}/`, 'grep -rl narration app/out app/dist', 'rg narration node_modules', `find ${T} -name '*.json'`,
+    `ls -R ${T}`, 'tree dist', 'Get-ChildItem -Recurse node_modules', `bash -c 'grep -r x dist'`, 'cd app && grep -R --include=*.js x ./dist',
+  ];
+  const passed = [
+    `cp ${T}/manifest.json .ci-baseline/dbt_pg/manifest.json`, `cat ${T}/manifest.json`, `dbt parse && cp ${T}/manifest.json /tmp/m.json`,
+    'cat node_modules/x/package.json', 'grep -n y dist/a.js', 'ls app/dist', 'echo dist', 'find . -name x', 'grep -rn foo src/',
+    'git commit -m "grep -r x dist"', 'ls .venv/bin',
+  ];
+  for (const c of held) assert.ok(findScan(c, dirs), c);
+  for (const c of passed) assert.equal(findScan(c, dirs), null, c);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scout-'));
+  const f = path.join(tmp, '.ckignore');
+  fs.writeFileSync(f, '# c\nnode_modules\nvendor\n!vendor\nsrc/gen/*\n');
+  assert.deepEqual([...blockedDirs(f)], ['node_modules'], 'bare names only; a ! line takes one out');
+  assert.ok(blockedDirs(path.join(tmp, 'none')).has('node_modules'), 'no file: the kit defaults');
+  fs.rmSync(tmp, { recursive: true, force: true });
+  const r = hook('scout-guard.cjs', { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'grep -rn foo node_modules/' } });
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /Name the file you need/);
+  assert.equal(hook('scout-guard.cjs', { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'cat node_modules/x/package.json' } }).status, 0);
+});
+
+test('push-base-reminder: a push of a branch lacking its base is said once; one containing it, or the base itself, passes', () => {
+  const { behindBase } = require(path.join(HOOKS, 'push-base-reminder.cjs'));
+  const { execSync } = require('child_process');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pbr-'));
+  const sh = (cmd, cwd) => execSync(cmd, { cwd, stdio: 'pipe', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } });
+  const origin = path.join(tmp, 'origin.git');
+  const repo = path.join(tmp, 'repo');
+  sh(`git init -q --bare -b main "${origin}"`, tmp);
+  sh(`git clone -q "${origin}" repo`, tmp);
+  sh('git checkout -q -b main && git commit -q --allow-empty -m a && git push -q origin main && git remote set-head origin main', repo);
+  sh('git checkout -q -b feat && git commit -q --allow-empty -m f', repo);
+  assert.equal(behindBase('git push -u origin feat', repo), '', 'feat holds origin/main');
+  sh('git checkout -q main && git commit -q --allow-empty -m b && git push -q origin main && git checkout -q feat', repo);
+  assert.equal(behindBase('git push -u origin feat', repo), 'feat (origin/main)', 'main moved on: feat lacks it');
+  assert.equal(behindBase(`git -C "${repo}" push`, tmp), 'feat (origin/main)', 'git -C');
+  assert.equal(behindBase('git push origin main', repo), '', 'the base itself');
+  assert.equal(behindBase('git push origin --delete feat', repo), '', 'a delete');
+  sh('git merge -q --no-edit origin/main', repo);
+  assert.equal(behindBase('git push', repo), '', 'base merged');
+  fs.rmSync(tmp, { recursive: true, force: true });
 });
