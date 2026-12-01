@@ -35,8 +35,9 @@ whole absence. Not this: the machine goes off → `/ntv-shutdown`.
      until its check passes: a step the user does at the machine (a login, a popup) is done and
      checked again before the gate, in the turn the answer arrives, never left to the run;
      a secret is never pasted into the conversation.
-   - **Manifest**, when the plan hands work to Orca workers: load `ntv-orca` before writing it;
-     each worker's agent, model, effort and worktree follow its § 2, never a Defaults line.
+   - **Manifest**, when the plan hands work to Orca workers or has a review step: load `ntv-orca`
+     before writing it; each worker's and reviewer's agent, model, effort and worktree follow its
+     § 2 and § 4, never a Defaults line.
    - **Defaults**: each reversible technical choice Claude made that the plan relies on, one line
      with its reason; the user may override any at the gate. An irreversible or user-visible
      choice (a name others will read, a send time) is an open question, not a default, unless the

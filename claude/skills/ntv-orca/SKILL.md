@@ -2,7 +2,7 @@
 name: ntv-orca
 description: "Vai coordinator (PM/SA) khi chia việc giữa Claude, subagent và worker Orca: ai làm gì, coordinator giữ gì, giao việc, review độc lập, cổng merge và production. Không phải tham chiếu lệnh Orca — lệnh, cờ và hành vi theo bản ở `references/orca.md`, `orca <lệnh> --help` và `orca skills get orchestration`."
 user-invocable: true
-when_to_use: "Đọc trước khi soạn manifest, trước khi spawn worker Orca đầu tiên của phiên, khi user nói \"giao worker\", \"supervised agent/worker\", khi user nhờ review một PR/MR của bất kỳ ai, và khi một câu hỏi của user cần rà repo con. Chỉ dành cho agent điều phối, không dành cho worker."
+when_to_use: "Đọc trước khi soạn manifest, trước khi spawn worker Orca đầu tiên của phiên, khi user nói \"giao worker\", \"supervised agent/worker\", khi user nhờ review một PR/MR của bất kỳ ai, trước khi giao review PR/MR do chính coordinator viết, và khi một câu hỏi của user cần rà repo con. Chỉ dành cho agent điều phối, không dành cho worker."
 category: utilities
 keywords: [orca, orchestration, worker, coordinator, dispatch, review, gate]
 ---
@@ -12,7 +12,8 @@ keywords: [orca, orchestration, worker, coordinator, dispatch, review, gate]
 Coordinator giữ ý của user, thiết kế, tiêu chí nghiệm thu và các cổng (merge, production). Nó tự làm
 việc một mạch còn cần phán đoán về ý user; worker làm các mạch song song mà thiết kế đã quyết hết và
 việc cơ học; subagent đọc rà; review do agent độc lập làm (`CLAUDE.md` § Delegation). Tách việc để rút
-thời gian (mạch song song) hay nâng chất lượng (review độc lập), không để bớt quota.
+thời gian (mạch song song), nâng chất lượng (review độc lập) hay giảm token Claude (builder và reviewer
+không phải Claude).
 
 - **Protocol:** file này. Đọc kèm `references/lessons.md` trước manifest hay spec đầu tiên của phiên:
   luật sinh từ chỗ đã hỏng, mỗi luật kèm cơ chế của nó.
@@ -153,8 +154,8 @@ vậy thành một PR/MR để pipeline chạy một lần: gộp nhánh, không
 
 **Chọn model** (user chốt; mỗi dòng một file trong `references/models/`):
 
-- Worker builder không dùng model Claude, trừ khi user chỉ định. Reviewer chọn theo § 4, có
-  thể là Claude; review thay đổi của harness hay rule cho agent luôn là Claude (§ 4); chặng rà là
+- Worker builder không dùng model Claude, trừ khi user chỉ định. Reviewer chọn theo § 4, khác
+  dòng với tác giả; Claude chỉ review PR vào repo `agent-harness` hay khi agy và Codex đều hết quota (§ 4); chặng rà là
   subagent `ntv-scout` (Sonnet, § 1).
 - Builder luôn là Gemini qua Antigravity; codex (GPT) hay Claude chỉ khi user chỉ định. Mọi model
   Gemini trên `agy` chung một quota, nên builder hết quota thì không đổi sang model Gemini khác: đề
@@ -228,12 +229,13 @@ tác giả chấm).
   Claude). Agent có cài hay không: `orca agent installed`, không theo file knowledge. Đọc quota: agy
   `MSYS_NO_PATHCONV=1 agy -p "/usage"` (dòng `Gemini Models`; biến này giữ `/usage` khỏi bị Git Bash đổi
   thành đường dẫn); Codex `rate_limits` (`primary` 5 giờ và `secondary` tuần: `used_percent`, `resets_at`)
-  ở log phiên mới nhất dưới `~/.codex/sessions/`; không đọc được thì giao, gặp lỗi hết quota thì chuyển
-  model kế. Đổi theo quota làm luôn, ghi vào report. Effort high ở mọi model, mọi vòng.
-- **Thay đổi harness hay rule cho agent** (`~/.claude`, repo nguồn cài ra nó, `.claude/` hay
-  `CLAUDE.md`, `AGENTS.md` của một repo), dù ai viết: reviewer là một Claude subagent `general-purpose` context mới, effort
-  high — chỉ agent chạy harness này đọc được hợp đồng của hook và cách một luật được hiểu. Brief nêu
-  các lệnh agent thật sự gõ, không săn đường vòng qua hook (`ntv-kaizen`).
+  ở log phiên mới nhất dưới `~/.codex/sessions/` (không có lượt reset tài khoản còn: `used_percent` dưới
+  100 là còn quota, kể cả khi thấp); không đọc được thì giao, gặp lỗi hết quota thì chuyển model kế.
+  Đổi theo quota làm luôn, ghi vào report. Effort high ở mọi model, mọi vòng.
+- **PR vào repo `agent-harness`** (repo nguồn cài ra `~/.claude`: hook, `rules/`, skill), dù ai viết:
+  reviewer là một Claude subagent `general-purpose` context mới, effort high — chỉ agent chạy harness
+  này đọc được hợp đồng của hook. Brief nêu các lệnh agent thật sự gõ, không săn đường vòng qua hook
+  (`ntv-kaizen`). `CLAUDE.md`, `AGENTS.md`, `.claude/` của repo khác: reviewer theo mức trên.
 - **Đường nhạy cảm**: một worker (mức trên), nghiệm thu so số với nguồn trên bản sao dữ liệu thay cho
   reviewer thứ hai: phép so cơ học bắt sai số chắc hơn một lượt đọc diff nữa.
 - Docs: phần kể lại một sự cố hay cuộc điều tra không cần reviewer; phần nói một dự án hay code của nó

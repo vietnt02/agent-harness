@@ -358,6 +358,8 @@ def main():
     ap.add_argument("--n", type=int, default=40)
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--timeout", type=int, default=90, help="seconds per test run")
+    ap.add_argument("--confirm-timeout", type=int, default=1800,
+                    help="seconds for the unmutated --confirm-tests run; each rerun then gets twice its time + 30 s")
     ap.add_argument("--mem-mb", type=int, default=2048, help="memory cap per test-run process, MB (0: none)")
     ap.add_argument("--jobs", default="1", help="mutants run at once: a number, or auto (fits the machine); default 1")
     ap.add_argument("--python", default=sys.executable, help="interpreter with the repo's dependencies")
@@ -407,7 +409,7 @@ def main():
         if not keep:
             sys.exit(f"--diff touches no line of {a.module}: check the path and the diff's a/ b/ prefixes")
         pts = [p for p in pts if p[1].lineno in keep]
-    run = lambda lane, tests: run_tests(lane, a.python, tests, a.timeout, lane / rel, mem)
+    run = lambda lane, tests, cap=a.timeout: run_tests(lane, a.python, tests, cap, lane / rel, mem)
     random.Random(a.seed).shuffle(pts)
     chosen = pts[: a.n]
     jobs = max(1, min(default_jobs(mem) if jobs_arg == "auto" else int(jobs_arg), max(1, len(chosen))))
@@ -433,10 +435,13 @@ def main():
                    f"a test run passed --mem-mb {a.mem_mb}" if base == "memory" else base.replace("killed", "failed"))
             sys.exit(f"baseline: the tests do not pass on the unmutated module ({why}). Last output:\n{tail}")
         # A wider suite that already fails would turn every survivor into killed_elsewhere.
+        # The confirming set is often the whole suite, far slower than --tests: its own cap, measured once.
+        confirm_cap = a.timeout
         if a.confirm_tests:
-            base, secs, tail = run(root, a.confirm_tests)
+            base, secs, tail = run(root, a.confirm_tests, a.confirm_timeout)
+            confirm_cap = max(a.timeout, int(secs * 2) + 30)
             if base != "survived":
-                why = (f"timed out after {a.timeout}s: raise --timeout" if base == "timeout" else
+                why = (f"timed out after {a.confirm_timeout}s: raise --confirm-timeout" if base == "timeout" else
                        f"a test run passed --mem-mb {a.mem_mb}" if base == "memory" else base.replace("killed", "failed"))
                 sys.exit(f"baseline: --confirm-tests do not pass on the unmutated module ({why}); narrow them to a "
                          f"passing set or install the missing dependencies into the copy. Last output:\n{tail}")
@@ -477,7 +482,7 @@ def main():
                 (lane / rel).write_text(src, encoding="utf-8")
                 entry["result"], entry["secs"], _ = run(lane, a.tests)
                 if entry["result"] == "survived" and a.confirm_tests:
-                    confirmed = run(lane, a.confirm_tests)[0]
+                    confirmed = run(lane, a.confirm_tests, confirm_cap)[0]
                     if confirmed == "killed":
                         entry["result"] = "killed_elsewhere"
                     elif confirmed != "survived":
