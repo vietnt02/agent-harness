@@ -117,6 +117,25 @@ test('mutate.py: a run past --mem-mb, a confirm run that times out, and a stoppe
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('mutate.py: a confirming suite slower than --timeout still runs; one past --confirm-timeout stops, naming it', { skip: !PY && 'no python with pytest' }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mutate-confirm-'));
+  try {
+    // The confirming set is the whole suite, slower than the narrow --tests the cap was set for.
+    const tests = { 'test_a.py': 'from m import f\n\ndef test_a():\n    f(1)\n', 'test_slow.py': 'import time\nfrom m import f\n\ndef test_slow():\n    time.sleep(4)\n    assert f(5) == 5\n' };
+    const copy = smallCopy(path.join(dir, 'ok'), { body: 'def f(x):\n    return x\n', tests });
+    const out = path.join(dir, 'o.json');
+    const r = runPy([copy, out, '--module', 'm.py', '--tests', 'tests/test_a.py', '--confirm-tests', 'tests/', '--timeout', '2']);
+    assert.equal(r.status, 0, r.stderr);
+    const ms = JSON.parse(fs.readFileSync(out, 'utf8')).mutants;
+    assert.ok(ms.length > 0 && ms.every((m) => m.result === 'killed_elsewhere'), JSON.stringify(ms));
+    // A suite that hangs on the unmutated module still stops, at its own cap.
+    const hang = smallCopy(path.join(dir, 'hang'), { body: 'def f(x):\n    return x\n', tests: { ...tests, 'test_slow.py': 'import time\n\ndef test_slow():\n    time.sleep(60)\n' } });
+    const h = runPy([hang, path.join(dir, 'h.json'), '--module', 'm.py', '--tests', 'tests/test_a.py', '--confirm-tests', 'tests/', '--timeout', '2', '--confirm-timeout', '3']);
+    assert.notEqual(h.status, 0);
+    assert.match(h.stderr, /raise --confirm-timeout/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('mutate.py: lanes that import the first copy fall back to one at a time; a BOM module runs', { skip: !PY && 'no python with pytest' }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mutate-lanes-'));
   try {
