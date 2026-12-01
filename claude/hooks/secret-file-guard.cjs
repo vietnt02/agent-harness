@@ -408,7 +408,7 @@ function grepToolSecret(input, cwd, isSecret) {
   let ignored = new Set();
   try {
     const out = require('child_process').execFileSync('git', ['-c', 'core.quotePath=false', 'check-ignore', '--stdin'], {
-      cwd: root, input: found.join('\n'), encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'], timeout: 4000 });
+      cwd: root, input: found.map((f) => path.relative(root, f).split(path.sep).join('/')).join('\n'), encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'], timeout: 4000 });
     ignored = new Set(out.split(/\r?\n/).filter(Boolean).map((f) => path.resolve(root, f)));
   } catch (e) {
     // exit 1: none ignored; anything else (not a repo, no git): ripgrep ignores nothing either.
