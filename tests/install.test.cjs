@@ -617,8 +617,8 @@ test('reinstall moves an installed harness hook off a node that no longer exists
   const settingsPath = path.join(home, '.claude', 'settings.json');
   const before = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
   const goneNode = '/opt/homebrew/Cellar/node/0.0.0_1/bin/node';
-  const ask = before.hooks.PreToolUse.find((g) => g.hooks.some((h) => h.command.includes('ask-batch-guard.cjs')));
-  const askHook = ask.hooks.find((h) => h.command.includes('ask-batch-guard.cjs'));
+  const ask = before.hooks.PreToolUse.find((g) => g.hooks.some((h) => h.command.includes('ask-format-guard.cjs')));
+  const askHook = ask.hooks.find((h) => h.command.includes('ask-format-guard.cjs'));
   askHook.command = askHook.command.replace(`"${goodNode}"`, `"${goneNode}"`);
   const foreign = { type: 'command', command: '/bin/sh /somewhere/else/hook.sh' };
   before.hooks.PreToolUse.push({ matcher: '*', hooks: [foreign] });
@@ -637,7 +637,7 @@ test('reinstall moves an installed harness hook off a node that no longer exists
   assert.match(res.stdout, /đổi lệnh chạy 2 lệnh/);
 
   const after = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
-  const askAfter = after.hooks.PreToolUse.flatMap((g) => g.hooks).filter((h) => h.command.includes('ask-batch-guard.cjs'));
+  const askAfter = after.hooks.PreToolUse.flatMap((g) => g.hooks).filter((h) => h.command.includes('ask-format-guard.cjs'));
   assert.strictEqual(askAfter.length, 2);
   for (const h of askAfter) assert.ok(h.command.startsWith(`"${goodNode}" `), h.command);
   assert.strictEqual(after.hooks.PostToolUse[0].hooks[0].command, wrappedCommand, 'a wrapped hook is left alone');

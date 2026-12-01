@@ -250,53 +250,6 @@ test('answer-first: under an approved plan of this session a mid-turn question i
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('ask-batch-guard: a plan\'s final gate answered with anything but its yes is not asked again', () => {
-  const { repeatGate } = require('../claude/hooks/ask-batch-guard.cjs');
-  const plan = '~/.claude/plans/-x/261127-p.md';
-  const gate = (id, q = `Chạy plan ${plan} ở chế độ autopilot?`) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name: 'AskUserQuestion',
-    input: { questions: [{ question: q, options: [{ label: 'Chạy autopilot (Recommended)' }, { label: 'Chưa chạy' }] }] } }] } });
-  const answer = (id, label, q = `Chạy plan ${plan} ở chế độ autopilot?`) => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id,
-    content: `Your questions have been answered: "${q}"="${label}". You can now continue with these answers in mind.` }] } });
-  const typed = (text) => ({ type: 'user', message: { content: text } });
-  const recs = (...r) => Object.assign(r, { whole: true });
-  const next = gate('g2').message.content[0].input;
-  assert.equal(repeatGate(recs(gate('g1'), answer('g1', 'Chưa chạy'), typed('thế còn phần 2 thì sao'), gate('g2')), next), 'g1', 'a "not yet" holds the second gate');
-  assert.equal(repeatGate(recs(gate('g1'), { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'g1',
-    content: 'The user doesn\'t want to proceed with this tool use.' }] } }, typed('thế còn cái delay xử lí ntn'), gate('g2')), next), 'g1',
-  'a gate dismissed with a question in words holds too');
-  assert.equal(repeatGate(recs(gate('g1'), answer('g1', 'Chạy autopilot (Recommended)'), gate('g2')), next), null, 'a gate that got its yes may be asked again after a scope change');
-  assert.equal(repeatGate(recs(gate('g2')), next), null, 'the first gate of a plan passes');
-  const held = { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'g1', is_error: true,
-    content: 'PreToolUse:AskUserQuestion hook error: [node ask-format-guard.cjs]: held once' }] } };
-  assert.equal(repeatGate(recs(gate('g1'), held, gate('g2')), next), null, 'a gate a hook held before the user saw it was never asked');
-  const other = gate('g3', 'Chạy plan ~/.claude/plans/-x/261127-other.md ở chế độ autopilot?').message.content[0].input;
-  assert.equal(repeatGate(recs(gate('g1'), answer('g1', 'Chưa chạy'), gate('g3')), other), null, 'another plan\'s gate passes');
-  assert.equal(repeatGate(recs(gate('g1'), answer('g1', 'Có, chạy'), gate('g2')), next), null, 'a typed "có" in the box is a yes');
-  assert.equal(repeatGate(recs(gate('g1'), answer('g1', 'có'), gate('g2')), next), null, 'a bare "có" is a yes');
-  assert.equal(repeatGate(recs(gate('g1'), answer('g1', 'có vài vấn đề: 1. login trước đi đã'), gate('g2')), next), 'g1',
-    '"có …" that opens an objection is no yes');
-  assert.equal(repeatGate(recs(gate('g1'), answer('g1', 'chạy autopilot, nhưng đổi bước 3'), gate('g2')), next), null, 'a run word with a change is a yes');
-  const timedOut = { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'g1',
-    content: 'No response after 300s — the user may be away.' }] } };
-  assert.equal(repeatGate(recs(gate('g1'), timedOut, gate('g2')), next), null, 'a gate the user never answered in time was not seen');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'abg-'));
-  try {
-    const file = path.join(dir, 'plans', '-x', '261127-p.md');
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    const q2 = `Chạy plan ${file} ở chế độ autopilot?`;
-    const g = (id) => gate(id, q2);
-    const a1 = { ...answer('g1', 'Chưa chạy', q2), timestamp: '2026-11-27T13:00:30Z' };
-    const n2 = g('g2').message.content[0].input;
-    fs.writeFileSync(file, '---\nstatus: draft\napproved: "ok chạy" 2026-11-27 20:05 UTC+7\nsession: s\n---\n');
-    assert.equal(repeatGate(recs({ ...g('g1'), timestamp: '2026-11-27T13:00:00Z' }, a1, typed('ok chạy'), g('g2')), n2), null,
-      'approved in words after the gate, then sent back to draft: the new gate passes');
-    fs.writeFileSync(file, '---\nstatus: draft\nsession: s\n---\n');
-    assert.equal(repeatGate(recs({ ...g('g1'), timestamp: '2026-11-27T13:00:00Z' }, a1, g('g2')), n2), 'g1', 'never approved: held');
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
-  const q = gate('q1', `${plan} Phần 7: chờ bao lâu?`).message.content[0].input;
-  assert.equal(repeatGate(recs(gate('g1'), answer('g1', 'Chưa chạy'), gate('q1')), q), null, 'an open question about the plan is not a gate');
-});
-
 test('worker-start-receipt: each new dispatch gets its stall watch, ready to run', () => {
   const { watchLines } = require('../claude/hooks/worker-start-receipt.cjs');
   const [line] = watchLines(['ctx_0123abcd']);
@@ -566,44 +519,6 @@ test('worker-stall: an agy worker run in a terminal has no transcript; the age o
   }
 });
 
-test('ask-batch-guard: an ask after an answered ask of the same block, tools between, is held once (kaizen fixtures)', () => {
-  const { spacedAsk } = require('../claude/hooks/ask-batch-guard.cjs');
-  const user = (content) => ({ type: 'user', message: { role: 'user', content } });
-  const ask = (id) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name: 'AskUserQuestion', input: {} }] } });
-  const answer = (id) => user([{ type: 'tool_result', tool_use_id: id, content: 'Your questions have been answered: "x"="Đăng (Recommended)". You can now continue with these answers in mind.' }]);
-  const tool = (id) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name: 'Bash', input: { command: 'gh pr comment' } }] } });
-  const result = (id) => user([{ type: 'tool_result', tool_use_id: id, content: 'ok' }]);
-  const done = user('──── From: TERM_781B (term_781b) (worker_done) ──── Subject: Review PR #488 xong');
-  // The review block of three PRs: each reviewer's worker_done woke the coordinator, which asked again.
-  const block = [user('check & review giúp tôi'), ask('a1'), answer('a1'), tool('t1'), result('t1'), done, tool('t2'), result('t2')];
-  assert.equal(spacedAsk(block), 'a1', 'the second ask: a worker message is no user message');
-  assert.equal(spacedAsk([...block, ask('a2'), answer('a2'), tool('t3'), result('t3'), done]), 'a2', 'the third ask too');
-  assert.equal(spacedAsk([user('check & review giúp tôi'), tool('t1'), result('t1')]), null, 'the first ask of a block');
-  assert.equal(spacedAsk([...block, user('ok, tiếp đi')]), null, 'right after the user types');
-  assert.equal(spacedAsk([user('x'), ask('a1'), answer('a1')]), null, 'back to back: no tool between');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ask-batch-'));
-  try {
-    const t = path.join(dir, 't.jsonl');
-    fs.writeFileSync(t, block.map((r) => JSON.stringify(r)).join('\n') + '\n');
-    const call = { hook_event_name: 'PreToolUse', tool_name: 'AskUserQuestion', session_id: `s-${process.pid}-${Date.now()}`, transcript_path: t, tool_input: { questions: [{ question: 'Đăng comment trả #489?' }] } };
-    const held = hook('ask-batch-guard.cjs', call);
-    assert.equal(held.status, 2);
-    assert.match(held.stderr, /one ask a block.*last ask/);
-    assert.equal(hook('ask-batch-guard.cjs', { ...call, tool_input: { questions: [{ question: 'Đăng comment trả #489?' }, { question: 'Đăng #488?' }] } }).status, 0,
-      'said once per answered ask: the merged ask the note asks for passes');
-    assert.equal(hook('ask-batch-guard.cjs', { ...call, tool_name: 'Bash' }).status, 0);
-    // A long block: the answered ask sits more than the first read's 512 KB behind the end.
-    const { spacedAskIn } = require('../claude/hooks/ask-batch-guard.cjs');
-    const long = path.join(dir, 'long.jsonl');
-    const big = result('t9'); big.message.content[0].content = 'x'.repeat(700 * 1024);
-    fs.writeFileSync(long, [...block, tool('t9'), big].map((r) => JSON.stringify(r)).join('\n') + '\n');
-    assert.equal(spacedAskIn(long), 'a1', 'read back past the tail');
-    fs.writeFileSync(long, [user('x'), tool('t9'), big].map((r) => JSON.stringify(r)).join('\n') + '\n');
-    assert.equal(spacedAskIn(long), null, 'no answered ask in the whole file');
-    assert.equal(hook('ask-batch-guard.cjs', { ...call, transcript_path: path.join(dir, 'none.jsonl') }).status, 0, 'fails open');
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
-});
-
 test('turn-guard: a Cần bạn step a tool reaches is sent back once; a step only the user can do is not (kaizen fixtures)', () => {
   const { doableStep } = require('../claude/hooks/turn-guard.cjs');
   // Lines of three real reports that handed the user steps Claude then did itself in a minute.
@@ -734,15 +649,6 @@ test('user-intent: a request for an answer waits like a question; a work order d
     'giải thích rồi sửa luôn',
     'liệt kê worker rồi dừng hết',
   ]) assert.equal(isQuestion(t), false, t);
-});
-
-test('ask-batch-guard: a message the user typed mid-turn lets the parked ask through', () => {
-  const { spacedAsk } = require('../claude/hooks/ask-batch-guard.cjs');
-  const answered = { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'q1', content: 'Your questions have been answered: x' }] } };
-  const tool = { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'b', name: 'Bash', input: {} }] } };
-  const typed = { type: 'attachment', attachment: { type: 'queued_command', prompt: 'dừng lại, hỏi tôi về tên bảng', origin: { kind: 'human' } } };
-  assert.equal(spacedAsk([answered, tool]), 'q1', 'held without it');
-  assert.equal(spacedAsk([answered, tool, typed]), null);
 });
 
 test('ask-format-guard: a question longer than one line (sentences, a list, a draft) is held once', () => {
@@ -914,33 +820,6 @@ test('worker-start-receipt: on Windows, agy run in a terminal (no Orca chat home
     assert.deepEqual(acpHomes('win32', () => data), [chat], 'Orca chat in use: its config is checked');
     assert.match(agyConfigLines([chat], data)[0], /không trỏ về/, 'a chat home whose config is not linked is still told');
   } finally { fs.rmSync(data, { recursive: true, force: true }); }
-});
-
-test('ask-batch-guard: the final gate of a draft plan whose open questions were just answered passes; asks during its run do not', () => {
-  const { spacedAsk } = require('../claude/hooks/ask-batch-guard.cjs');
-  const user = (content) => ({ type: 'user', message: { role: 'user', content } });
-  const ask = (id, question) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name: 'AskUserQuestion', input: { questions: [{ question }] } }] } });
-  const answer = (id) => user([{ type: 'tool_result', tool_use_id: id, content: 'Your questions have been answered: "x"="Claude tạo qua API". You can now continue with these answers in mind.' }]);
-  const tool = (id, name, input) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input }] } });
-  const result = (id) => user([{ type: 'tool_result', tool_use_id: id, content: 'ok' }]);
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'abg-plans-'));
-  try {
-    fs.mkdirSync(path.join(dir, 'plans', '-Users-x'), { recursive: true });
-    const plan = path.join(dir, 'plans', '-Users-x', '261125-header-auth.md');
-    const other = path.join(dir, 'plans', '-Users-x', '261125-other.md');
-    fs.writeFileSync(plan, '---\nstatus: draft\nsession: s\n---\n# Plan\n');
-    fs.writeFileSync(other, '---\nstatus: draft\n---\n');
-    // The plan's answers written with Bash, its prerequisites read again, then its gate.
-    const block = [user('làm plan Header Auth'), ask('q1', `Plan ${plan}: ai tạo credential?`), answer('q1'),
-      tool('t1', 'Bash', { command: `python3 edit_plan.py ${plan}` }), result('t1'), tool('t2', 'Bash', { command: 'gh auth status' }), result('t2')];
-    assert.equal(spacedAsk(block, { questions: [{ question: `Chạy plan ${plan} trên autopilot?` }] }), null, 'the gate of the same draft plan');
-    assert.equal(spacedAsk(block, { questions: [{ question: `Chạy plan ${other}?` }] }), 'q1', 'another plan stays held');
-    assert.equal(spacedAsk(block, { questions: [{ question: 'Đăng comment trả #489?' }] }), 'q1', 'an ask naming no plan stays held');
-    assert.equal(spacedAsk(block), 'q1', 'no next ask given: held as before');
-    // Approved and running: an ask naming the plan mid-run is held, as any.
-    fs.writeFileSync(plan, '---\nstatus: approved\nsession: s\n---\n# Plan\n');
-    assert.equal(spacedAsk(block, { questions: [{ question: `Plan ${plan}: merge PR #12 trước khi CI xanh?` }] }), 'q1', 'a running plan asks nothing');
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('worker-stall: a worker that only reads, its last message recent, is running; silent past --idle-min, stale', () => {
