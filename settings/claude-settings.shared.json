@@ -71,11 +71,20 @@
         ]
       },
       {
-        "matcher": "Read|Write|Edit|MultiEdit|Bash|PowerShell",
+        "matcher": "Read|Write|Edit|MultiEdit|Bash|PowerShell|Grep",
         "hooks": [
           {
             "type": "command",
             "command": "\"{NODE}\" \"{HOME}/.claude/hooks/secret-file-guard.cjs\""
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"{NODE}\" \"{HOME}/.claude/hooks/scout-guard.cjs\""
           }
         ]
       },
@@ -95,6 +104,10 @@
             "type": "command",
             "command": "\"{NODE}\" \"{HOME}/.claude/hooks/push-after-pr-guard.cjs\"",
             "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "\"{NODE}\" \"{HOME}/.claude/hooks/push-base-reminder.cjs\""
           },
           {
             "type": "command",

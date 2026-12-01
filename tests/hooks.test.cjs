@@ -1171,6 +1171,52 @@ test('secret-file-guard: closed blocklist blocks printing secret files or loaded
 });
 
 const KIT_PRIVACY = path.join(os.homedir(), '.claude', 'hooks', 'lib', 'privacy-checker.cjs');
+test('secret-file-guard: grep of key names only, documents about secrets, and the Grep tool over a tree with a dotenv', () => {
+  const guard = require('../claude/hooks/secret-file-guard.cjs');
+  const E = '.e' + 'nv';
+  const checker = {
+    checkPrivacy: ({ toolInput }) => {
+      const text = toolInput.command || toolInput.file_path || '';
+      const paths = (text.match(/[^\s"'<>]*(\.env[\w.]*|credentials[\w.]*)\b/gi) || []);
+      return paths.length ? { blocked: true, accesses: paths.map((filePath) => ({ filePath })) } : { blocked: false };
+    },
+  };
+  const opts = { checker, userTexts: () => [] };
+  const bash = (command) => guard.decide({ tool_name: 'Bash', tool_input: { command }, transcript_path: '/t' }, opts);
+  assert.equal(bash(`grep -o -E "^N8N_[A-Z_]+" ${E}`), '', 'a key-name pattern stops at the = even without it');
+  assert.match(bash(`grep -o "^N8N.*" ${E}`), /secret-file-guard/, '.* runs past the =');
+  assert.match(bash(`grep "^N8N_" ${E}`), /secret-file-guard/, 'without -o the whole line prints');
+  assert.equal(bash('grep -n link docs/credentials.md'), '', 'a document about credentials holds none');
+  assert.match(bash('head credentials.json'), /secret-file-guard/);
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sfg-grep-'));
+  fs.mkdirSync(path.join(dir, 'docs'));
+  fs.writeFileSync(path.join(dir, E), 'N8N_KEY=x\n');
+  fs.writeFileSync(path.join(dir, 'docs', 'a.md'), 'N8N\n');
+  const grep = (input) => guard.decide({ tool_name: 'Grep', tool_input: { pattern: 'N8N', ...input }, transcript_path: '/t', cwd: dir }, opts);
+  assert.match(grep({ path: dir, output_mode: 'content' }), /glob: "!\*\*\/\.env\*"/, 'content over a tree holding a dotenv');
+  assert.match(grep({ output_mode: 'content' }), /secret-file-guard/, 'no path: the cwd');
+  assert.equal(grep({ path: dir, output_mode: 'content', glob: `!**/${E}*` }), '', 'the dotenv left out');
+  assert.equal(grep({ path: dir, output_mode: 'content', glob: '*.md' }), '', 'a glob naming other files');
+  assert.equal(grep({ path: dir, output_mode: 'content', type: 'js' }), '', 'a type filter');
+  assert.equal(grep({ path: dir }), '', 'file names only (the default mode)');
+  assert.equal(grep({ path: path.join(dir, 'docs'), output_mode: 'content' }), '', 'a folder with no secret file');
+  assert.match(grep({ path: path.join(dir, E), output_mode: 'content' }), /secret-file-guard/, 'the dotenv itself');
+  fs.writeFileSync(path.join(dir, '.gitignore'), `${E}\n`);
+  execFileSync('git', ['init', '-q'], { cwd: dir });
+  assert.equal(grep({ path: dir, output_mode: 'content' }), '', 'a gitignored dotenv: ripgrep never reads it');
+  assert.match(grep({ path: path.join(dir, E), output_mode: 'content' }), /secret-file-guard/, 'named, ripgrep searches it anyway');
+  if (process.platform !== 'win32') {
+    fs.mkdirSync(path.join(dir, 'w'));
+    fs.symlinkSync(path.join(dir, E), path.join(dir, 'w', E));
+    assert.equal(grep({ path: path.join(dir, 'w'), output_mode: 'content' }), '', 'a symlink: rg --no-follow skips it');
+  }
+  fs.rmSync(dir, { recursive: true, force: true });
+  const groups = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8')).hooks.PreToolUse;
+  const sfg = groups.find((g) => g.hooks.some((h) => /secret-file-guard/.test(h.command)));
+  assert.ok(sfg.matcher.split('|').includes('Grep'), 'the hook is registered for Grep');
+});
+
 test('secret-file-guard: reality check against installed AgentKit privacy-checker', { skip: !fs.existsSync(KIT_PRIVACY) && 'no AgentKit privacy-checker' }, () => {
   const guard = require('../claude/hooks/secret-file-guard.cjs');
   const E = '.e' + 'nv';

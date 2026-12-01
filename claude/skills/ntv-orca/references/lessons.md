@@ -21,9 +21,11 @@ cùng `SKILL.md` trước manifest hay spec đầu tiên của phiên.
   (`SKILL.md` § 1).
 - **Reviewer nhận lập luận hay báo cáo của tác giả thì đi theo lập luận đó** → review độc lập: context
   mới, chỉ nhận sản phẩm, Nghiệm thu và câu hỏi cố định, brief không gợi kết luận (`SKILL.md` § 4).
-- **Mỗi reviewer có điểm mù riêng**, và trên đường tiền, quyền, dữ liệu riêng tư một lỗi nặng lọt qua
-  một người là đủ gây hại → đường nhạy cảm có hai reviewer độc lập chạy song song, khác model khi quota
-  cho phép (`SKILL.md` § 4).
+- **Mỗi lượt spawn tốn nạp lại cả harness, và một reviewer dùng lại dễ xác nhận chính finding của nó** →
+  mỗi PR một worker độc lập; đường nhạy cảm thêm phép so số với nguồn thay vì reviewer thứ hai; vòng 2 là
+  reviewer mới chỉ đọc bản sửa (`SKILL.md` § 4).
+- **Cổng "head chứa base" đặt ở gate thì mỗi nhánh chậm base trả CI hai lần** → merge base trước mỗi lần
+  push lên nhánh sắp merge (`SKILL.md` § 4).
 
 ## Máy và ship
 

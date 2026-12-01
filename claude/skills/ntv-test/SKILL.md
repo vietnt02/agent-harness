@@ -90,8 +90,10 @@ Mutation gate), since deleting tests this work did not write is not this change'
 - A test whose named defect (§ 1) another test already names and catches is a candidate to merge,
   lower to a cheaper layer or retire; never deleted for the suite's size, age or speed alone, nor
   for a mutation sample alone, which shows what is caught, not what is safe to drop.
-- Retiring or merging tests reruns the same mutants (same module, seed and `--confirm-tests`): no
-  mutant killed or killed_elsewhere before survives now, else the change is rejected. The two
+- Retiring or merging tests reruns the same mutants (same module, seed and `--confirm-tests`; with
+  `--tables` when the tests pin a mapping or a string: an error-code matrix): no mutant killed or
+  killed_elsewhere before survives now, and every row of a mapping an old test named is still named by
+  one, else the change is rejected. The two
   tables compare only when neither holds a result that is not one (§ 3): rerun those mutants first. Never both of two tests that each look redundant with
   the other.
 - A skipped or disabled test carries the reason and what reopens it; one without is fixed, or

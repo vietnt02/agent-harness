@@ -39,7 +39,7 @@ Luôn là coordinator: sửa harness (`~/.claude` và repo nguồn cài ra nó, 
 một repo), chỉ trong phiên user mở cho harness/kaizen hoặc khối gọi tên nó (gặp lỗi harness lúc làm
 việc khác → ghi kaizen, `ntv-kaizen`: không sửa, không PR, không hỏi mở); việc cần công cụ chỉ phiên này
 có (MCP, login); việc user chỉ đích danh Claude ("tự làm" hay lời cùng nghĩa: Claude tự viết trong phiên;
-rà chỉ đọc vẫn qua subagent, reviewer và checker vẫn giao theo § 4); đổi một giá trị có sẵn, không logic mới; ghi không có cổng phía sau (Lark, n8n, DB, chạy job
+rà chỉ đọc vẫn qua subagent, review vẫn giao theo § 4); đổi một giá trị có sẵn, không logic mới; ghi không có cổng phía sau (Lark, n8n, DB, chạy job
 thật, gửi tin, publish tay như Power BI): worker chỉ rà, dựng lệnh và chạy `--dry-run`, coordinator đọc
 output đó, chạy thật, đọc lại đích (hook `dispatch-split-guard` chặn spec hay tin giao worker một lệnh
 ghi Lark/n8n; nó không thấy SQL, curl hay lệnh kích job).
@@ -49,7 +49,7 @@ ghi Lark/n8n; nó không thấy SQL, curl hay lệnh kích job).
 | 1. Nhận việc | Hiểu ý user, chốt phạm vi và tiêu chí nghiệm thu (thứ user sẽ thấy) trong plan `ntv-autopilot` trước khi làm. Ý chưa rõ thì hỏi user. | — |
 | 2. Rà, thiết kế | Đích chưa rõ thì giao subagent rà (dưới); bản đồ nó trả về đi vào thiết kế. Coordinator thiết kế: hướng làm, hàm, luồng, ca biên, test phải chứng minh gì. Việc khó đảo ngược (schema, migration, contract công khai, dữ liệu người khác đọc): song song, một agent context mới (model theo § 4) nhận câu của user, dữ kiện và ràng buộc, không nhận thiết kế của coordinator, rồi đề xuất; coordinator so hai bản, ghi chỗ nhận, chỗ bỏ vào plan. | — |
 | 3. Giao | Manifest là một mục của plan `ntv-autopilot`; plan duyệt xong mới viết spec (§ 2), spawn. | — |
-| 4. Đối chiếu | Trả lời mâu thuẫn worker báo: sửa đúng phần thiết kế đó hay giữ, kèm lý do; nghi chỗ nào thì tự chạy **một** lệnh đọc đúng chỗ đó. Worker `gpt-luna` không tự phản biện spec: đối chiếu từng con số nó báo với output thô. Lựa chọn đổi thứ user hay người dùng thấy mà plan chưa ghi → park, hỏi gộp sau lượt (`ntv-autopilot` § Report). | Đọc đúng chỗ thiết kế nêu, query dữ liệu thật trên toàn bộ dữ liệu khi thiết kế dựa vào dữ liệu; chỗ code hay dữ liệu mâu thuẫn thiết kế thì gửi qua `ask`, kèm output thô và `file:dòng`, rồi chờ trả lời; không mâu thuẫn thì làm luôn, ghi điều đó vào báo cáo. Không lập kế hoạch lại. |
+| 4. Đối chiếu | Trả lời mâu thuẫn worker báo: sửa đúng phần thiết kế đó hay giữ, kèm lý do; nghi chỗ nào thì tự chạy **một** lệnh đọc đúng chỗ đó. Lựa chọn đổi thứ user hay người dùng thấy mà plan chưa ghi → park, hỏi gộp sau lượt (`ntv-autopilot` § Report). | Đọc đúng chỗ thiết kế nêu, query dữ liệu thật trên toàn bộ dữ liệu khi thiết kế dựa vào dữ liệu; chỗ code hay dữ liệu mâu thuẫn thiết kế thì gửi qua `ask`, kèm output thô và `file:dòng`, rồi chờ trả lời; không mâu thuẫn thì làm luôn, ghi điều đó vào báo cáo. Không lập kế hoạch lại. |
 | 5. Làm | Trả lời `ask` nhanh — worker đang đứng chờ. | Code, test, commit, push nhánh, mở PR/MR. Lệnh ghi production chỉ dựng lệnh và chạy `--dry-run`, báo output. |
 | 6. Review | Giao review độc lập (§ 4); quyết từng finding sửa hay bỏ. | Reviewer tìm lỗi, dán bằng chứng; người làm sửa theo finding đã quyết. |
 | 7. Cổng, chạy thật | Theo dõi CI. Đọc toàn bộ diff tới đúng SHA sẽ merge, chạy check của repo trên SHA đó, merge. Tự chạy lệnh ghi production thật, đọc lại đích. Sau deploy đọc thứ đang chạy trên production. | — |
@@ -92,7 +92,7 @@ một dòng:
 - Worker tên `w<N>-<việc>`, N theo thứ tự dispatch, không cấp lại; dùng cho mọi báo cáo (cờ:
   `references/orca.md`). Reviewer là một dòng `w<N>-review-w<M>`.
 - Đổi phase, worker hay model sau khi plan duyệt → plan về `draft`, hỏi lại, không báo sau;
-  ngoại lệ chạy luôn, báo trong report: giao lại neon theo **Chọn model** (dưới); đổi reviewer, checker
+  ngoại lệ chạy luôn, báo trong report: giao lại neon theo **Chọn model** (dưới); đổi reviewer
   theo quota (§ 4).
 - Manifest chỉ phủ tầng A của worker. Tầng C plan ghi tên thì coordinator chạy theo plan; tầng C
   ngoài plan thì park (`CLAUDE.md` § Irreversible actions). Bot không người không bao giờ mở tầng C.
@@ -109,7 +109,8 @@ và yêu cầu:
 - kiểm hộp thư giữa lượt: chạy `orca orchestration check --peek` trước mỗi commit, trước một lệnh
   dài, và sau khoảng mỗi 10 lệnh; có tin mới của coordinator thì làm theo tin đó trước, tin đã làm
   theo thì bỏ qua khi thấy lại (`--peek` không đánh dấu đã đọc; worker Chat có nhận tin `send` giữa
-  lượt hay không tuỳ bản Orca, xem `references/orca.md`);
+  lượt hay không tuỳ bản Orca, xem `references/orca.md`); worker Codex không có bước này: sandbox của nó
+  chặn Orca CLI (`runtime_access_denied`), nên đổi hướng giữa lượt là `worker-stop` rồi giao lại;
 - lệnh nặng (build, cả bộ test, typecheck, cài deps) chạy qua `node ~/.claude/scripts/heavy.cjs --
   <lệnh>` (npm, pnpm, yarn chạy như viết trên mọi hệ; lệnh ghép hay có biến môi trường: `-- sh -c
   '<lệnh>'`, cả trong Git Bash trên Windows; từ PowerShell `-- cmd /c "<lệnh>"`), chạy nền khi có thể phải
@@ -152,7 +153,7 @@ vậy thành một PR/MR để pipeline chạy một lần: gộp nhánh, không
 
 **Chọn model** (user chốt; mỗi dòng một file trong `references/models/`):
 
-- Worker builder không dùng model Claude, trừ khi user chỉ định. Reviewer, checker chọn theo quota (§ 4), có
+- Worker builder không dùng model Claude, trừ khi user chỉ định. Reviewer chọn theo § 4, có
   thể là Claude; review thay đổi của harness hay rule cho agent luôn là Claude (§ 4); chặng rà là
   subagent `ntv-scout` (Sonnet, § 1).
 - Builder luôn là Gemini qua Antigravity; codex (GPT) hay Claude chỉ khi user chỉ định. Mọi model
@@ -176,8 +177,8 @@ vậy thành một PR/MR để pipeline chạy một lần: gộp nhánh, không
 - **Builder trượt review hai vòng** trên cùng một thiết kế đã duyệt: hydrogen → giao lại neon; neon →
   park track, Report kèm findings hai vòng và đề xuất của coordinator (thường là sửa thiết kế hay
   spec). Carbon, argon làm builder hay reviewer chỉ khi user chỉ định.
-- Không giao task dài cho model context ngắn (`gpt-luna`): chia task nhỏ, mỗi task một worker mới,
-  commit + push mỗi nhóm việc ≤ 30 phút.
+- Không giao task dài cho model context ngắn (frontmatter `references/models/`): chia task nhỏ, mỗi task
+  một worker mới, commit + push mỗi nhóm việc ≤ 30 phút. `gpt-luna` không dùng ở vai nào.
 - Truyền model, slug và effort: `references/orca.md`.
 
 ## 3. Trong lúc chạy
@@ -185,7 +186,7 @@ vậy thành một PR/MR để pipeline chạy một lần: gộp nhánh, không
 - **Giao xong thì kết thúc lượt; Orca đánh thức** khi worker `worker_done`, hỏi, hay dừng không báo
   (`escalation`). Không chạy vòng poll hay script nào đọc `check` (`references/orca.md`). Mỗi lần được
   đánh thức: chạy đúng lệnh `check` của lời nhắc, xử lý mọi tin. Báo và hỏi user một
-  lần cho cả khối (một AskUserQuestion, mọi bản nháp trên chat ngay trước nó), khi không còn worker hay bước nào của khối
+  lần cho cả khối (một AskUserQuestion, mỗi bản nháp trong mô tả của lựa chọn gửi nó), khi không còn worker hay bước nào của khối
   chạy được mà thiếu câu trả lời; mục gấp hay quyết định nghiệp vụ giữa khối cũng chờ tới lúc đó,
   vì ask đang mở làm cả phiên đứng. Riêng việc theo dõi treo:
   `watch.sh` với `~/.claude/scripts/worker-stall.cjs` (receipt của `worker-start` in sẵn lệnh; nó không
@@ -196,7 +197,8 @@ vậy thành một PR/MR để pipeline chạy một lần: gộp nhánh, không
   (theo luật issue của repo đó) khi lỗi còn để lại; báo cáo dẫn link issue.
 - **Session worker là tài sản** (~30–60k token nạp). Việc kế tiếp cụ thể cần đúng context của worker
   đó và tới trong TTL cache (codex 30 phút, Claude 1 giờ) → giao tiếp cho chính worker đó; builder của
-  việc sẽ qua review luôn có việc kế tiếp (vòng sửa) → `worker-keep-open` ngay khi nhận `worker_done`, cách giao
+  việc sẽ qua review luôn có việc kế tiếp (vòng sửa) → `worker-keep-open` ngay khi nhận `worker_done`
+  (reviewer thì không: vòng 2 là reviewer mới, § 4), cách giao
   theo trạng thái của nó ở `references/orca.md`. Việc định giao tiếp như vậy phải xét lại **Chọn
   model** (§ 2) như một lần giao mới: khác loại task, hoặc làm task vượt mức § 2 cho model context
   ngắn → worker mới (ngoài manifest đã duyệt thì hỏi lại, § 2). Đừng để worker release rồi vài phút sau
@@ -215,20 +217,25 @@ tác giả chấm).
 - **Độc lập là bắt buộc:** context mới, không phải phiên của tác giả hay fork của nó; nhận diff, Scope,
   mục Nghiệm thu và các câu hỏi cố định, không nhận hội thoại, lập luận hay báo cáo của tác giả; brief
   không gợi kết luận.
-- **Model theo quota lúc giao:** còn quota ở model khác dòng với tác giả thì dùng (agy `gemini-4-neon
-  high`, Codex `sol high`; agy và Codex đều khác dòng với tác giả và
-  còn quota ngang nhau: phần còn lại của agy `Gemini Models` và của cửa sổ Codex chặt hơn chênh không quá 20
-  điểm phần trăm, hay một bên không đọc được → neon); không thì model nào còn quota; hết cả thì một Claude context mới (subagent
-  hay worker Claude). Đọc quota: agy `MSYS_NO_PATHCONV=1 agy -p "/usage"` (dòng `Gemini Models`; biến này giữ `/usage` khỏi bị Git Bash đổi thành đường dẫn); Codex `rate_limits`
-  (`primary` 5 giờ và `secondary` tuần: `used_percent`, `resets_at`) ở log phiên mới nhất dưới `~/.codex/sessions/`; không đọc được
-  thì giao, gặp lỗi hết quota thì chuyển model kế. Đổi theo quota làm luôn, ghi vào report. Reviewer ở mọi model, mọi vòng chạy effort high, dù
-  frontmatter của model ghi gì. **Checker** theo cùng luật; khi là agy: `gemini-4-hydrogen high`.
+- **Một worker độc lập mỗi PR** (gộp review và nghiệm thu): worker build → reviewer đọc diff, coordinator
+  (không phải tác giả) chạy các bước nghiệm thu; coordinator build → một worker vừa đọc diff vừa chạy
+  nghiệm thu.
+- **Model theo mức, khác dòng với tác giả, theo quota lúc giao:** mặc định agy `gemini-4-hydrogen` hay
+  Codex `gpt-6.1-terra`; đường nhạy cảm (tiền, kế toán, quyền truy cập, dữ liệu riêng tư, migration, tin
+  gửi khách) agy `gemini-4-neon` hay Codex `gpt-6.2-sol`. Trong mỗi mức, model khác dòng với tác giả còn
+  quota; cả hai đều khác dòng và còn quota ngang nhau (chênh không quá 20 điểm phần trăm, hay một bên
+  không đọc được) → agy. Không model nào còn quota → một Claude context mới (subagent hay worker
+  Claude). Agent có cài hay không: `orca agent installed`, không theo file knowledge. Đọc quota: agy
+  `MSYS_NO_PATHCONV=1 agy -p "/usage"` (dòng `Gemini Models`; biến này giữ `/usage` khỏi bị Git Bash đổi
+  thành đường dẫn); Codex `rate_limits` (`primary` 5 giờ và `secondary` tuần: `used_percent`, `resets_at`)
+  ở log phiên mới nhất dưới `~/.codex/sessions/`; không đọc được thì giao, gặp lỗi hết quota thì chuyển
+  model kế. Đổi theo quota làm luôn, ghi vào report. Effort high ở mọi model, mọi vòng.
 - **Thay đổi harness hay rule cho agent** (`~/.claude`, repo nguồn cài ra nó, `.claude/` hay
   `CLAUDE.md`, `AGENTS.md` của một repo), dù ai viết: reviewer là một Claude subagent `general-purpose` context mới, effort
   high — chỉ agent chạy harness này đọc được hợp đồng của hook và cách một luật được hiểu. Brief nêu
   các lệnh agent thật sự gõ, không săn đường vòng qua hook (`ntv-kaizen`).
-- **Đường nhạy cảm** (tiền, quyền truy cập, dữ liệu riêng tư, migration, tin gửi khách): hai reviewer
-  độc lập chạy song song, khác model khi quota cho phép.
+- **Đường nhạy cảm**: một worker (mức trên), nghiệm thu so số với nguồn trên bản sao dữ liệu thay cho
+  reviewer thứ hai: phép so cơ học bắt sai số chắc hơn một lượt đọc diff nữa.
 - Docs: phần kể lại một sự cố hay cuộc điều tra không cần reviewer; phần nói một dự án hay code của nó
   chạy thế nào, hay cách vận hành nó, được review đối chiếu với code đó.
 
@@ -239,7 +246,11 @@ thô và `file:dòng`; finding coordinator tự gửi worker cũng dẫn `file:d
 giá trị, hoặc kèm một ca chạy thật. Phạm vi reviewer cố định (user chốt): diff, hai câu hỏi trên và
 bằng chứng; vòng 1 là lượt duy nhất đọc cả diff và báo mọi thứ thấy, không lọc theo mức độ trừ khi user
 yêu cầu; mutation chỉ kiểm lại một module tác giả đã báo, đo một lượt chạy thật trên bản sao state
-(`ntv-test` § 2); vòng 2 chỉ đọc bản sửa (diff từ SHA vòng 1 tới SHA mới, cộng chỗ đọc hay ghi giá trị
+(`ntv-test` § 2); vòng 2 là reviewer mới cùng mức model (`worker-start`, không gửi vào reviewer cũ: lượt
+dùng lại gửi lại cả hội thoại vòng 1 và dễ xác nhận chính finding của nó), nhận danh sách finding và bản
+sửa, không nhận lập luận vòng 1; bản sửa do worker viết, dưới 30 dòng, ngoài đường nhạy cảm thì coordinator
+tự kiểm vòng 2 (bản sửa coordinator viết luôn có reviewer).
+Vòng 2 chỉ đọc bản sửa (diff từ SHA vòng 1 tới SHA mới, cộng chỗ đọc hay ghi giá trị
 mà bản sửa đổi), trả lời mỗi finding đã sửa đúng chưa và bản sửa có làm sai chỗ nó chạm không (hai câu
 hỏi cố định chỉ hỏi lại khi bản sửa chạm tới chúng), chỉ liệt kê lỗi chặn merge. Coordinator quyết từng
 finding và đối chiếu ít nhất một bằng chứng với nguồn thật; PASS của reviewer chỉ là đầu vào; trên việc
@@ -251,9 +262,8 @@ Sau khi thiết kế ổn định tối đa 2 vòng review; builder trượt c�
 
 - Bắt đầu từ sản phẩm, không từ báo cáo của người làm; mặc định còn ít nhất một lỗi chưa ai thấy.
 - Bước kiểm chính phải đỏ được trên bản base.
-- Checker độc lập (agent mới, không phải tác giả; model theo luật reviewer) chạy các bước kiểm cơ học
-  khi task có logic mới; nhận mục Nghiệm thu, không nhận báo cáo của tác giả; mỗi mục một kết luận kèm
-  bằng chứng. Task nhỏ (sửa chữ, đổi một tham số) → coordinator tự kiểm.
+- Các bước kiểm cơ học do người không phải tác giả chạy (worker độc lập ở trên, hay coordinator khi worker
+  build); nhận mục Nghiệm thu, không nhận báo cáo của tác giả; mỗi mục một kết luận kèm bằng chứng.
 - UI: chụp desktop và mobile cạnh màn mẫu. Data: so số dòng và tổng theo từng nhóm khoá với nguồn.
   BI: tự tính lại 2–3 con số từ nguồn bằng query riêng; bố cục đọc từ file định nghĩa.
 - Đúng logic mà lệch chuẩn là chưa xong: trả về người làm kèm bằng chứng chỗ lệch.
@@ -265,8 +275,9 @@ Sau khi thiết kế ổn định tối đa 2 vòng review; builder trượt c�
 
 **Gate và ship theo đợt** (repo mà push lên nhánh chính là deploy; `references/lessons.md`):
 
-- Trước gate, head phải chứa base mới nhất (`git merge-base --is-ancestor origin/<base> <head>`); thiếu
-  thì trả người làm merge base rồi gate lại.
+- Trước mỗi lần push lên nhánh sắp merge: `git fetch`, merge `origin/<base>` nếu thiếu, chạy test local,
+  rồi mới push, để CI chạy một lần trên đúng bản sẽ merge (hook `push-base-reminder` nhắc một lần). Ở
+  gate vẫn kiểm `git merge-base --is-ancestor origin/<base> <head>`; thiếu thì trả người làm merge base.
 - Đọc test nào thật sự đã chạy (số ca, file được chọn), không chỉ exit code.
 - Gộp các PR sẵn sàng lên một nhánh local từ base mới nhất, test một lần, kết luận từng PR; PR conflict
   chỉ bỏ PR đó, phần còn lại vẫn đi.

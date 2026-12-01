@@ -1,6 +1,6 @@
 ---
 name: ntv-autopilot
-description: Lock what the user and Claude agreed into a plan, clear every open question, then ask the final gate; a yes switches the session from manual to Claude running the whole plan alone, tier C included, whether or not the user is at the machine. Load before the first change of any block that changes a repo, data, config or automation (`CLAUDE.md` § Mutation gate), or when the user types /ntv-autopilot; never for a question or read-only work.
+description: Lock what the user and Claude agreed into a plan, sweep for blind spots and clear every open question, then ask the final gate; a yes switches the session from manual to Claude running the whole plan alone, tier C included, whether or not the user is at the machine. Load before the first change of any block that changes a repo, data, config or automation (`CLAUDE.md` § Mutation gate), or when the user types /ntv-autopilot; never for a question or read-only work.
 ---
 
 # /ntv-autopilot
@@ -17,6 +17,8 @@ whole absence. Not this: the machine goes off → `/ntv-shutdown`.
 3. Body, only what the conversation agreed (no new scope); work already under way in the open
    block goes in too:
    - **Goal**: one or two lines.
+   - **Business impact**: who sees what change and from when, any interruption or figure off during
+     the switch; the cost (money, waiting, work by hand); the risk and the way back.
    - **Actions**: one line each: what, its target (repo, branch, table, host), its tier per
      `CLAUDE.md` § Irreversible actions. Name each tier C step in full ("merge `x` into
      `main` → deploys the VPS, whose 08:00 job emails customers").
@@ -43,7 +45,10 @@ whole absence. Not this: the machine goes off → `/ntv-shutdown`.
      not the user's decision, unless it is irreversible or changing it alters what the user or users
      see, the cost, or work done by hand.
    - **Out of scope**.
-   - **Open questions**.
+   - **Open questions**: first sweep for blind spots: every choice of this block, and of the blocks it
+     builds on, that changes what users see, the cost, work by hand or how far a rule reaches, plus any
+     behaviour change Claude settled in an earlier block that the user has not seen: each is a question
+     now, never one left for the end of the run.
    Every action carries `chốt làm` or `chốt hoãn`; anything else, including a content review
    promised for later (an outline, a draft), is an open question.
 4. Check or render everything the block has produced so far, and run every prerequisite check.
@@ -51,11 +56,12 @@ whole absence. Not this: the machine goes off → `/ntv-shutdown`.
    open question, recommended option first (the user's last reply holds a question or request, as a
    message or as one answer in the box: that turn only answers it and asks nothing; the reply's other
    answers go into the plan once the user says go on); each question one line naming the plan's full path
-   and what it decides, its context in the message just before the ask. Write each
+   and what it decides, what decides it in its options' descriptions (they always show). Write each
    answer into the plan (its action's `chốt làm` or `chốt hoãn`, Open questions emptied, a prerequisite it changes checked again). Once none is
    left, in that same turn, ask the final gate in one AskUserQuestion: run this plan on autopilot?
-   The message just before it lists the actions by group, each tier C step by name, the
-   prerequisites with their results, the defaults and out of scope; its question, one line, names
+   Its yes option's description sums up the actions by group and names each tier C step (text before a
+   tool call may show folded); the message before it lists the actions by
+   group, each tier C step by name, the prerequisites with their results, the defaults and out of scope; its question, one line, names
    the plan's path. Never ask it while a question
    is open. It is asked once a plan: answered with anything but its yes (skipped, a question, a
    request), it is not asked again for that plan unless the user's words ask for it; the turn writes the answer into the plan, ends with
@@ -106,7 +112,8 @@ it needs. Every listed action done → `status: done`.
 
 Anything parked or surfaced: in the same turn, the report as text, then one AskUserQuestion
 (recommended option first) holding every `Đã park` item and each new point, each question one line,
-its detail in the report above it; after the answers, only what they changed, never the
+its detail in the report above it and its options' descriptions; a point the plan's sweep should have
+asked is named as the plan's miss; after the answers, only what they changed, never the
 report again. An answer approving a named action adds it to the plan, approved, and the next
 run starts with no new gate; any other change sends the plan back to `status: draft` and its gate.
 Nothing parked or surfaced: no ask, the plan stays `done`. Never ask mid-run unless the user writes.
