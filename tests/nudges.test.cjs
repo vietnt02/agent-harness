@@ -1047,7 +1047,7 @@ test('scout-guard: a scan of a whole build or dependency folder is held; a comma
   const T = ['ta', 'rget'].join('');
   const dirs = new Set(['node_modules', 'dist', T, '.venv']);
   const held = [
-    `grep -rn foo ${T}/`, 'grep -rl narration app/out app/dist', 'rg narration node_modules', `find ${T} -name '*.json'`,
+    `grep -rn foo ${T}/`, 'grep -rn --color foo node_modules/', 'grep -rl narration app/out app/dist', 'rg narration node_modules', `find ${T} -name '*.json'`,
     `ls -R ${T}`, 'tree dist', 'Get-ChildItem -Recurse node_modules', `bash -c 'grep -r x dist'`, 'cd app && grep -R --include=*.js x ./dist',
   ];
   const passed = [

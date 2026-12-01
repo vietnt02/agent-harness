@@ -35,7 +35,7 @@ const lower = (w) => String(w || '').toLowerCase();
 
 // Options that take the next word as their value, per command; a value is never a path to scan.
 const VALUE_OPTS = {
-  grep: /^(-[efmABCdD]|--(regexp|file|max-count|after-context|before-context|context|exclude-dir|exclude|include|exclude-from|label|binary-files|directories|devices|color|colour))$/,
+  grep: /^(-[efmABCdD]|--(regexp|file|max-count|after-context|before-context|context|exclude-dir|exclude|include|exclude-from|label|binary-files|directories|devices))$/,
   rg: /^(-[efgmtTABCjM]|--(regexp|file|glob|iglob|type|type-not|max-count|after-context|before-context|context|threads|max-depth|max-columns|max-filesize|type-add|ignore-file|sort|sortr|encoding|engine|pre|pre-glob|replace|path-separator))$/,
   tree: /^(-[ILPoH]|--(filelimit|charset|sort|timefmt|fromfile))$/,
   fd: /^(-[edEtSjxXcd]|--(extension|exclude|type|size|threads|exec|exec-batch|max-depth|min-depth|changed-within|changed-before|owner|color|search-path|base-directory))$/,
