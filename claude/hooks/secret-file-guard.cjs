@@ -448,7 +448,9 @@ function judge(data, { checker = loadChecker(), userTexts = typedOrPicked } = {}
   if (tool === 'Grep') {
     const found = grepToolSecret(toolInput, data.cwd, (f) => {
       if (SAFE.test(path.basename(f))) return false;
-      try { return Boolean(checker.checkPrivacy({ toolName: 'Read', toolInput: { file_path: f }, options: { cwd: data.cwd } }).blocked); } catch { return true; }
+      // `/` separators: the built-in checker (no AgentKit) finds `.env` only after `/`, never after a Windows `\`.
+      const file = f.split(path.sep).join('/');
+      try { return Boolean(checker.checkPrivacy({ toolName: 'Read', toolInput: { file_path: file }, options: { cwd: data.cwd } }).blocked); } catch { return true; }
     });
     return found ? { deny: true, paths: [found], fallback: false, uninspectable: false, onlyDotenv: false, grep: true, reason: undefined } : pass;
   }
