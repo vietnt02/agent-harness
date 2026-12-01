@@ -155,7 +155,7 @@ vậy thành một PR/MR để pipeline chạy một lần: gộp nhánh, không
 **Chọn model** (user chốt; mỗi dòng một file trong `references/models/`):
 
 - Worker builder không dùng model Claude, trừ khi user chỉ định. Reviewer chọn theo § 4, khác
-  dòng với tác giả; Claude chỉ review PR vào repo `agent-harness` hay khi agy và Codex đều hết quota (§ 4); chặng rà là
+  dòng với tác giả; Claude chỉ review PR vào repo `agent-harness` hay khi không model khác dòng nào còn quota (§ 4); chặng rà là
   subagent `ntv-scout` (Sonnet, § 1).
 - Builder luôn là Gemini qua Antigravity; codex (GPT) hay Claude chỉ khi user chỉ định. Mọi model
   Gemini trên `agy` chung một quota, nên builder hết quota thì không đổi sang model Gemini khác: đề
@@ -229,8 +229,8 @@ tác giả chấm).
   Claude). Agent có cài hay không: `orca agent installed`, không theo file knowledge. Đọc quota: agy
   `MSYS_NO_PATHCONV=1 agy -p "/usage"` (dòng `Gemini Models`; biến này giữ `/usage` khỏi bị Git Bash đổi
   thành đường dẫn); Codex `rate_limits` (`primary` 5 giờ và `secondary` tuần: `used_percent`, `resets_at`)
-  ở log phiên mới nhất dưới `~/.codex/sessions/` (không có lượt reset tài khoản còn: `used_percent` dưới
-  100 là còn quota, kể cả khi thấp); không đọc được thì giao, gặp lỗi hết quota thì chuyển model kế.
+  ở log phiên mới nhất dưới `~/.codex/sessions/` (log không ghi số lượt reset tài khoản còn lại: mỗi cửa sổ
+  `used_percent` dưới 100 là còn quota, kể cả khi thấp); không đọc được thì giao, gặp lỗi hết quota thì chuyển model kế.
   Đổi theo quota làm luôn, ghi vào report. Effort high ở mọi model, mọi vòng.
 - **PR vào repo `agent-harness`** (repo nguồn cài ra `~/.claude`: hook, `rules/`, skill), dù ai viết:
   reviewer là một Claude subagent `general-purpose` context mới, effort high — chỉ agent chạy harness

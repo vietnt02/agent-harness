@@ -73,7 +73,7 @@ python3 -I ~/.claude/skills/ntv-test/scripts/mutate.py <scratch>/copy <scratch>/
 - `--tests` are the tests the repo's own change-based selection picks, else those importing the
   module; `--confirm-tests` reruns each survivor on the whole passing suite, so a fault another
   file already kills (`killed_elsewhere`) is no gap. `--timeout` (90 s) caps `--tests` runs only; the
-  suite gets `--confirm-timeout` (1800 s) on the unmutated run, then twice that run's time + 30 s.
+  suite gets `--confirm-timeout` (1800 s) on the unmutated run, then that run's time × 2 × lanes + 30 s (at least `--timeout`).
 - `scripts/mutate.py` covers Python (pytest). Another language uses its own mutation tool on the
   same terms: changed lines only, a fixed sample, a copy; a repo with none says so in the PR/MR.
 - Each survivor is judged, with its reason: equivalent (it behaves the same, e.g. a log text),

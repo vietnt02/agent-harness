@@ -359,7 +359,7 @@ def main():
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--timeout", type=int, default=90, help="seconds per test run")
     ap.add_argument("--confirm-timeout", type=int, default=1800,
-                    help="seconds for the unmutated --confirm-tests run; each rerun then gets twice its time + 30 s")
+                    help="seconds for the unmutated --confirm-tests run; each rerun then gets its time x 2 x lanes + 30 s, at least --timeout")
     ap.add_argument("--mem-mb", type=int, default=2048, help="memory cap per test-run process, MB (0: none)")
     ap.add_argument("--jobs", default="1", help="mutants run at once: a number, or auto (fits the machine); default 1")
     ap.add_argument("--python", default=sys.executable, help="interpreter with the repo's dependencies")
@@ -436,10 +436,10 @@ def main():
             sys.exit(f"baseline: the tests do not pass on the unmutated module ({why}). Last output:\n{tail}")
         # A wider suite that already fails would turn every survivor into killed_elsewhere.
         # The confirming set is often the whole suite, far slower than --tests: its own cap, measured once.
-        confirm_cap = a.timeout
+        confirm_secs = 0
         if a.confirm_tests:
             base, secs, tail = run(root, a.confirm_tests, a.confirm_timeout)
-            confirm_cap = max(a.timeout, int(secs * 2) + 30)
+            confirm_secs = secs
             if base != "survived":
                 why = (f"timed out after {a.confirm_timeout}s: raise --confirm-timeout" if base == "timeout" else
                        f"a test run passed --mem-mb {a.mem_mb}" if base == "memory" else base.replace("killed", "failed"))
@@ -482,7 +482,8 @@ def main():
                 (lane / rel).write_text(src, encoding="utf-8")
                 entry["result"], entry["secs"], _ = run(lane, a.tests)
                 if entry["result"] == "survived" and a.confirm_tests:
-                    confirmed = run(lane, a.confirm_tests, confirm_cap)[0]
+                    # Lanes rerun the suite side by side, each slower than the lone baseline run.
+                    confirmed = run(lane, a.confirm_tests, max(a.timeout, int(confirm_secs * 2 * jobs) + 30))[0]
                     if confirmed == "killed":
                         entry["result"] = "killed_elsewhere"
                     elif confirmed != "survived":
