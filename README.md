@@ -67,20 +67,17 @@ Bộ cài không làm được các bước dưới; thiếu bước nào thì w
 - [ ] Trong `~/.gemini/antigravity-cli/settings.json`, đặt `toolPermission: "always-proceed"` và `artifactReviewPolicy: "always-proceed"`; thiếu khoá sau thì plan của worker chờ người duyệt.
 - [ ] Ca umbrella của `agy/bridge-fixtures/run.cjs` cần `~/.gemini/config/bridge-fixtures/local.json` chứa `{"napHook": "<đường dẫn>"}`.
 - [ ] Mở agy một lần và tắt thẻ "Introducing <model>" (Esc) trước khi giao worker; thẻ này có thể làm `worker-start` báo `agent_prompt_blocked`.
-- [ ] Statusline (không có trong repo) phải tự chứa, không `require` file nào ngoài nó. Orca chỉ coi agy là sẵn sàng khi dưới ô nhập có 1–3 dòng status, không dòng nào chứa `──`, `esc to cancel` hay `for shortcuts`, và không dòng nào có dạng `<model> · low|medium|high`.
-- [ ] Thư viện AgentKit cho bridge: xem mục **Giới hạn đã biết**; thiếu thì 3 guard privacy, scout, secret của agy không chạy.
+- [ ] Statusline: bộ cài link `agy/statusline-agy.cjs` vào `~/.gemini/config/statusline-agy.cjs`; trong `~/.gemini/antigravity-cli/settings.json` đặt `statusLine` là `{"type": "command", "command": "<node> <đường dẫn tới file đó>"}`. Orca chỉ coi agy là sẵn sàng khi dưới ô nhập có 1–3 dòng status, không dòng nào chứa `──`, `esc to cancel` hay `for shortcuts`, và không dòng nào có dạng `<model> · low|medium|high`.
 
 ## Các thành phần KHÔNG có trong repo
 
 Repo này chủ động loại trừ các thành phần mang tính nội bộ hoặc phụ thuộc riêng:
-- Bộ công cụ AgentKit (`ak-*` và các hook liên quan của nó).
+- Bộ công cụ AgentKit (`ak-*` và các hook liên quan của nó). Repo không cần nó: các guard (file bí mật `claude/hooks/lib/secret-paths.cjs`, thư mục nặng `claude/hooks/lib/scout-paths.cjs`, nhắc secret `claude/hooks/lib/secret-mentions.cjs`) và statusline agy là bản của repo, chạy như nhau trên mọi máy. Máy có AgentKit: `node tools/kit-parity.cjs` so quyết định của các guard với thư viện của kit và in diff code kit đã đổi từ lần đối chiếu trước (`--accept` ghi mốc mới); chạy sau mỗi `ak update`.
 - Các skill riêng của Orca (`orchestration`, `orca-cli`; cài bằng lệnh ở **Máy mới: các bước agy phải làm tay**).
 - Phần riêng của người dùng cho Antigravity: `~/.gemini/config/GEMINI.md`, tạo từ `templates/agy-mine/GEMINI.md` (rule chung `agy/AGENTS.md` thì có trong repo).
-- Cấu hình thanh trạng thái (statusline).
 
 ## Giới hạn đã biết
 
-- **Bridge Antigravity:** Bridge dùng 3 thư viện của AgentKit (`privacy-checker.cjs`, `scout-checker.cjs`, `secret-keywords.cjs`) cho các guard bảo vệ privacy, scout và secret. Nếu thiếu các file này trong `~/.claude/hooks/lib/`, các guard tương ứng sẽ không chạy.
 - **Tài liệu tham chiếu:** `CLAUDE.md` và một số skill có nhắc tới thư mục `~/.claude/knowledge/` (vd `knowledge/orca.md`: RAM, số worker, Settings Orca, cấu hình agy của máy) mà repo không đính kèm; mỗi máy tự viết.
 - **Kiểm thử bridge fixtures:** Chạy fixture bridge bằng lệnh:
   ```bash

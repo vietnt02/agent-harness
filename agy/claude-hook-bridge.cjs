@@ -11,13 +11,13 @@
  *     (core instructions live in ~/.gemini/config/AGENTS.md).
  *   - Resets sub-repo context state on compaction (`nap-context-repo-con`).
  *   - Surfaces pending post-tool context (`worktree-after-release`, `worker-start-receipt`)
- *     and `secret-keywords` reminders.
+ *     and `lib/secret-mentions` reminders.
  * - PreToolUse:
  *   - Both Direct & Worker:
- *     1. `privacy-checker` (.env, credentials, private keys across read_file/write_file/edit_file/run_command)
+ *     1. `secret-file-guard` with `lib/secret-paths` (.env, credentials, private keys across read_file/write_file/edit_file/run_command)
  *     1b. `secret-file-guard` `inspectionLeak` (`docker inspect` of the config, `ps -o args`, `/proc/<pid>/cmdline`:
  *        a secret passed as a flag or env value; held once per conversation)
- *     2. `scout-checker` (.ckignore heavy directories across Read/Bash/Grep/Glob; the free-text values of a
+ *     2. `lib/scout-paths` (.ckignore heavy directories across Read/Bash/Grep/Glob; the free-text values of a
  *        command that sends text, `orca orchestration send --body`, `git commit -m`, `gh pr create --body`, are not read)
  *     5b. `tier-c-guard` `remoteDockerWrite` (`ssh <host> … docker run|pull|compose up…`): a worker is always denied
  *     3. `push-after-pr-guard` (blocks git push onto a branch with a MERGED/CLOSED PR/MR)
@@ -366,7 +366,7 @@ function handlePreInvocation(payload) {
     stateChanged = true;
 
     try {
-      const { containsSecretKeyword } = require(path.join(HOOKS_DIR, 'lib', 'secret-keywords.cjs'));
+      const { containsSecretKeyword } = require(localHook(path.join('lib', 'secret-mentions.cjs')));
       if (containsSecretKeyword(String(lastUser.content || ''))) {
         injectSteps.push({
           ephemeralMessage:
@@ -444,10 +444,12 @@ function handlePreToolUse(payload) {
     '';
   const command = args.CommandLine || '';
   const worker = isDispatchedWorker(payload);
+  // agy on Windows runs its commands in PowerShell, where `\` separates folders: the file guards read it so.
+  const shellTool = claudeTool === 'Bash' && process.platform === 'win32' ? 'PowerShell' : claudeTool;
 
   // 1. Privacy check (.env / credentials / private keys): the same verdict as Claude's
   // secret-file-guard, which judges a call by what it prints, so text that only names a secret
-  // file (an `orca orchestration ask` body) is no read. That guard missing: the kit's checker.
+  // file (an `orca orchestration ask` body) is no read. That guard missing: its checker alone.
   try {
     let reason = '';
     try {
@@ -455,7 +457,7 @@ function handlePreToolUse(payload) {
       const local = path.join(__dirname, '..', 'claude', 'hooks', 'secret-file-guard.cjs');
       const { judge } = require(fs.existsSync(local) ? local : path.join(HOOKS_DIR, 'secret-file-guard.cjs'));
       // The guard's own wording names Claude's approval comment, which no agy worker can use: only its verdict is kept.
-      const v = judge({ tool_name: claudeTool, tool_input: { file_path: filePath, command }, cwd }, { userTexts: () => [] });
+      const v = judge({ tool_name: shellTool, tool_input: { file_path: filePath, command }, cwd }, { userTexts: () => [] });
       if (v.deny) {
         const what = v.uninspectable ? v.reason || 'a command the guard cannot read' : v.paths.join(', ');
         reason = v.fallback
@@ -463,8 +465,8 @@ function handlePreToolUse(payload) {
           : `PRIVACY BLOCK: this call would print a secret file (${what}).`;
       }
     } catch (_) {
-      const { checkPrivacy } = require(path.join(HOOKS_DIR, 'lib', 'privacy-checker.cjs'));
-      const priv = checkPrivacy({ toolName: claudeTool, toolInput: { file_path: filePath, command }, options: { allowBash: true, cwd } });
+      const { checkPrivacy } = require(localHook(path.join('lib', 'secret-paths.cjs')));
+      const priv = checkPrivacy({ toolName: shellTool, toolInput: { file_path: filePath, command }, options: { cwd } });
       if (priv.blocked) reason = `PRIVACY BLOCK: ${priv.filePath} may contain secrets (API keys, passwords, tokens).`;
     }
     if (reason) {
@@ -500,14 +502,15 @@ function handlePreToolUse(payload) {
   // 2. Scout block (.ckignore ignored heavy directories)
   if (claudeTool === 'Read' || claudeTool === 'Bash' || claudeTool === 'Grep' || claudeTool === 'Glob') {
     try {
-      const { checkScoutBlock } = require(path.join(HOOKS_DIR, 'lib', 'scout-checker.cjs'));
+      const { checkScoutBlock } = require(localHook(path.join('lib', 'scout-paths.cjs')));
       const scout = checkScoutBlock({
-        toolName: claudeTool,
+        toolName: shellTool,
         toolInput: {
           file_path: filePath,
           path: filePath,
           pattern: args.Query || args.Pattern || '',
-          command: claudeTool === 'Bash' ? scoutCommand(command) : command,
+          // On Windows read as PowerShell (no backslash escape) before the text flags are dropped.
+          command: claudeTool === 'Bash' ? scoutCommand(shellTool === 'PowerShell' ? command.replace(/\\/g, '/') : command) : command,
         },
         options: {
           claudeDir: CLAUDE_DIR,

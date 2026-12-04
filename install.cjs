@@ -310,17 +310,6 @@ function main() {
   if (mergeRes.status !== 0) {
     process.exit(mergeRes.status || 1);
   }
-
-  // 6. Kiểm tra các guard phụ thuộc AgentKit
-  const missingGuards = [
-    path.join(homeDir, '.claude', 'hooks', 'lib', 'privacy-checker.cjs'),
-    path.join(homeDir, '.claude', 'hooks', 'lib', 'scout-checker.cjs'),
-    path.join(homeDir, '.claude', 'hooks', 'lib', 'secret-keywords.cjs'),
-  ].some(f => !fs.existsSync(f));
-
-  if (missingGuards) {
-    console.log('bridge agy sẽ chạy thiếu guard privacy/scout/secret: các file này thuộc AgentKit, không có trong repo');
-  }
 }
 
 if (require.main === module) {
