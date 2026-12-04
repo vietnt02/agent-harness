@@ -69,6 +69,7 @@ test('main-checkout-guard: a git write into the main checkout is said once; turn
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-mcg-'));
   try {
     execFileSync('git', ['init', '-q', dir]);
+    execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'x', '--allow-empty']);
     const s = sid('mcg');
     const run = (command) => hook('main-checkout-guard.cjs', { session_id: s, cwd: dir, tool_name: 'Bash', tool_input: { command } });
     const first = run('git checkout -b feat');

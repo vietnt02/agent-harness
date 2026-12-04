@@ -1,31 +1,43 @@
 ---
 name: ntv-test
-description: "How a test earns its place in any repo, how a change proves it works against the real systems it touches, and how a suite is measured, pruned and audited instead of only growing. Load before writing, changing or deleting tests, before reviewing a diff's tests, before calling done or sending to review a change that alters logic or touches an external system, real data, a schedule or permissions, and when Viet asks whether a repo's tests are worth trusting (`/ntv-test audit`)."
+description: "How a test earns its place in any repo, how a change proves it works against the real systems it touches, and how a suite is pruned and audited instead of only growing. Load before writing, changing or deleting tests, before reviewing a diff's tests, before calling done or sending to review a change that alters logic or touches an external system, real data, a schedule or permissions, and when Viet asks whether a repo's tests are worth trusting (`/ntv-test audit`)."
 ---
 
 # /ntv-test
 
 A green gate proves the code does what its author believed. Production breaks mostly where the
-author believed wrong: an external API, real data, the scheduler, a permission. So the suite
-answers to two measures, never to its size: the faults it catches (mutation) and the production
-breaks it let through (escape rate). The repo's `AGENTS.md` names its test surface and its reality
-checks; this skill never invents one for it. A worker task that writes tests, changes logic or
-touches those systems quotes §§ 1–3 in its spec; the worker runs § 2 and § 3 before review and its
-PR/MR carries the results; the coordinator checks them at the gate (`ntv-orca`).
+author believed wrong: an external API, real data, the scheduler, a permission. A suite is code to
+maintain: each test costs CI time and an edit at every change, so it is judged by the behaviour it
+guards and by the production breaks it let through (escape rate), never by its size. The repo's own
+test document (`AGENTS.md`, `docs/testing.md`) names its test surface, its reality checks and its
+examples, and wins over this skill where the two differ. A worker task that writes tests, changes logic
+or touches those systems quotes §§ 1–2 in its spec; the worker does both before review and its PR/MR
+carries the results; the coordinator checks them at the gate (`ntv-orca`).
 
 ## 1. Admit a test
 
-- Before writing it, name in one line: the behaviour it protects, its authority (a requirement,
-  an API's documented or recorded reply, an accepted decision) and the defect it would catch. No
-  defect named → no test; a covered refactor adds none.
-- A bug fix: the test fails on the code before the fix, for the reason of the bug, then passes.
-- It asserts what a caller or a reader of the output observes. Never admitted: a test that reads
-  the source text where it could observe behaviour, one that asserts the mock it set up, a snapshot
-  of whatever the code returns now. A guard whose purpose is the text itself (a forbidden pattern,
-  a boundary lint, a scan for leftovers) is admitted.
+- **One test per behaviour, through the door its user uses** (the job, the endpoint, the adapter, the
+  page), not one per function, never a private function or the order of inner calls. Before writing it,
+  name in one line the behaviour, its authority (a requirement, an API's documented or recorded reply, an
+  accepted decision) and the defect it would catch. No defect named → no test; a covered refactor adds none.
+- **It fails on the code before the change, for the right reason, then passes**; the PR/MR carries the
+  command and the output of that failing run. This is the gate for a new test, a bug fix's included. For
+  new code, red is the missing behaviour (a stub, the branch left out), not an import error. For a behaviour
+  that already works (a gap, a rewritten test), break it on a disposable copy and show the test red there.
+- **Input is checked once, at the boundary.** What a contract there blocks is not tested again in the
+  functions behind it; what it only reports is tested in the shapes it declares.
+- **A test does not change while the requirement stands.** Never admitted: a snapshot of whatever the code
+  returns now, a test that only notices the code changed, one that reads the source text where it could
+  observe behaviour, one that asserts the mock it set up, one case per job, row or config value present
+  today. A guard whose purpose is the text itself (a forbidden pattern, a boundary lint, a scan for
+  leftovers) is admitted.
+- **No behaviour is tested twice across layers**: what a cheaper layer guards, the one above leaves out. A
+  transport failure (timeout, 5xx, 429) is tested once, in the client that handles it.
 - A fake of an external system copies a real reply, and says where it came from (a recorded
   response, the vendor's documented example). A reply the author imagined is a hypothesis, and
   the test built on it proves nothing about that system.
+- A reviewer's finding becomes a test only when its case has a source: a run, a real reply, the vendor's
+  document, the code's own contract. Else it is answered in the PR/MR.
 
 ## 2. Prove it against reality
 
@@ -44,11 +56,11 @@ point a run at such a copy gets one as part of the change, never a run on the li
 Side effects that leave the machine or reach a person (an OS notification, a sent message, an API
 write) are blocked by default in the suite, and a test that needs one fakes it.
 
-## 3. Measure the diff with mutation
+## 3. Optional: ask whether the tests catch a fault
 
-A diff that changes logic in a module (a branch, a comparison, a computation, a returned value)
-gets faults injected into its changed lines before the non-author review; a value-only, config,
-docs or tests-only diff is exempt. On a disposable copy of the exact commit, never a working tree:
+An author who doubts that the tests of a module catch anything may inject faults into its changed lines.
+It is never a condition to admit, keep or delete a test, nor a step a spec or a reviewer asks for. On a
+disposable copy of the exact commit, never a working tree:
 
 ```bash
 top=$(git rev-parse --show-toplevel); sha=<commit under review, after git fetch>
@@ -75,30 +87,26 @@ python3 -I ~/.claude/skills/ntv-test/scripts/mutate.py <scratch>/copy <scratch>/
   file already kills (`killed_elsewhere`) is no gap. `--timeout` (90 s) caps `--tests` runs only; the
   suite gets `--confirm-timeout` (1800 s) on the unmutated run, then that run's time × 2 × lanes + 30 s (at least `--timeout`).
 - `scripts/mutate.py` covers Python (pytest). Another language uses its own mutation tool on the
-  same terms: changed lines only, a fixed sample, a copy; a repo with none says so in the PR/MR.
-- Each survivor is judged, with its reason: equivalent (it behaves the same, e.g. a log text),
-  unreachable (no caller the change serves runs it), or a gap, which gets a test per § 1. The PR/MR lists every result class with its count and every
-  survivor with its verdict.
+  same terms: changed lines only, a fixed sample, a copy.
+- A survivor is a question, not a gap to fill: it gets a test only when § 1 admits one.
 - The budget is the change: at most 40 mutants per touched module, local, free. Never a CI gate
   on the whole repo.
 
 ## 4. Keep the suite lean
 
-Applies to tests the change touches; any other finding goes to its own PR/MR (`CLAUDE.md` §
-Mutation gate), since deleting tests this work did not write is not this change's scope.
+Deleting a test is ordinary maintenance and needs no mutation run. It applies to tests the change touches;
+any other goes to its own pruning PR/MR (`CLAUDE.md` § Mutation gate), since deleting tests this work did
+not write is not this change's scope. Rewritten or deleted, each with the reason in the PR/MR:
 
-- A feature removed takes its tests in the same change.
-- A test whose named defect (§ 1) another test already names and catches is a candidate to merge,
-  lower to a cheaper layer or retire; never deleted for the suite's size, age or speed alone, nor
-  for a mutation sample alone, which shows what is caught, not what is safe to drop.
-- Retiring or merging tests reruns the same mutants (same module, seed and `--confirm-tests`; with
-  `--tables` when the tests pin a mapping or a string: an error-code matrix): no mutant killed or
-  killed_elsewhere before survives now, and every row of a mapping an old test named is still named by
-  one, else the change is rejected. The two
-  tables compare only when neither holds a result that is not one (§ 3): rerun those mutants first. Never both of two tests that each look redundant with
-  the other.
-- A skipped or disabled test carries the reason and what reopens it; one without is fixed, or
-  removed with that stated.
+- a test § 1 never admits (a snapshot, a change detector, a mock asserting itself);
+- one whose behaviour a cheaper layer already guards: name that test, and check it guards the same
+  behaviour, not only the same lines. Never both of two tests that each look redundant with the other;
+- scaffolding of a move that is finished, and every test of a removed feature, in that same change;
+- one that stays green when the behaviour it guards is broken;
+- a flaky one not fixed within a week; a skipped one without a reason and what reopens it.
+
+A new test that replaces an old one deletes the old one in the same PR/MR. A test is never deleted only
+because it is old, slow or red.
 
 ## 5. Audit a repo (`/ntv-test audit [repo]`)
 
@@ -108,11 +116,10 @@ Read-only, on a fresh `git fetch` and a copy, for Viet who judges by outcome:
    by its message and diff: external system behaved otherwise, real data differed from fixtures,
    runtime (scheduler, permissions, connections), business decision, or code logic a test could
    have caught. Report how many the gate could have caught, and which reality check would have.
-2. **Kill rate**: `scripts/mutate.py` without `--diff` on 3–5 modules carrying the most business
-   logic, 40 mutants each, with `--confirm-tests`; every non-equivalent survivor named with its
-   business consequence.
-3. **Dead weight**: tests per § 1's never-admitted list, skips without reason, tests of removed
-   features, each by `file:line`.
-4. Report, business first: escape rate, kill rate, the three gaps that cost most, and one
-   recommended next step. Each number names its denominator; a class judged from commit messages
-   alone says so.
+2. **Every test file, never a sample**: each test classed by what it guards (a contract at a boundary, a
+   business rule, failure and recovery, wiring to an external system, a rule of the repo) or by the § 4
+   line that retires it, by `file:line`.
+3. **Gaps**: business rules and real past failures no test guards.
+4. Report, business first: escape rate, how many tests stay, are rewritten or go and the CI time they
+   cost, the three gaps that cost most, and one recommended next step. Each number names its denominator; a
+   class judged from commit messages alone says so.

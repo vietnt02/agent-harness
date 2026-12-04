@@ -6,10 +6,12 @@
  * Mutation gate), and reading the latest code needs only `git fetch` + `git show origin/<b>:<path>`.
  * Upkeep that starts no work there passes: `pull` of the branch's own upstream, `worktree
  * add/move/remove/prune`, `branch -d`, `branch -D` of a branch whose tip a remote-tracking ref holds,
- * `worktree add -B` of a branch that is new or already inside its start point. Forms that merge,
+ * setting or unsetting a branch's upstream, `worktree add -B` of a branch that is new or already inside
+ * its start point, `worktree remove --force` of a worktree with nothing to lose (no changed tracked
+ * file, only symlinks untracked, its HEAD on a remote-tracking ref). Forms that merge,
  * reset or drop work stay gated: `pull` with a refspec, `--squash`, `--no-commit`, `--no-ff` or
- * `--force`; `-f`/`--force`; any other `-B`, `-D`; removing a detached worktree whose commits no ref
- * holds. A `cd` into the path an earlier `worktree add` of the same command makes is a linked worktree.
+ * `--force`; any other `-f`/`--force`, `-B`, `-D`; removing a detached worktree whose commits no ref
+ * holds. A repo with no commit yet passes: it has no `origin/<base>` to branch from. A `cd` into the path an earlier `worktree add` of the same command makes is a linked worktree.
  * A `for X in <literal words>` loop gives X each of its words in turn: a git write under `$X` is judged
  * once per word.
  * The same command run again passes (lib/block-once.cjs). A linked worktree and a repo in the
@@ -50,6 +52,15 @@ const REBINDS = new Set(['unset', 'read', 'readarray', 'mapfile', 'export', 'dec
 const rebinds = (raw, words) => words.length === 0
   ? raw.some((w) => /^[A-Za-z_]\w*\+?=/.test(w))
   : REBINDS.has(words[0]) || (words[0] === 'printf' && words[1] === '-v');
+// A command's words without its redirections (`>/dev/null`, `2>&1`, `> file`): never git's own arguments.
+function dropRedirects(words) {
+  const out = [];
+  for (let k = 0; k < words.length; k++) {
+    if (/^(\d*(>>?|<)|&>>?)$/.test(words[k])) k++;
+    else if (!/^(\d*[<>]|&>)/.test(words[k])) out.push(words[k]);
+  }
+  return out;
+}
 const unquote = (s) => s.replace(/^(["'])(.*)\1$/, '$2');
 // Git Bash writes a Windows drive as `/c/…`; Node reads that as `C:\\c\\…`. On Windows it is `C:/…`.
 const fromMsys = (p, platform = process.platform) =>
@@ -86,8 +97,9 @@ function isMainCheckout(dir) {
 // order), `{ dirs: null }` when a global option or variable points it elsewhere (`--git-dir`,
 // `--work-tree`, `GIT_DIR=`), or null when it is no write. `words` are one simple command from
 // shell-words, so text inside quotes, comments and heredoc bodies are never read as commands.
-function gitWrite(raw, words) {
-  if (words[0] !== 'git') return null;
+function gitWrite(raw, all) {
+  if (all[0] !== 'git') return null;
+  const words = dropRedirects(all);
   let dirs = raw.some((w) => /^GIT_(DIR|WORK_TREE|COMMON_DIR)=/.test(w)) ? null : [];
   let i = 1;
   while (i < words.length && words[i].startsWith('-')) {
@@ -116,8 +128,9 @@ function gitWrite(raw, words) {
   if (sub === 'branch' && args.includes('-D') && args.every((a) => !a.startsWith('-') || ['-D', '-q', '--quiet'].includes(a))) {
     return { dirs, deletes: operands };
   }
-  if (sub === 'worktree' && args[0] === 'remove' && !args.some((a) => WORKTREE_FORCED.test(a))) {
-    return operands[1] ? { dirs, removes: operands[1] } : null;
+  // `worktree remove`: one `--force` drops a dirty worktree (judged where it runs), two drop a locked one.
+  if (sub === 'worktree' && args[0] === 'remove' && args.filter((a) => WORKTREE_FORCED.test(a)).length < 2 && !args.includes('-ff')) {
+    return operands[1] ? { dirs, removes: operands[1], forced: args.some((a) => WORKTREE_FORCED.test(a)) } : null;
   }
   // `git pull <remote> <branch>`: upkeep when that is the branch's own upstream (read where it runs).
   if (sub === 'pull' && operands.length === 2 && !operands.some((a) => /[:+]/.test(a)) && !args.some((a) => PULL_MORE.test(a))) {
@@ -127,7 +140,7 @@ function gitWrite(raw, words) {
     (sub === 'pull' && (operands.length > 1 || operands.some((a) => /[:+]/.test(a)) || args.some((a) => PULL_MORE.test(a)))) ||
     (sub === 'stash' && !STASH_READ.has(args[0])) ||
     // `branch -d` deletes only a merged branch: upkeep. `-D`, `-f`, a move or copy can lose work.
-    (sub === 'branch' && args.some((a) => /^-[a-zA-Z]*[DmMfcCu]/.test(a) || /^--(move|force|copy|set-upstream-to|unset-upstream|edit-description)\b/.test(a))) ||
+    (sub === 'branch' && args.some((a) => /^-[a-zA-Z]*[DmMfcC]/.test(a) || /^--(move|force|copy|edit-description)\b/.test(a))) ||
     (sub === 'worktree' && args.some((a) => WORKTREE_FORCED.test(a))) ||
     (sub === 'tag' && args.some((a) => /^-[a-zA-Z]*[df]/.test(a) || a === '--delete' || a === '--force'));
   return write ? { dirs } : null;
@@ -172,6 +185,8 @@ function writesMainCheckout(command, cwd) {
       if (inScope(scope, v.scope)) { if (v.value === null) delete vars[v.name]; else vars[v.name] = v.value; }
       if (inScope(scope, v.scope) && v.values) vars[v.name] = v.values;
     }
+    const here = dirIn(scope);
+    if (here !== null && !Object.hasOwn(vars, 'PWD')) vars.PWD = here;
     return vars;
   };
   const mains = new Map();
@@ -184,7 +199,7 @@ function writesMainCheckout(command, cwd) {
   };
   const isMain = (dir) => {
     if (dir === null) return true;
-    if (!mains.has(dir)) mains.set(dir, !inScratchpad(dir) && isMainCheckout(mkdirs.has(dir) ? existing(dir) : dir));
+    if (!mains.has(dir)) mains.set(dir, !inScratchpad(dir) && isMainCheckout(mkdirs.has(dir) ? existing(dir) : dir) && !unborn(mkdirs.has(dir) ? existing(dir) : dir));
     return mains.get(dir);
   };
   // One variable map per word of each `for` loop seen (`vars[X]` an array): [vars] when none.
@@ -193,7 +208,8 @@ function writesMainCheckout(command, cwd) {
     return k ? vars[k].flatMap((v) => variants({ ...vars, [k]: v })) : [vars];
   };
   const scalars = (vars) => Object.fromEntries(Object.entries(vars).filter(([, v]) => !Array.isArray(v)));
-  for (const raw of commands(command)) {
+  // `$(pwd)` is `$PWD` written another way.
+  for (const raw of commands(command.replace(/\$\(pwd\)/g, '$${PWD}'))) {
     const words = program(raw);
     const loopVars = varsIn(raw.scope);
     const vars = scalars(loopVars);
@@ -253,6 +269,10 @@ function writesMainCheckout(command, cwd) {
       if (isMain(dir) && git.deletes.some((b) => !onRemote(dir, expandVars(b, vars)))) return true;
       return false;
     }
+    if (git.removes && git.forced) {
+      const named = expandVars(git.removes, vars);
+      return isMain(dir) && (dir === null || named === null || losesWork(worktreeAt(dir, named)));
+    }
     if (git.removes) {
       if (dir !== null && isMain(dir) && dropsCommits(worktreeAt(dir, expandVars(git.removes, vars) || git.removes))) return true;
       return false;
@@ -263,6 +283,26 @@ function writesMainCheckout(command, cwd) {
     }
     return isMain(git.dirs ? dir : null);
   }
+}
+
+// True when the repo at `dir` holds no commit yet (just `git init`).
+function unborn(dir) {
+  const git = (args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 3000 });
+  try { git(['rev-parse', '-q', '--verify', 'HEAD']); return false; } catch (_) { /* no commit on HEAD */ }
+  try { return git(['for-each-ref', '--count=1', '--format=%(refname)']).trim() === ''; } catch (_) { return false; }
+}
+
+// True when `worktree remove --force` of the worktree at `dir` loses work: a changed tracked file, an
+// untracked file that is no symlink (a setup script links `.env` and the like), or a HEAD no
+// remote-tracking ref holds. Unknown: true.
+function losesWork(dir) {
+  if (!dir) return true;
+  const git = (args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 3000 });
+  try {
+    const left = git(['--no-optional-locks', 'status', '--porcelain', '-z', '--untracked-files=all']).split('\0').filter(Boolean);
+    if (left.some((e) => !e.startsWith('?? ') || !fs.lstatSync(path.join(dir, e.slice(3))).isSymbolicLink())) return true;
+    return git(['for-each-ref', '--contains', 'HEAD', '--count=1', '--format=%(refname)', 'refs/remotes']).trim() === '';
+  } catch (_) { return true; }
 }
 
 // True when removing the worktree at `dir` loses commits: its HEAD is detached and no ref (branch, tag,
@@ -344,7 +384,8 @@ process.stdin.on('end', () => {
       'main-checkout-guard: this git command writes into the user\'s main checkout. New work goes in its own ' +
         'worktree from `origin/<base>`; to read the latest code: `git fetch`, then `git show origin/<b>:<path>`. ' +
         'Upkeep passes unforced: `git pull` of the upstream, `git worktree add/move/remove/prune`, `git branch -d`, ' +
-        '`git branch -D` of a pushed branch, `git worktree add -B` of a branch with nothing beyond its start point.' + again(sessionId) + '\n'
+        '`git branch -D` of a pushed branch, `git worktree add -B` of a branch with nothing beyond its start point, ' +
+        '`git worktree remove --force` of a worktree whose HEAD is pushed and that holds no unsaved file.' + again(sessionId) + '\n'
     );
     process.exit(2);
   } catch (_) { /* fail-open */ }

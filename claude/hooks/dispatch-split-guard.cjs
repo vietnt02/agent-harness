@@ -20,7 +20,8 @@
  * `orca orchestration check --peek` (a negated mention does not count) gets a nudge: before Orca 1.4.249
  * a Chat worker saw a coordinator's `send` only after its turn ended, and on another agent or version
  * it may still, so the spec's inbox check is what makes a correction land mid-turn everywhere. A `--task` dispatch brings a Task whose
- * spec `task-create` brought; a spec this hook cannot read (`$var` path, stdin) is not judged.
+ * spec `task-create` brought; a `--agent codex` worker is not judged (its sandbox refuses the Orca CLI,
+ * ntv-orca § 2); a spec this hook cannot read (`$var` path, stdin) is not judged.
  * Only a simple command that runs `worker-start` is a dispatch, not the words inside a quoted string.
  * `worker-start --help` is not a dispatch.
  * A spec or message the coordinator hands a worker (`worker-start`, `task-create`, `send`, `reply`,
@@ -189,7 +190,7 @@ function readsInbox(text) {
 }
 
 // The spec each segment that creates work hands a worker: a `task-create`, or a dispatch that is not
-// `--task` (that one runs a Task whose spec `task-create` already brought). Each item is the spec
+// `--task` (that one runs a Task whose spec `task-create` already brought) nor for codex (it cannot read its inbox). Each item is the spec
 // text (a `$(cat <<TAG …)` heredoc read from the command), or null when it cannot be read here
 // (`$var`, `--spec-file -`, unreadable file, another substitution): then nothing is judged (fail-open).
 function newSpecs(command, cwd) {
@@ -205,7 +206,8 @@ function newSpecs(command, cwd) {
     if (!f || f === '-' || f.startsWith('$')) return null;
     try { return fs.readFileSync(path.resolve(base, expandHome(f)), 'utf8'); } catch (_) { return null; }
   };
-  return [...segs.filter((seg) => !/\s--task(?:[ =]|$)/.test(seg) && !/\s(--help|-h)\b/.test(seg)), ...all].map((seg) => {
+  return [...segs.filter((seg) => !/\s--task(?:[ =]|$)/.test(seg) && !/\s(--help|-h)\b/.test(seg) &&
+    !/--agent(?:\s+|=)['"]?codex\b/.test(seg)), ...all].map((seg) => {
     const file = seg.match(new RegExp(String.raw`--spec-file[ =]${PATH}`));
     if (file) return read(pick(file));
     const inline = seg.match(/--spec[ =](?:"((?:[^"\\]|\\.)*)"|'([^']*)'|(\S+))/);
