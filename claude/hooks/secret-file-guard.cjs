@@ -436,11 +436,11 @@ function judge(data, { checker = loadChecker(), userTexts = typedOrPicked } = {}
   }
   if (!checked) {
     const paths = fallbackPaths(isShell ? command : String(toolInput.file_path || toolInput.path || ''));
-    if (paths.length === 0 || (command && approved(command, data.transcript_path, userTexts))) return pass;
+    if (paths.length === 0 || (command && approved(typed, data.transcript_path, userTexts))) return pass;
     return { deny: true, paths, fallback: true, uninspectable: false, onlyDotenv: false, reason: undefined };
   }
   if (checked.uninspectable) {
-    if (command && approved(command, data.transcript_path, userTexts)) return pass;
+    if (command && approved(typed, data.transcript_path, userTexts)) return pass;
     return { deny: true, paths: [], fallback: false, uninspectable: true, onlyDotenv: false, reason: checked.reason };
   }
   if (tool === 'Grep') {
@@ -467,7 +467,7 @@ function judge(data, { checker = loadChecker(), userTexts = typedOrPicked } = {}
     return Boolean(checker.checkPrivacy({ toolName: 'Read', toolInput: { file_path: clean }, options: { cwd: data.cwd } }).blocked);
   };
   const paths = printedSecrets(command, isSecret, data.cwd);
-  if (paths.length === 0 || approved(command, data.transcript_path, userTexts)) return pass;
+  if (paths.length === 0 || approved(typed, data.transcript_path, userTexts)) return pass;
   return { deny: true, paths, fallback: false, uninspectable: false, onlyDotenv: paths.every(isDotenv), reason: undefined };
 }
 

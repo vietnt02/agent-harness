@@ -43,7 +43,19 @@ const PATTERN_FIRST = new Set(['grep', 'egrep', 'fgrep', 'rg', 'ag', 'ack', 'sed
 const TEXT_ONLY = new Set(['echo', 'printf', 'write-host', 'write-output']);
 const EXCLUDE_FLAG = /^(--exclude|--exclude-dir|--ignore|--ignore-dir|--skip|--prune|-path|-ipath|-wholename|-iwholename|-regex|-match|-notmatch|-like|-notlike|-replace|--message|--body|--title|--question|--subject|--text|--description)$/;
 // A value flag of a pattern command (grep -e PATTERN, rg -g GLOB).
-const PATTERN_FLAG = /^(-e|--regexp|-f|--file|-g|--glob|--iglob|-t|--type|-T|--type-not|-A|-B|-C|-m|--max-count)$/;
+// Options of a search command that take the next word as their value (never its pattern or a folder).
+const VALUE_FLAGS = {
+  grep: /^(-e|--regexp|-f|--file|-m|--max-count|-A|--after-context|-B|--before-context|-C|--context|--include|--label|-d|--directories|-D|--devices|--binary-files)$/,
+  rg: /^(-e|--regexp|-f|--file|-m|--max-count|-A|--after-context|-B|--before-context|-C|--context|-g|--glob|--iglob|-t|--type|-T|--type-not|--type-add|-r|--replace|-M|--max-columns|-d|--max-depth|--maxdepth|-j|--threads|--sort|--sortr|-E|--encoding|--pre|--pre-glob|--max-filesize|--ignore-file|--path-separator|--engine)$/,
+  ag: /^(-A|--after|-B|--before|-C|--context|-G|--file-search-regex|--ignore|--depth|-m|--max-count)$/,
+  'select-string': /^-(pattern)$/i,
+};
+VALUE_FLAGS.egrep = VALUE_FLAGS.grep;
+VALUE_FLAGS.fgrep = VALUE_FLAGS.grep;
+VALUE_FLAGS.ack = VALUE_FLAGS.ag;
+VALUE_FLAGS.sls = VALUE_FLAGS['select-string'];
+// Its value is the pattern itself: no pattern comes as a plain word after it.
+const PATTERN_GIVEN = /^(-e|--regexp|-f|--file|-pattern)$/i;
 const NO_VALUE_EXCLUDE = /^-prune$/;
 const PKG = /^(npm|pnpm|yarn|bun)$/;
 const PKG_RUN = /^(build|test|lint|dev|start|install|ci|add|remove|update|publish|pack|init|create|exec)/;
@@ -134,12 +146,15 @@ const looksLikePath = (w) => /[/\\]/.test(w) || /^\.{1,2}$/.test(w) || /^[.~]/.t
 
 function allowedRun(words) {
   const w = program(words);
-  const first = String(w[0] || '').replace(/^\.\//, '');
+  // As typed: `program` keeps only the command's name, and a tool run from a path (`node_modules/.bin/jest`)
+  // is not the build tool the list means.
+  const typed = String(words.find((x) => x === w[0] || String(x).replace(/\\/g, '/').endsWith(`/${w[0]}`)) || w[0] || '');
+  const first = typed.replace(/\\/g, '/').replace(/^\.\//, '');
   const name = path.basename(first).toLowerCase().replace(/\.(exe|cmd)$/, '');
   if (PKG.test(name)) return w.slice(1).some((x) => PKG_RUN.test(String(x)));
   if (TOOLS.has(name) && !first.includes('/')) return true;
   if (/^py$/.test(name) && w.includes('-m') && w.includes('venv')) return true;
-  if (/(^|\/)(\.venv|venv)\/(bin|Scripts)\//.test(String(w[0] || '').replace(/\\/g, '/'))) return true;
+  if (/(^|\/)(\.venv|venv)\/(bin|Scripts)\//.test(first)) return true;
   if (/^python[\d.]*$/.test(name) && w[1] === '-m' && w[2] === 'venv') return true;
   if (name === 'uv' && w[1] === 'venv') return true;
   return name === 'virtualenv';
@@ -151,6 +166,9 @@ function candidates(words, powershell) {
   if (w.length === 0) return [];
   const name = path.basename(String(w[0])).toLowerCase().replace(/\.exe$/, '');
   const out = [];
+  // A program run from a heavy folder (`./node_modules/.bin/jest`) is a path into it.
+  const typed = words.find((x) => x === w[0] || String(x).replace(/\\/g, '/').endsWith(`/${w[0]}`));
+  if (typed && /[/\\]/.test(typed)) out.push(typed);
   // Redirection targets (`> dist/a`, `2>logs/x`, `< build/in`) are read or written whatever the command.
   for (let i = 0; i < w.length; i++) {
     const m = /^\d*(?:&?>>?|<)(.*)$/.exec(w[i]);
@@ -165,8 +183,14 @@ function candidates(words, powershell) {
     const word = w[i];
     if (/^\d*(?:&?>>?|<)$/.test(word)) { i++; continue; }
     if (/^\d*(?:&?>>?|<)/.test(word)) continue;
-    if (EXCLUDE_FLAG.test(word) || (PATTERN_FIRST.has(name) && PATTERN_FLAG.test(word))) {
-      if (/^(-e|--regexp|-f|--file)$/.test(word)) skipPattern = false;
+    if (EXCLUDE_FLAG.test(word) || (VALUE_FLAGS[name] && VALUE_FLAGS[name].test(word))) {
+      if (PATTERN_GIVEN.test(word)) skipPattern = false;
+      i++;
+      continue;
+    }
+    // Select-String names its files with -Path/-LiteralPath.
+    if (/^-(path|literalpath)$/i.test(word) && (name === 'select-string' || name === 'sls')) {
+      if (w[i + 1]) out.push(w[i + 1]);
       i++;
       continue;
     }
@@ -250,7 +274,12 @@ function checkScoutBlock({ toolName = '', toolInput = {}, options = {} } = {}) {
       if (win != null) { const r = walk(win.replace(/\\/g, '/'), depth + 1, true); if (r) return r; continue; }
       if (allowedRun(words)) continue;
       allAllowed = false;
-      for (const c of candidates(words, powershell)) { const h = hit(c); if (h) return h; }
+      for (const c of candidates(words, powershell)) {
+        // A virtualenv's own programs (`.venv/Scripts/python.exe`) are run, not read.
+        if (/(^|[/\\])\.?venv[/\\](bin|Scripts)[/\\]/.test(c)) continue;
+        const h = hit(c);
+        if (h) return h;
+      }
     }
     return null;
   };

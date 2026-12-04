@@ -509,7 +509,8 @@ function handlePreToolUse(payload) {
           file_path: filePath,
           path: filePath,
           pattern: args.Query || args.Pattern || '',
-          command: claudeTool === 'Bash' ? scoutCommand(command) : command,
+          // On Windows read as PowerShell (no backslash escape) before the text flags are dropped.
+          command: claudeTool === 'Bash' ? scoutCommand(shellTool === 'PowerShell' ? command.replace(/\\/g, '/') : command) : command,
         },
         options: {
           claudeDir: CLAUDE_DIR,

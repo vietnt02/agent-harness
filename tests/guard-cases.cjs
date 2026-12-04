@@ -97,6 +97,13 @@ const scout = [
   ['PowerShell', { command: 'Get-ChildItem .\\node_modules' }, 'block'],
   ['PowerShell', { command: 'Get-ChildItem -Recurse | Where-Object { $_.FullName -notmatch "node_modules" }' }, 'allow'],
   ['Read', { file_path: '/repo/Node_Modules/x.js' }, 'block'],
+  ['PowerShell', { command: 'Select-String -Path package.json -Pattern node_modules' }, 'allow'],
+  ['PowerShell', { command: 'Select-String -Path node_modules/a.js -Pattern x' }, 'block'],
+  ['Bash', { command: 'grep -rn --include "*.ts" dist src' }, 'allow'],
+  ['Bash', { command: 'rg --max-depth 2 target src' }, 'allow'],
+  ['Bash', { command: 'grep -r -e foo node_modules' }, 'block'],
+  ['Bash', { command: './node_modules/.bin/jest dist' }, 'block'],
+  ['PowerShell', { command: 'Test-Path .\\.venv\\Scripts\\python.exe' }, 'allow'],
 ];
 
 const keywords = [
