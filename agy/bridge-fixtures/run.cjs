@@ -93,7 +93,7 @@ function payload(mode, convo, toolCall, extra = {}) {
 
 function bridgeFull(p, tmp, event = 'PreToolUse') {
   const r = spawnSync(process.execPath, [BRIDGE, event], {
-    input: JSON.stringify(p), encoding: 'utf8', timeout: 20000, env: { ...process.env, TMPDIR: tmp, BRIDGE_FIXTURE: '1' },
+    input: JSON.stringify(p), encoding: 'utf8', timeout: 20000, env: { ...process.env, TMPDIR: tmp, TEMP: tmp, TMP: tmp, BRIDGE_FIXTURE: '1' },
   });
   if (r.error || r.status !== 0) return { decision: `crash (${r.error ? r.error.message : `exit ${r.status}`})`, reason: '' };
   try {
@@ -242,7 +242,7 @@ if (NAP && fs.existsSync(NAP)) {
     const decision = bridge(payload(mode, convo, toolCall, ctx), tmp);
     const r = spawnSync(process.execPath, [BRIDGE, 'PreInvocation'], {
       input: JSON.stringify(payload(mode, convo, undefined, { ...ctx, toolCall: undefined })),
-      encoding: 'utf8', timeout: 20000, env: { ...process.env, TMPDIR: tmp, BRIDGE_FIXTURE: '1' },
+      encoding: 'utf8', timeout: 20000, env: { ...process.env, TMPDIR: tmp, TEMP: tmp, TMP: tmp, BRIDGE_FIXTURE: '1' },
     });
     let note = '';
     try { note = (JSON.parse(r.stdout || '{}').injectSteps || []).map((s) => s.ephemeralMessage || '').join('\n'); } catch (_) { /* none */ }
@@ -348,7 +348,7 @@ if (NAP && fs.existsSync(NAP)) {
       const decision = bridge(payload('chat', convo, { name: 'run_command', args: { CommandLine: cmd, Cwd: ws } }), tmp);
       const r = spawnSync(process.execPath, [BRIDGE, 'PreInvocation'], {
         input: JSON.stringify(payload('chat', convo, undefined)), encoding: 'utf8', timeout: 20000,
-        env: { ...process.env, TMPDIR: tmp, BRIDGE_FIXTURE: '1' },
+        env: { ...process.env, TMPDIR: tmp, TEMP: tmp, TMP: tmp, BRIDGE_FIXTURE: '1' },
       });
       let note = '';
       try { note = (JSON.parse(r.stdout || '{}').injectSteps || []).map((x) => x.ephemeralMessage || '').join('\n'); } catch (_) { /* none */ }
