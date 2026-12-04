@@ -847,10 +847,24 @@ test('worker-stall: a worker that only reads, its last message recent, is runnin
   }
 });
 
-test('watch.sh: a space-separated --ok/--wait list is refused at once; a comma-separated one waits on each state', { skip: spawnSync('bash', ['--version']).error && 'no bash' }, () => {
-  // A path relative to cwd: the bash first on a Windows PATH may be WSL's, which reads neither C:\ nor C:/ paths.
+// The bash an agent's Bash tool runs: on Windows that is Git Bash (Claude Code's CLAUDE_CODE_GIT_BASH_PATH, else the
+// bash beside git), not the first `bash` on PATH, which may be WSL's launcher with no distribution installed.
+function agentBash() {
+  if (process.platform !== 'win32') return 'bash';
+  if (process.env.CLAUDE_CODE_GIT_BASH_PATH) return process.env.CLAUDE_CODE_GIT_BASH_PATH;
+  const git = (spawnSync('where', ['git'], { encoding: 'utf8' }).stdout || '').split(/\r?\n/)[0].trim();
+  for (const up of ['..', path.join('..', '..')]) {
+    const b = git && path.join(path.dirname(git), up, 'bin', 'bash.exe');
+    if (b && fs.existsSync(b)) return b;
+  }
+  return 'bash';
+}
+const BASH = agentBash();
+
+test('watch.sh: a space-separated --ok/--wait list is refused at once; a comma-separated one waits on each state', { skip: spawnSync(BASH, ['--version']).status !== 0 && 'no bash' }, () => {
+  // A path relative to cwd, which every bash reads.
   const cwd = path.join(__dirname, '..', 'claude', 'scripts');
-  const run = (...a) => spawnSync('bash', ['watch.sh', '--once', '--check', 'echo IN_PROGRESS shopify theme check', ...a], { encoding: 'utf8', cwd });
+  const run = (...a) => spawnSync(BASH, ['watch.sh', '--once', '--check', 'echo IN_PROGRESS shopify theme check', ...a], { encoding: 'utf8', cwd });
   const spaced = run('--ok', 'SUCCESS', '--wait', 'IN_PROGRESS QUEUED PENDING');
   assert.notEqual(spaced.status, 0);
   assert.match(spaced.stderr + spaced.stdout, /comma-separated/);
