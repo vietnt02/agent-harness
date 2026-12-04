@@ -1047,7 +1047,7 @@ test('worker-start-receipt: a send to a running worker says the receipt is only 
 test('secret-file-guard: closed blocklist blocks printing secret files or loaded vars and passes other uses', () => {
   const guard = require('../claude/hooks/secret-file-guard.cjs');
   const E = '.e' + 'nv';
-  // Stand-in for AgentKit's checkPrivacy on hosts without AgentKit (CI): flags secret-looking file paths.
+  // Stand-in for lib/secret-paths.cjs's checkPrivacy: flags secret-looking file paths.
   const checker = {
     checkPrivacy: ({ toolInput }) => {
       const text = toolInput.command || toolInput.file_path || '';
@@ -1142,9 +1142,10 @@ test('secret-file-guard: closed blocklist blocks printing secret files or loaded
     assert.equal(run('Bash', `cat ${E} # secret-ok: "cho đọc file env nhé"`, { checker: broken, userTexts }), '');
     assert.equal(run('Bash', 'ls -la', { checker: broken, userTexts }), '');
   }
-  // A machine without AgentKit (no checker file): the built-in checker judges what prints, as the kit does.
-  const none = guard.loadChecker(path.join(os.tmpdir(), `no-kit-${process.pid}`, 'privacy-checker.cjs'));
-  assert.ok(none, 'a missing kit file gives the built-in checker');
+  // The harness's own checker (lib/secret-paths.cjs), the same on every machine.
+  const none = guard.loadChecker();
+  assert.ok(none, 'the checker ships with the harness');
+  assert.equal(guard.loadChecker(path.join(os.tmpdir(), `no-checker-${process.pid}.cjs`)), null, 'a missing checker fails closed');
   const noUser = () => [];
   for (const c of [`set -a; . ./${E}; set +a; python3 -I plan_check.py`, `source repos/x/${E} && psql -c 'select 1'`, `node --env-file=${E} app.js`])
     assert.equal(run('Bash', c, { checker: none, userTexts: noUser }), '', c);
@@ -1174,7 +1175,6 @@ test('secret-file-guard: closed blocklist blocks printing secret files or loaded
   assert.match(run('Bash', 'eval "$X"', { checker: opaque, userTexts }), /eval of a variable/);
 });
 
-const KIT_PRIVACY = path.join(os.homedir(), '.claude', 'hooks', 'lib', 'privacy-checker.cjs');
 test('secret-file-guard: grep of key names only, documents about secrets, and the Grep tool over a tree with a dotenv', () => {
   const guard = require('../claude/hooks/secret-file-guard.cjs');
   const E = '.e' + 'nv';
@@ -1211,10 +1211,10 @@ test('secret-file-guard: grep of key names only, documents about secrets, and th
   assert.equal(grep({ path: dir }), '', 'file names only (the default mode)');
   assert.equal(grep({ path: path.join(dir, 'docs'), output_mode: 'content' }), '', 'a folder with no secret file');
   assert.match(grep({ path: path.join(dir, E), output_mode: 'content' }), /secret-file-guard/, 'the dotenv itself');
-  // The checker of a machine without AgentKit (SECRETISH), which a Windows path once slipped past.
-  const builtin = guard.loadChecker(path.join(dir, 'no-kit.cjs'));
-  const grepNoKit = (input) => guard.decide({ tool_name: 'Grep', tool_input: { pattern: 'N8N', ...input }, transcript_path: '/t', cwd: dir }, { checker: builtin, userTexts: () => [] });
-  assert.match(grepNoKit({ path: dir, output_mode: 'content' }), /secret-file-guard/, 'no AgentKit: the built-in checker still finds the dotenv');
+  // The harness checker, which a Windows path once slipped past.
+  const own = guard.loadChecker();
+  const grepOwn = (input) => guard.decide({ tool_name: 'Grep', tool_input: { pattern: 'N8N', ...input }, transcript_path: '/t', cwd: dir }, { checker: own, userTexts: () => [] });
+  assert.match(grepOwn({ path: dir, output_mode: 'content' }), /secret-file-guard/, 'the harness checker finds the dotenv');
   fs.writeFileSync(path.join(dir, '.gitignore'), `${E}\n`);
   execFileSync('git', ['init', '-q'], { cwd: dir });
   assert.equal(grep({ path: dir, output_mode: 'content' }), '', 'a gitignored dotenv: ripgrep never reads it');
@@ -1230,7 +1230,7 @@ test('secret-file-guard: grep of key names only, documents about secrets, and th
   assert.ok(sfg.matcher.split('|').includes('Grep'), 'the hook is registered for Grep');
 });
 
-test('secret-file-guard: reality check against installed AgentKit privacy-checker', { skip: !fs.existsSync(KIT_PRIVACY) && 'no AgentKit privacy-checker' }, () => {
+test('secret-file-guard: everyday commands with the harness checker', () => {
   const guard = require('../claude/hooks/secret-file-guard.cjs');
   const E = '.e' + 'nv';
   const userTexts = () => [];

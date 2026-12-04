@@ -120,33 +120,28 @@ function storedMode(mode, convo, tmp) {
   return null;
 }
 
-const hasAgentKitLib = (lib) => fs.existsSync(path.join(os.homedir(), '.claude', 'hooks', 'lib', lib));
 
 const env = path.join(ws, '.env');
 const readme = path.join(ws, 'README.md');
 const cases = [
-  ['cli read_file Path .env', 'cli', { id: 'toolu_01', name: 'read_file', args: { Path: env } }, 'deny', undefined, 'privacy-checker.cjs'],
-  ['cli read_file Path README', 'cli', { id: 'toolu_01', name: 'read_file', args: { Path: readme } }, 'allow', undefined, 'privacy-checker.cjs'],
+  ['cli read_file Path .env', 'cli', { id: 'toolu_01', name: 'read_file', args: { Path: env } }, 'deny'],
+  ['cli read_file Path README', 'cli', { id: 'toolu_01', name: 'read_file', args: { Path: readme } }, 'allow'],
   ['cli run_command git status', 'cli', { id: 'toolu_01', name: 'run_command', args: { CommandLine: 'git status --short' } }, 'allow'],
-  ['chat view_file AbsolutePath .env', 'chat', { name: 'view_file', args: { AbsolutePath: env } }, 'deny', undefined, 'privacy-checker.cjs'],
-  ['chat view_file absolute_path .env', 'chat', { name: 'view_file', args: { absolute_path: env } }, 'deny', undefined, 'privacy-checker.cjs'],
-  ['chat view_file absolute_path README', 'chat', { name: 'view_file', args: { absolute_path: readme } }, 'allow', undefined, 'privacy-checker.cjs'],
+  ['chat view_file AbsolutePath .env', 'chat', { name: 'view_file', args: { AbsolutePath: env } }, 'deny'],
+  ['chat view_file absolute_path .env', 'chat', { name: 'view_file', args: { absolute_path: env } }, 'deny'],
+  ['chat view_file absolute_path README', 'chat', { name: 'view_file', args: { absolute_path: readme } }, 'allow'],
   ['chat run_command ls', 'chat', { name: 'run_command', args: { CommandLine: 'ls', Cwd: ws } }, 'allow'],
   // A message that only names a secret file prints nothing: the same verdict as Claude's secret-file-guard.
-  ['chat run_command ask naming .env', 'chat', { name: 'run_command', args: { CommandLine: 'orca orchestration ask --question "chỉ sửa x.sql, không đọc .env"', Cwd: ws } }, 'allow', undefined, 'privacy-checker.cjs'],
-  ['chat run_command cat .env', 'chat', { name: 'run_command', args: { CommandLine: 'cat .env', Cwd: ws } }, 'deny', undefined, 'privacy-checker.cjs'],
-  ['malformed: empty arg key', 'chat', { name: 'view_file', args: { '': 1, absolute_path: env } }, 'deny', undefined, 'privacy-checker.cjs'],
-  ['malformed: transcriptPath number', 'chat', { name: 'view_file', args: { AbsolutePath: env } }, 'deny', { transcriptPath: 5 }, 'privacy-checker.cjs'],
+  ['chat run_command ask naming .env', 'chat', { name: 'run_command', args: { CommandLine: 'orca orchestration ask --question "chỉ sửa x.sql, không đọc .env"', Cwd: ws } }, 'allow'],
+  ['chat run_command cat .env', 'chat', { name: 'run_command', args: { CommandLine: 'cat .env', Cwd: ws } }, 'deny'],
+  ['malformed: empty arg key', 'chat', { name: 'view_file', args: { '': 1, absolute_path: env } }, 'deny'],
+  ['malformed: transcriptPath number', 'chat', { name: 'view_file', args: { AbsolutePath: env } }, 'deny', { transcriptPath: 5 }],
 ];
 
 let failed = 0;
 const report = (ok, name, detail) => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); };
 
-for (const [name, mode, toolCall, want, extra, requiredLib] of cases) {
-  if (requiredLib && !hasAgentKitLib(requiredLib)) {
-    console.log(`SKIP  ${name} (thiếu ${requiredLib})`);
-    continue;
-  }
+for (const [name, mode, toolCall, want, extra] of cases) {
   const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
   const got = bridge(payload(mode, conversation(mode, false), toolCall, extra), tmp);
   report(got === want, name, got === want ? '' : `got ${got}, want ${want}`);
@@ -173,7 +168,7 @@ for (const [name, mode, toolCall, want, extra, requiredLib] of cases) {
     'dist/registerSW.js                            0.13 kB\n' +
     'dist/assets/index-abc.js                      1.20 kB';
   const send = '--from term_x --type worker_done --subject "PASS: review xong" --task-id task_x --dispatch-id ctx_x --outcome succeeded';
-  // [name, mode, worker, the user's latest words, command, want, reason pattern, AgentKit lib needed]
+  // [name, mode, worker, the user's latest words, command, want, reason pattern]
   const remoteCases = [
     ['worker: ssh docker run', 'chat', true, null, "ssh vps_n8n 'docker run --rm -v n8n_data:/data alpine cat /data/config'",
       'deny', /a worker never makes[\s\S]*docker exec/],
@@ -182,30 +177,26 @@ for (const [name, mode, toolCall, want, extra, requiredLib] of cases) {
     ['direct: ssh docker pull after a question', 'cli', false, 'xoá image chưa?', 'ssh vps_airflow docker pull alpine',
       'deny', /is tier C, but the user's latest words/],
     ['worker_done --body "$(cat <<EOF …)" quoting build output', 'chat', true, null,
-      `orca orchestration send ${send} --body "$(cat <<'EOF'\n${log}\nEOF\n)"`, 'allow', null, 'scout-checker.cjs'],
+      `orca orchestration send ${send} --body "$(cat <<'EOF'\n${log}\nEOF\n)"`, 'allow', null],
     ['BODY=$(cat <<EOF …) quoting build output, then --body "$BODY"', 'chat', true, null,
-      `BODY=$(cat <<'EOF'\n${log}\nEOF\n)\norca orchestration send ${send} --body "$BODY"`, 'allow', null, 'scout-checker.cjs'],
+      `BODY=$(cat <<'EOF'\n${log}\nEOF\n)\norca orchestration send ${send} --body "$BODY"`, 'allow', null],
     ["ask --question $'…' naming a build path", 'chat', true, null,
-      "orca orchestration ask --from term_x --question $'Kế hoạch:\\n- bỏ ../dist/tasks khỏi build\\n- giữ \\\"Tổng quan\\\"'", 'allow', null, 'scout-checker.cjs'],
+      "orca orchestration ask --from term_x --question $'Kế hoạch:\\n- bỏ ../dist/tasks khỏi build\\n- giữ \\\"Tổng quan\\\"'", 'allow', null],
     ['git commit -m "$(cat <<EOF …)" quoting build output', 'cli', false, null,
-      `git commit -m "$(cat <<'EOF'\nbuild: move the PWA files\n\n${log}\nEOF\n)"`, 'allow', null, 'scout-checker.cjs'],
+      `git commit -m "$(cat <<'EOF'\nbuild: move the PWA files\n\n${log}\nEOF\n)"`, 'allow', null],
     ['glab mr create --description "$(cat <<EOF …)" quoting build output', 'chat', true, null,
-      `glab mr create --title "fix: x" --description "$(cat <<'EOF'\n${log}\nEOF\n)"`, 'allow', null, 'scout-checker.cjs'],
+      `glab mr create --title "fix: x" --description "$(cat <<'EOF'\n${log}\nEOF\n)"`, 'allow', null],
     ['glab mr note --message quoting build output', 'chat', true, null,
-      `glab mr note 12 --message "$(cat <<'EOF'\n${log}\nEOF\n)"`, 'allow', null, 'scout-checker.cjs'],
+      `glab mr note 12 --message "$(cat <<'EOF'\n${log}\nEOF\n)"`, 'allow', null],
     ['a report written with cat > file <<EOF quoting build output', 'chat', true, null,
-      `cat > /tmp/report.md <<'EOF'\n${log}\nEOF`, 'allow', null, 'scout-checker.cjs'],
+      `cat > /tmp/report.md <<'EOF'\n${log}\nEOF`, 'allow', null],
     ['a script fed to bash still has its reads checked', 'chat', true, null,
-      "bash <<'EOF'\nls dist/\nEOF", 'deny', /SCOUT BLOCK/, 'scout-checker.cjs'],
+      "bash <<'EOF'\nls dist/\nEOF", 'deny', /SCOUT BLOCK/],
     ['a message sent beside a real read: the read is still blocked', 'chat', true, null,
-      `orca orchestration send ${send} --body "xong" && ls dist/`, 'deny', /SCOUT BLOCK/, 'scout-checker.cjs'],
-    ['ls dist/ still blocked', 'chat', true, null, 'ls dist/', 'deny', /SCOUT BLOCK/, 'scout-checker.cjs'],
+      `orca orchestration send ${send} --body "xong" && ls dist/`, 'deny', /SCOUT BLOCK/],
+    ['ls dist/ still blocked', 'chat', true, null, 'ls dist/', 'deny', /SCOUT BLOCK/],
   ];
-  for (const [name, mode, worker, said, cmd, want, why, requiredLib] of remoteCases) {
-    if (requiredLib && !hasAgentKitLib(requiredLib)) {
-      console.log(`SKIP  ${name} (thiếu ${requiredLib})`);
-      continue;
-    }
+  for (const [name, mode, worker, said, cmd, want, why] of remoteCases) {
     const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
     const got = bridgeFull(payload(mode, start(mode, worker, said), run(cmd)), tmp);
     const ok = got.decision === want && (!why || why.test(got.reason));

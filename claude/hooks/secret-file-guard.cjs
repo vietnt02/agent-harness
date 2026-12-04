@@ -28,9 +28,8 @@
  * Everything else naming a secret file (`set -a; . ./.env 2>/dev/null; set +a; <cmd>`, passing its path to a
  * `python3`/`node` script, `--env-file`, `ssh -i <key>`, `cp .env.example .env`, prose in heredocs
  * or quoted strings) passes.
- * - Which paths are secret: AgentKit's `~/.claude/hooks/lib/privacy-checker.cjs` (`checkPrivacy`,
- *   never edited). A machine without that file judges by `SECRETISH` the same way (a `source` that prints
- *   nothing passes); a checker that is there but broken or throwing: fail closed on `SECRETISH`.
+ * - Which paths are secret: lib/secret-paths.cjs (`checkPrivacy`), the same on every machine; a checker
+ *   that does not load or throws: fail closed on `SECRETISH`.
  * - Viet approves one read: `# secret-ok: "<his words, 8+ chars>"` matched against what he typed
  *   (`userTexts`) or picked as an answer in an AskUserQuestion box.
  * Known limits: a script (`python3 x.py ./.env`, `node app.js`) or unlisted subcommand (`git diff` /
@@ -52,7 +51,7 @@ const os = require('os');
 const path = require('path');
 const { commands, program, innerScript, dropHeredocs, assignments, closeParen, closeTick, scriptsRun, pipedInto } = require('./lib/shell-words.cjs');
 
-const KIT_CHECKER = path.join(os.homedir(), '.claude', 'hooks', 'lib', 'privacy-checker.cjs');
+const CHECKER = path.join(__dirname, 'lib', 'secret-paths.cjs');
 const DOTENV = /^(\.env(\.[\w.-]+)?|[\w.-]+\.env)$/i;
 // Samples, public keys, documents about secrets (`docs/credentials.md`) and source code that handles them
 // (`botocore/credentials.py`): none holds a value.
@@ -73,19 +72,10 @@ const ASK_ANSWER = /^(Your questions have been answered|The user answered|User h
 const APPROVAL = /#\s*secret-ok:\s*"([^"\n]{8,})"/;
 const norm = (s) => String(s).normalize('NFC').replace(/\s+/g, ' ').trim();
 
-// The checker of a machine without AgentKit: a path is secret when `SECRETISH` names it.
-const BUILTIN_CHECKER = {
-  checkPrivacy: ({ toolInput = {} }) => {
-    const paths = fallbackPaths(String(toolInput.command || toolInput.file_path || toolInput.path || ''));
-    return paths.length ? { blocked: true, accesses: paths.map((filePath) => ({ filePath })) } : { blocked: false };
-  },
-};
-
-function loadChecker(file = KIT_CHECKER) {
-  if (!require('fs').existsSync(file)) return BUILTIN_CHECKER;
+function loadChecker(file = CHECKER) {
   try {
-    const kit = require(file);
-    return typeof kit.checkPrivacy === 'function' ? kit : null;
+    const lib = require(file);
+    return typeof lib.checkPrivacy === 'function' ? lib : null;
   } catch {
     return null;
   }
@@ -453,7 +443,7 @@ function judge(data, { checker = loadChecker(), userTexts = typedOrPicked } = {}
   if (tool === 'Grep') {
     const found = grepToolSecret(toolInput, data.cwd, (f) => {
       if (SAFE.test(path.basename(f))) return false;
-      // `/` separators: the built-in checker (no AgentKit) finds `.env` only after `/`, never after a Windows `\`.
+      // `/` separators, as a Read tool call writes them.
       const file = f.split(path.sep).join('/');
       try { return Boolean(checker.checkPrivacy({ toolName: 'Read', toolInput: { file_path: file }, options: { cwd: data.cwd } }).blocked); } catch { return true; }
     });
@@ -485,8 +475,8 @@ function decide(data, opts = {}) {
   if (!access.deny) return '';
   if (access.fallback) {
     return (
-      `secret-file-guard: AgentKit's privacy checker (${KIT_CHECKER}) did not load or failed, so every call naming a ` +
-      `secret-looking path is denied (${access.paths.join(', ')}). Tell Viet: an \`ak update\` may have moved it; ` +
+      `secret-file-guard: its checker (${CHECKER}) did not load or failed, so every call naming a ` +
+      `secret-looking path is denied (${access.paths.join(', ')}). Tell Viet: the agent-harness install may be broken; ` +
       'until it loads again, a read he approves carries `# secret-ok: "<his exact words, or the answer he picked in an ask>"`.'
     );
   }
