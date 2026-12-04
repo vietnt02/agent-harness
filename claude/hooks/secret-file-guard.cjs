@@ -41,7 +41,7 @@
  * a key in an echo, is not caught; this hook is a guardrail naming the risk on ordinary commands, never a wall.
  * Secrets outside files: a command that prints process command lines or a container's config, where a
  * secret passed as a flag (`--requirepass <pw>`) or an env value sits (`docker inspect` without
- * `--format` or with one naming `.Config.Cmd|Env|Entrypoint`, `.Args`, `json .Config`, `{{json .}}`;
+ * `--format` or with one naming `.Config.Cmd|Env|Entrypoint`, `.Args`, `json .Config`, `{{json .}}`, not the `{{.}}` of a `{{range .RepoTags}}`;
  * `ps -o args|command|cmd`; `/proc/<pid>/cmdline|environ`), in the command, a script it runs or one it
  * hands to ssh (lib/shell-words.cjs `scriptsRun`), is held once (lib/block-once.cjs) with how to print
  * names only: the same command run again passes.
@@ -54,8 +54,9 @@ const { commands, program, innerScript, dropHeredocs, assignments, closeParen, c
 
 const KIT_CHECKER = path.join(os.homedir(), '.claude', 'hooks', 'lib', 'privacy-checker.cjs');
 const DOTENV = /^(\.env(\.[\w.-]+)?|[\w.-]+\.env)$/i;
-// Samples, public keys, and documents about secrets (`docs/credentials.md`): none holds a value.
-const SAFE = /\.(example|sample|template|dist|pub|md|rst|adoc)$/i;
+// Samples, public keys, documents about secrets (`docs/credentials.md`) and source code that handles them
+// (`botocore/credentials.py`): none holds a value.
+const SAFE = /\.(example|sample|template|dist|pub|md|rst|adoc)$|(?:^|[\\/])(?!\.env)[^\\/]*\.(?:pyi?|[cm]?[jt]sx?|go|rb|rs|java|kt|swift|cs)$/i;
 const SECRETISH = /(^|[\s/"'=<>])(\.env(\.[\w.-]+)?|[\w.-]+\.env|id_(rsa|dsa|ecdsa|ed25519)[\w.-]*|[\w.-]+\.(pem|key|p12|pfx|jks|keystore)|credentials(\.[\w-]+)?|secrets?\.ya?ml)(?=$|[\s"';&|)<>])/i;
 const SIMPLE_PRINTERS = new Set([
   'cat', 'head', 'tail', 'less', 'more', 'bat', 'cut', 'base64', 'xxd', 'strings',
@@ -132,6 +133,10 @@ function splitRedirects(words) {
   }
   return { argv, stdinFiles };
 }
+
+// True when a simple command sends its stdout to null (`>/dev/null`, `1> /dev/null`, `&>/dev/null`): it prints nothing.
+const dropsStdout = (words) => words.some((w, k) => /^(1?>>?|&>>?)\/dev\/null$/.test(w) ||
+  (/^(1?>>?|&>>?)$/.test(w) && words[k + 1] === '/dev/null'));
 
 function grepFiles(args) {
   const pos = [];
@@ -319,7 +324,7 @@ function printedSecrets(command, isSecret, cwd) {
       sourced.push({ file: args[0], dir: dirIn(words.scope), k, around: loops.filter((l) => l.end === Infinity) });
     }
     const files = printerFiles(name, args);
-    if (files !== null) {
+    if (files !== null && !dropsStdout(words)) {
       for (const f of [...files, ...stdinFiles]) if (isSecret(f)) leaked.push(f);
     }
     const vars = printsVars(argv, prog);
@@ -509,6 +514,11 @@ const INSPECT_FIELDS = /\.Config\.(Cmd|Env|Entrypoint)\b|\.Args\b|\.Config\s*\}\
 // `{{range .Config.Env}}{{println (index (split . "=") 0)}}{{end}}` prints the keys only.
 const ENV_KEYS = /\{\{\s*range\s+\.Config\.Env\s*\}\}[\s\S]*?\{\{\s*end\s*\}\}/g;
 const KEY_ONLY = /index\s*\(\s*split\s+\.\s+"="\s*\)\s*0/;
+// Inside `{{range .RepoTags}}…{{end}}` the bare `.` is one element of that field, not the whole object: it
+// counts only when the field itself holds env values or arguments.
+const RANGE = /\{\{-?\s*range\s+(?:\$\w+\s*(?:,\s*\$\w+\s*)?:=\s*)?(\.[\w.]+)\s*-?\}\}[\s\S]*?\{\{-?\s*end\s*-?\}\}/g;
+const dropElements = (fmt) => fmt.replace(RANGE, (m, field) =>
+  (/(Env|Cmd|Entrypoint|Args|Config)$/.test(field) ? m : m.replace(/\{\{-?\s*(?:json\s+|println\s+)?\.\s*-?\}\}/g, '')));
 // A stage that prints no value of what it reads: a hash, a count, or jq masking values as `<val>`.
 const MASKS = (w) => /^(sha256sum|shasum|sha1sum|md5sum|md5|b2sum|wc)$/.test(w[0] || '') || (w[0] === 'jq' && w.some((a) => a.includes('<val>')));
 const DOCKER_VALUE = /^(-H|--host|-c|--context|--config|-l|--log-level)$/;
@@ -524,7 +534,7 @@ function printsCommandLine(words) {
     if (k < 0) return 'docker inspect (no --format)';
     const a = rest[k];
     const fmt = a.startsWith('--format=') ? a.slice(9) : a === '--format' || a === '-f' ? rest[k + 1] || '' : a.slice(2);
-    const shown = fmt.replace(ENV_KEYS, (m) => (KEY_ONLY.test(m) ? '' : m));
+    const shown = dropElements(fmt.replace(ENV_KEYS, (m) => (KEY_ONLY.test(m) ? '' : m)));
     return INSPECT_FIELDS.test(shown) ? `docker inspect --format '${fmt.slice(0, 60)}'` : null;
   }
   if (w[0] === 'ps') {

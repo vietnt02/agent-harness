@@ -489,6 +489,10 @@ test('dispatch-split-guard blocks a production write handed to a worker', async 
       pass(`cat > /tmp/x <<'EOF'\nnotes\nEOF\n${cmd(`--spec "$(cat <<'EOF'\nChạy orca orchestration check --peek.\nEOF\n)"`)}`, 'an earlier heredoc is not the spec');
       pass(cmd(`--spec-file ${yes}`), 'spec with it');
       pass(cmd(`--spec "Rà a.py; chạy orca orchestration check --unread --peek sau mỗi 10 lệnh"`), 'inline, other flags between');
+      const codex = (f) => `cd "${tmp}" && orca orchestration ${ws} --spec-file ${no} ${f} --model m --effort high`;
+      pass(codex('--agent codex'), 'a codex worker cannot run the Orca CLI');
+      pass(codex('--agent=codex'), 'the `=` form');
+      block(`${codex('--agent codex')}; orca orchestration ${ws} --spec-file ${no} ${flags}`, 'another agent beside it is judged');
       pass(cmd('--task task_1 --retry-of ctx_1'), 'a --task retry runs a Task already judged');
       pass(cmd('--spec-file "$F"'), 'a spec path in a variable is not judged');
       pass(cmd('--spec-file missing.md'), 'an unreadable spec is not judged');
@@ -1188,6 +1192,11 @@ test('secret-file-guard: grep of key names only, documents about secrets, and th
   assert.match(bash(`grep "^N8N_" ${E}`), /secret-file-guard/, 'without -o the whole line prints');
   assert.equal(bash('grep -n link docs/credentials.md'), '', 'a document about credentials holds none');
   assert.match(bash('head credentials.json'), /secret-file-guard/);
+  assert.equal(bash('grep -rn "login" lib/site-packages/botocore/credentials.py | head'), '', 'source code named credentials');
+  assert.equal(bash('sed -n 1,40p src/auth/credentials.ts'), '', 'source code named credentials');
+  for (const c of ['cat ~/.aws/credentials', `cat ${E}.ts`]) assert.match(bash(c), /secret-file-guard/, c);
+  for (const c of [`grep -n K ${E} >/dev/null && echo y`, `grep -n K ${E} > /dev/null 2>&1`, `grep K ${E} &>/dev/null`]) assert.equal(bash(c), '', c);
+  for (const c of [`grep -n K ${E} 2>/dev/null`, `grep -n K ${E} >/dev/null; cat ${E}`, `grep -n K ${E} 2> /dev/null`]) assert.match(bash(c), /secret-file-guard/, c);
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sfg-grep-'));
   fs.mkdirSync(path.join(dir, 'docs'));
@@ -1433,6 +1442,7 @@ test('tier-c-guard: a production write runs alone, never after another step of t
     "ssh box1 'sudo app.enable-https lets-encrypt 2>&1 | tail -3' && cf tunnels config update abc --body x",
     'git fetch && gh pr merge 30 --squash',
     'a | tail; glab mr merge 5',
+    'cf schema builds triggers update; cf builds triggers update x',
     'bash -c "x | tail && cf dns records create z"',
     'make build && wrangler deploy',
     'ls && cf --profile work dns records create x',
@@ -1448,6 +1458,8 @@ test('tier-c-guard: a production write runs alone, never after another step of t
     'x && pnpm --filter web exec wrangler deploy',
   ]) assert.ok(tierCGuard.chainedProdWrite(c), c);
   for (const c of [
+    'ls && cf schema builds triggers update 2>&1 | grep body',
+    'ls && cf --profile work schema builds triggers update',
     'cf tunnels config update abc --body x',
     'cd repo && gh pr merge 30',
     'X=1; cf dns records delete r',
@@ -1778,6 +1790,12 @@ test('main-checkout-guard: upkeep after a merge passes; a branch or reset that d
       'git worktree add -q -b feat/x ../wt-rel origin/main && cd ../wt-rel && git commit -qam m',
       `git -C ${M} fetch -q --prune origin && git -C ${M} branch -D done`,
       'git branch -D done pr',
+      'git branch -D done >/dev/null',
+      'git branch -D done pr 2>&1 | tail -1',
+      'git branch -D done > /dev/null 2>&1',
+      `cd ${M} && git worktree remove ../gone && git branch -D done >/dev/null && git worktree add -q -b c ${W} origin/main`,
+      'git branch --unset-upstream',
+      'git branch -u origin/pr pr',
       `git worktree add -q -B pr ${W} origin/pr`,
       `git worktree add -q -B brand-new ${W} origin/main`,
       `git worktree add --orphan -b fresh ${W} && cd ${W} && git commit -qm y --allow-empty`,
@@ -1786,11 +1804,60 @@ test('main-checkout-guard: upkeep after a merge passes; a branch or reset that d
       `git worktree add -q ${W} && cd ${M} && git merge origin/main`,
       `cd ${P(path.join(tmp, 'nowhere'))} && git merge origin/main`,
       'git branch -D local',
+      'git branch -D local >/dev/null',
+      'git branch -D done local 2>&1 | tail -1',
+      'git commit -qm x > /dev/null',
       'git branch -D done local',
       'git branch -D missing',
       'git worktree add -B ahead ../wt origin/ahead',
       'git worktree add -fB pr ../wt origin/pr',
     ]) assert.equal(writes(c), true, c);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('main-checkout-guard: $PWD, a forced worktree removal with nothing to lose, and a repo with no commit', () => {
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'mcg-force-')));
+  const main = path.join(tmp, 'main');
+  const bare = path.join(tmp, 'remote.git');
+  const id = ['-c', 'user.name=t', '-c', 'user.email=t@t'];
+  const git = (dir, ...a) => execFileSync('git', ['-C', dir, ...id, ...a], { encoding: 'utf8' });
+  const P = (p) => p.split(path.sep).join('/');
+  try {
+    execFileSync('git', ['init', '-q', main]);
+    const writes = (c, cwd = main) => mainCheckoutGuard.writesMainCheckout(c, cwd);
+    assert.equal(writes('git add -A && git commit -qm "first"'), false, 'no commit yet');
+    fs.writeFileSync(path.join(main, 'a'), '1\n');
+    git(main, 'add', 'a'); git(main, 'commit', '-qm', 'base');
+    assert.equal(writes('git add -A && git commit -qm "second"'), true, 'a repo with a commit');
+    execFileSync('git', ['init', '-q', '--bare', bare]);
+    git(main, 'remote', 'add', 'origin', bare);
+    git(main, 'push', '-q', 'origin', 'HEAD:refs/heads/main');
+    git(main, 'fetch', '-q', 'origin');
+    const wt = {};
+    for (const n of ['clean', 'linked', 'dirty', 'extra', 'ahead']) {
+      wt[n] = path.join(tmp, 'wts', n);
+      git(main, 'worktree', 'add', '-q', '-b', n, wt[n], 'origin/main');
+    }
+    fs.writeFileSync(path.join(wt.dirty, 'a'), '2\n');
+    fs.writeFileSync(path.join(wt.extra, 'new.txt'), 'x\n');
+    git(wt.ahead, 'commit', '-qm', 'never pushed', '--allow-empty');
+    assert.equal(writes('WT=$PWD/wts/clean; git -C $WT checkout -q --detach HEAD', tmp), false, '$PWD of the session');
+    assert.equal(writes(`cd ${P(tmp)}; WT=$PWD/wts/clean; git -C $WT checkout -q --detach HEAD`), false, '$PWD after a cd');
+    assert.equal(writes('WT=$PWD/main; git -C $WT checkout -q --detach HEAD', tmp), true, '$PWD leading to the main checkout');
+    assert.equal(writes('git -C $PWD checkout x'), true, '$PWD itself');
+    assert.equal(writes('git worktree remove --force ../wts/clean'), false, 'nothing to lose');
+    assert.equal(writes('for w in clean; do git worktree remove --force ../wts/$w 2>&1 | tail -1; done'), false, 'in a loop');
+    assert.equal(writes('for w in clean dirty; do git worktree remove --force ../wts/$w; done'), true, 'one of the loop is dirty');
+    assert.equal(writes('git worktree remove --force ../wts/dirty'), true, 'a changed tracked file');
+    assert.equal(writes('git worktree remove -f ../wts/extra'), true, 'an untracked file');
+    assert.equal(writes('git worktree remove --force ../wts/ahead'), true, 'a commit never pushed');
+    assert.equal(writes('git worktree remove --force $W'), true, 'an unknown path');
+    assert.equal(writes('git worktree remove -f -f ../wts/clean'), true, 'a locked worktree');
+    let links = true;
+    try { fs.symlinkSync(path.join(main, 'a'), path.join(wt.linked, '.settings')); } catch { links = false; }
+    if (links) assert.equal(writes('git worktree remove --force ../wts/linked'), false, 'only a symlink untracked');
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
@@ -2071,10 +2138,17 @@ test('secret-file-guard: a command printing a container config or process comman
     'cat /proc/1/cmdline',
     "tr '\\0' ' ' < /proc/42/environ",
     "docker inspect x --format '{{json .Config}}'",
+    "docker inspect -f '{{.}}' x",
+    "docker inspect -f '{{range .Config.Env}}{{.}} {{end}}' x",
+    "docker image inspect -f '{{range .ContainerConfig.Env}}{{.}} {{end}}' x",
+    "docker inspect -f '{{range .RepoTags}}{{.}}{{end}} {{json .}}' x",
     "docker inspect x | jq '.[0].Config.Cmd'",
   ]) assert.ok(inspectionLeak(c, os.tmpdir()), c);
   for (const c of [
     "docker inspect -f '{{json .Config.Labels}}' traefik",
+    "docker image inspect -f '{{range .RepoTags}}{{.}} {{end}}' \"$id\"",
+    "ssh vps 'bash -s' <<'EOF'\ntags=$(docker image inspect -f '{{range .RepoTags}}{{.}} {{end}}' \"$id\")\nEOF",
+    "docker inspect -f '{{range .Mounts}}{{json .}}{{end}}' x",
     // The three forms the note itself names: flag names, env keys, a hash.
     "docker inspect r --format '{{json .Config.Cmd}}' | jq -c 'map(if startswith(\"-\") then . else \"<val>\" end)'",
     "docker inspect r --format '{{range .Config.Env}}{{println (index (split . \"=\") 0)}}{{end}}'",
