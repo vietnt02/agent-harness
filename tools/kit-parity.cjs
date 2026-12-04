@@ -27,18 +27,32 @@ const KIT_FILES = [
 ];
 const snapDir = path.join(home, '.claude', 'state', 'kit-parity');
 
+// A kit library: { lib } when it loads, { missing } when the file is absent, { error } when it is there
+// but does not load (an `ak update` that renamed what it requires).
 function load(file) {
-  try { return require(file); } catch { return null; }
+  if (!fs.existsSync(file)) return { missing: true };
+  try { return { lib: require(file) }; } catch (e) { return { error: e.message.split('\n')[0] }; }
 }
 
 function main(argv) {
-  const kitPrivacy = load(path.join(kitHooks, 'lib', 'privacy-checker.cjs'));
-  const kitScout = load(path.join(kitHooks, 'lib', 'scout-checker.cjs'));
-  const kitKeywords = load(path.join(kitHooks, 'lib', 'secret-keywords.cjs'));
-  if (!kitPrivacy && !kitScout && !kitKeywords) {
+  const loaded = {
+    privacy: load(path.join(kitHooks, 'lib', 'privacy-checker.cjs')),
+    scout: load(path.join(kitHooks, 'lib', 'scout-checker.cjs')),
+    keywords: load(path.join(kitHooks, 'lib', 'secret-keywords.cjs')),
+  };
+  if (Object.values(loaded).every((l) => l.missing) && !fs.existsSync(snapDir)) {
     console.log('kit-parity: không có AgentKit trên máy này, không có gì để so.');
     return 0;
   }
+  let problems = 0;
+  for (const [name, l] of Object.entries(loaded)) {
+    if (l.lib) continue;
+    problems++;
+    console.log(`KHÔNG NẠP ĐƯỢC thư viện ${name} của kit (${l.missing ? 'không còn file' : l.error}): phần so ${name} bị bỏ qua.`);
+  }
+  const kitPrivacy = loaded.privacy.lib;
+  const kitScout = loaded.scout.lib;
+  const kitKeywords = loaded.keywords.lib;
   const own = {
     privacy: require(path.join(repo, 'claude', 'hooks', 'lib', 'secret-paths.cjs')),
     scout: require(path.join(repo, 'claude', 'hooks', 'lib', 'scout-paths.cjs')),
@@ -47,6 +61,7 @@ function main(argv) {
   const cases = require(path.join(repo, 'tests', 'guard-cases.cjs'));
 
   if (argv.includes('--accept')) {
+    fs.rmSync(snapDir, { recursive: true, force: true });
     fs.mkdirSync(snapDir, { recursive: true });
     for (const rel of KIT_FILES) {
       const src = path.join(kitHooks, rel);
@@ -59,7 +74,6 @@ function main(argv) {
     return 0;
   }
 
-  let problems = 0;
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kit-parity-'));
   const optionsFor = (ckignore) => {
     const dir = fs.mkdtempSync(path.join(tmp, 'c-'));

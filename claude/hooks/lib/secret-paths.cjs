@@ -30,12 +30,18 @@ const MAX_DEPTH = 8;
 function normalize(p) {
   let s = String(p || '').trim().replace(/^APPROVED:/, '').replace(/\\/g, '/');
   try { s = decodeURIComponent(s); } catch { /* keep as typed */ }
-  return s.replace(/::\$DATA$/i, '').replace(/:\$DATA$/i, '');
+  return s;
 }
 
 // True when the path names a secret file.
 function isSecretPath(p) {
-  const clean = normalize(p);
+  const s = normalize(p);
+  // A name never holds `:`, so each side of one is a name: `.env::$DATA` and `.env:Zone.Identifier` are
+  // NTFS streams of `.env`, `HEAD:.env` and `-Path:.env` name `.env`, `C:/repo/.env` is on drive C.
+  return [s, ...s.split(':')].some((part) => part && oneSecret(part));
+}
+
+function oneSecret(clean) {
   const base = path.posix.basename(clean);
   if (!base || SAMPLE.test(base)) return false;
   if (SHORT_DOTENV.test(base)) return true;
@@ -43,8 +49,13 @@ function isSecretPath(p) {
 }
 
 // The words of a command that name a dotenv (a quoted sentence is one word, so prose mentioning `.env` is none).
-function dotenvWords(words) {
-  return words.filter((w) => (/\.env/i.test(w) || SHORT_DOTENV.test(path.posix.basename(String(w).replace(/\\/g, '/')))) && isSecretPath(w));
+// A glob over dotenvs (`.env*`) names them too; PowerShell file names ignore case (`.ENV`).
+function dotenvWords(words, powershell) {
+  return words.filter((w) => {
+    const word = powershell ? String(w).toLowerCase() : String(w);
+    if (!/\.env/i.test(word) && !SHORT_DOTENV.test(path.posix.basename(word.replace(/\\/g, '/')))) return false;
+    return isSecretPath(word) || isSecretPath(word.replace(/\*+$/, '')) || isSecretPath(word.replace(/\*+$/, 'x'));
+  });
 }
 
 // `pwsh -c '<s>'`, `powershell -Command <s>`, `cmd /c <s>`, `-EncodedCommand <base64>`: the script, or
@@ -96,13 +107,14 @@ function checkPrivacy({ toolName = '', toolInput = {} } = {}) {
   if (isShell) {
     const typed = String(toolInput.command || '');
     // PowerShell has no backslash escape: a `\\` is a path separator.
-    const command = dropHeredocs(toolName === 'PowerShell' ? typed.replace(/\\/g, '/') : typed);
+    // A Windows path in a Bash call (`C:\\repo\\.env`) too: a `\\` before a name character is a separator.
+    const command = dropHeredocs(toolName === 'PowerShell' ? typed.replace(/\\/g, '/') : typed.replace(/\\(?=[\w.~-])/g, '/'));
     let run;
     try { run = expand(command); } catch { run = { words: [], uninspectable: 'a command this guard cannot split' }; }
     if (run.uninspectable) {
       return { blocked: true, uninspectable: true, accesses: [], reason: `Command cannot be checked for sensitive file access: ${run.uninspectable}` };
     }
-    const found = [...new Set(run.words.flatMap(dotenvWords))];
+    const found = [...new Set(run.words.flatMap((w) => dotenvWords(w, toolName === 'PowerShell')))];
     return found.length
       ? { blocked: true, filePath: found[0], accesses: found.map((filePath) => ({ filePath })), reason: 'Sensitive file access requires user approval' }
       : { blocked: false };
@@ -115,4 +127,4 @@ function checkPrivacy({ toolName = '', toolInput = {} } = {}) {
     : { blocked: false };
 }
 
-module.exports = { checkPrivacy, isSecretPath };
+module.exports = { checkPrivacy, isSecretPath, windowsScript };

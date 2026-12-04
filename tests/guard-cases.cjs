@@ -36,6 +36,11 @@ const privacy = [
   ['Bash', { command: 'echo $(cat .env.local)' }, 'block'],
   ['PowerShell', { command: 'Get-Content .env' }, 'block'],
   ['PowerShell', { command: 'Get-ChildItem .' }, 'allow'],
+  ['Bash', { command: 'cat .env*' }, 'block'],
+  ['PowerShell', { command: 'Get-Content .ENV' }, 'block'],
+  ['Bash', { command: 'git show HEAD:.env' }, 'block'],
+  ['Bash', { command: 'cat C:\\repo\\.env' }, 'block'],
+  ['Bash', { command: 'Get-Content .env:Zone.Identifier' }, 'block'],
 ];
 
 const scout = [
@@ -77,6 +82,21 @@ const scout = [
   ['Bash', { command: 'ls dist' }, 'block', MAC_CKIGNORE],
   ['Bash', { command: 'ls .git' }, 'allow', MAC_CKIGNORE],
   ['Bash', { command: 'ls target/debug' }, 'block', MAC_CKIGNORE],
+  ['Bash', { command: 'grep -r foo node_modules' }, 'block'],
+  ['Bash', { command: 'rg TODO dist' }, 'block'],
+  ['Bash', { command: 'rg --files node_modules' }, 'block'],
+  ['Bash', { command: 'diff dist old' }, 'block'],
+  ['Bash', { command: 'vite build --outDir dist/' }, 'allow'],
+  ['Bash', { command: 'python3 scripts/check.py dist/report.json' }, 'allow'],
+  ['Bash', { command: 'pnpm --filter web run build' }, 'allow'],
+  ['Bash', { command: 'git add dist' }, 'allow'],
+  ['Bash', { command: 'Get-ChildItem node_modules' }, 'allow'],
+  ['Bash', { command: 'Get-Content .\\dist\\main.js' }, 'block'],
+  ['Bash', { command: 'powershell -Command "Get-ChildItem dist"' }, 'block'],
+  ['Bash', { command: 'cmd /c dir node_modules' }, 'block'],
+  ['PowerShell', { command: 'Get-ChildItem .\\node_modules' }, 'block'],
+  ['PowerShell', { command: 'Get-ChildItem -Recurse | Where-Object { $_.FullName -notmatch "node_modules" }' }, 'allow'],
+  ['Read', { file_path: '/repo/Node_Modules/x.js' }, 'block'],
 ];
 
 const keywords = [

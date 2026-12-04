@@ -444,10 +444,12 @@ function handlePreToolUse(payload) {
     '';
   const command = args.CommandLine || '';
   const worker = isDispatchedWorker(payload);
+  // agy on Windows runs its commands in PowerShell, where `\` separates folders: the file guards read it so.
+  const shellTool = claudeTool === 'Bash' && process.platform === 'win32' ? 'PowerShell' : claudeTool;
 
   // 1. Privacy check (.env / credentials / private keys): the same verdict as Claude's
   // secret-file-guard, which judges a call by what it prints, so text that only names a secret
-  // file (an `orca orchestration ask` body) is no read. That guard missing: the kit's checker.
+  // file (an `orca orchestration ask` body) is no read. That guard missing: its checker alone.
   try {
     let reason = '';
     try {
@@ -455,7 +457,7 @@ function handlePreToolUse(payload) {
       const local = path.join(__dirname, '..', 'claude', 'hooks', 'secret-file-guard.cjs');
       const { judge } = require(fs.existsSync(local) ? local : path.join(HOOKS_DIR, 'secret-file-guard.cjs'));
       // The guard's own wording names Claude's approval comment, which no agy worker can use: only its verdict is kept.
-      const v = judge({ tool_name: claudeTool, tool_input: { file_path: filePath, command }, cwd }, { userTexts: () => [] });
+      const v = judge({ tool_name: shellTool, tool_input: { file_path: filePath, command }, cwd }, { userTexts: () => [] });
       if (v.deny) {
         const what = v.uninspectable ? v.reason || 'a command the guard cannot read' : v.paths.join(', ');
         reason = v.fallback
@@ -464,7 +466,7 @@ function handlePreToolUse(payload) {
       }
     } catch (_) {
       const { checkPrivacy } = require(localHook(path.join('lib', 'secret-paths.cjs')));
-      const priv = checkPrivacy({ toolName: claudeTool, toolInput: { file_path: filePath, command }, options: { cwd } });
+      const priv = checkPrivacy({ toolName: shellTool, toolInput: { file_path: filePath, command }, options: { cwd } });
       if (priv.blocked) reason = `PRIVACY BLOCK: ${priv.filePath} may contain secrets (API keys, passwords, tokens).`;
     }
     if (reason) {
@@ -502,7 +504,7 @@ function handlePreToolUse(payload) {
     try {
       const { checkScoutBlock } = require(localHook(path.join('lib', 'scout-paths.cjs')));
       const scout = checkScoutBlock({
-        toolName: claudeTool,
+        toolName: shellTool,
         toolInput: {
           file_path: filePath,
           path: filePath,

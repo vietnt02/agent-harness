@@ -416,7 +416,10 @@ function judge(data, { checker = loadChecker(), userTexts = typedOrPicked } = {}
   const tool = data.tool_name || '';
   const toolInput = data.tool_input || {};
   const isShell = tool === 'Bash' || tool === 'PowerShell';
-  const command = typeof toolInput.command === 'string' ? toolInput.command : '';
+  const typed = typeof toolInput.command === 'string' ? toolInput.command : '';
+  // PowerShell has no backslash escape; a Windows path in a Bash call (`type .\.env.local`) means the same
+  // file: a `\` before a name character is a path separator for the shell parser below.
+  const command = tool === 'PowerShell' ? typed.replace(/\\/g, '/') : typed.replace(/\\(?=[\w.~-])/g, '/');
   const pass = { deny: false, paths: [] };
 
   let checked = null;

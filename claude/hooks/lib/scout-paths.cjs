@@ -21,25 +21,39 @@
 const fs = require('fs');
 const path = require('path');
 const { commands, innerScript, program } = require('./shell-words.cjs');
+const { windowsScript } = require('./secret-paths.cjs');
 
 const DEFAULT_PATTERNS = ['node_modules', 'dist', 'build', '.next', '.nuxt', '__pycache__', '.venv', 'venv', 'vendor', 'target', '.git', 'coverage'];
 const MAX_DEPTH = 8;
 const MAX_CHARS = 100000;
 
 const FILE_COMMANDS = new Set([
-  'ls', 'cat', 'head', 'tail', 'less', 'more', 'bat', 'rm', 'cp', 'mv', 'find', 'fd', 'tree', 'du', 'cd', 'pushd', 'stat', 'file',
+  'ls', 'cat', 'head', 'tail', 'less', 'more', 'bat', 'rm', 'cp', 'mv', 'find', 'tree', 'du', 'cd', 'pushd', 'stat', 'file',
   'wc', 'touch', 'mkdir', 'rmdir', 'ln', 'chmod', 'chown', 'tar', 'zip', 'unzip', 'rsync', 'open', 'code', 'readlink', 'realpath',
-  'gci', 'get-childitem', 'dir', 'gc', 'get-content', 'type', 'cat', 'copy-item', 'cpi', 'copy', 'move-item', 'mi', 'move',
-  'remove-item', 'ri', 'del', 'rd', 'set-location', 'sl', 'push-location', 'get-item', 'gi', 'test-path', 'resolve-path',
+  'diff', 'cmp', 'scp',
 ]);
+// PowerShell's own file commands, read as such only in a PowerShell call.
+const PS_FILE_COMMANDS = new Set([
+  'gci', 'get-childitem', 'dir', 'ls', 'gc', 'get-content', 'type', 'cat', 'copy-item', 'cpi', 'copy', 'move-item', 'mi', 'move',
+  'remove-item', 'ri', 'del', 'rd', 'rm', 'set-location', 'sl', 'cd', 'push-location', 'get-item', 'gi', 'test-path', 'resolve-path',
+  'new-item', 'ni', 'out-file', 'set-content', 'add-content', 'select-string', 'sls',
+]);
+const SEARCH = new Set(['grep', 'egrep', 'fgrep', 'rg', 'ag', 'ack']);
 const PATTERN_FIRST = new Set(['grep', 'egrep', 'fgrep', 'rg', 'ag', 'ack', 'sed', 'awk', 'gawk', 'jq', 'select-string', 'sls']);
 const TEXT_ONLY = new Set(['echo', 'printf', 'write-host', 'write-output']);
-const EXCLUDE_FLAG = /^(--exclude|--exclude-dir|--ignore|--ignore-dir|--skip|--prune|-path|-ipath|-wholename|-iwholename|-name|-iname|-regex|--message|--body|--title|--question|--subject|--text|--description)$/;
+const EXCLUDE_FLAG = /^(--exclude|--exclude-dir|--ignore|--ignore-dir|--skip|--prune|-path|-ipath|-wholename|-iwholename|-regex|-match|-notmatch|-like|-notlike|-replace|--message|--body|--title|--question|--subject|--text|--description)$/;
 // A value flag of a pattern command (grep -e PATTERN, rg -g GLOB).
 const PATTERN_FLAG = /^(-e|--regexp|-f|--file|-g|--glob|--iglob|-t|--type|-T|--type-not|-A|-B|-C|-m|--max-count)$/;
 const NO_VALUE_EXCLUDE = /^-prune$/;
-const PKG = /^(npm|pnpm|yarn|bun|npx|pnpx|bunx)$/;
-const PKG_RUN = /^(build|test|lint|dev|start|install|i|ci|add|remove|rm|update|up|upgrade|publish|pack|init|create|exec|run|run-script|typecheck|format)$/;
+const PKG = /^(npm|pnpm|yarn|bun)$/;
+const PKG_RUN = /^(build|test|lint|dev|start|install|ci|add|remove|update|publish|pack|init|create|exec)/;
+// Build and language tools: their arguments name output folders they write, not folders to read.
+const TOOLS = new Set(['npx', 'pnpx', 'bunx', 'tsc', 'esbuild', 'vite', 'webpack', 'rollup', 'turbo', 'nx', 'jest', 'vitest', 'mocha',
+  'eslint', 'prettier', 'go', 'cargo', 'make', 'mvn', 'mvnw', 'gradle', 'gradlew', 'dotnet', 'docker', 'podman', 'kubectl', 'helm',
+  'terraform', 'ansible', 'bazel', 'cmake', 'sbt', 'flutter', 'swift', 'ant', 'ninja', 'meson', 'python', 'python3', 'pip', 'pip3',
+  'uv', 'deno', 'bundle', 'rake', 'gem', 'php', 'composer', 'ruby', 'mix', 'elixir']);
+// A word that is one of these names is a folder whatever the command (`grep -r x node_modules`, `diff dist old`).
+const HEAVY_NAMES = new Set(['node_modules', '__pycache__', '.git', 'dist', 'build', '.next', '.nuxt', '.venv', 'venv', 'vendor', 'target', 'coverage']);
 
 // ---------------------------------------------------------------- patterns
 
@@ -90,7 +104,7 @@ function compile({ p, file }) {
     else if (c === '?') body += '[^/]';
     else body += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
   }
-  const re = new RegExp(anchored ? `^${body}$` : `(?:^|/)${body}$`);
+  const re = new RegExp(anchored ? `^${body}$` : `(?:^|/)${body}$`, 'i');
   return { negate, re, source: p, file };
 }
 
@@ -103,7 +117,8 @@ function normalize(p) {
 
 // The rule blocking a path (it or a folder above it), or null.
 function blockedBy(p, rules) {
-  const parts = normalize(p).split('/').filter(Boolean);
+  // A real path is never this deep; past it the rest cannot change which folder it starts in.
+  const parts = normalize(p).split('/').filter(Boolean).slice(0, 256);
   for (let i = 1; i <= parts.length; i++) {
     const prefix = parts.slice(0, i).join('/');
     let hit = null;
@@ -119,8 +134,11 @@ const looksLikePath = (w) => /[/\\]/.test(w) || /^\.{1,2}$/.test(w) || /^[.~]/.t
 
 function allowedRun(words) {
   const w = program(words);
-  const name = path.basename(String(w[0] || '')).toLowerCase().replace(/\.(exe|cmd)$/, '');
-  if (PKG.test(name)) return PKG_RUN.test(String(w[1] || '').toLowerCase()) || name.endsWith('x');
+  const first = String(w[0] || '').replace(/^\.\//, '');
+  const name = path.basename(first).toLowerCase().replace(/\.(exe|cmd)$/, '');
+  if (PKG.test(name)) return w.slice(1).some((x) => PKG_RUN.test(String(x)));
+  if (TOOLS.has(name) && !first.includes('/')) return true;
+  if (/^py$/.test(name) && w.includes('-m') && w.includes('venv')) return true;
   if (/(^|\/)(\.venv|venv)\/(bin|Scripts)\//.test(String(w[0] || '').replace(/\\/g, '/'))) return true;
   if (/^python[\d.]*$/.test(name) && w[1] === '-m' && w[2] === 'venv') return true;
   if (name === 'uv' && w[1] === 'venv') return true;
@@ -128,7 +146,7 @@ function allowedRun(words) {
 }
 
 // Words of one simple command that may name a folder.
-function candidates(words) {
+function candidates(words, powershell) {
   const w = program(words);
   if (w.length === 0) return [];
   const name = path.basename(String(w[0])).toLowerCase().replace(/\.exe$/, '');
@@ -141,7 +159,7 @@ function candidates(words) {
     else if (!m[1] && w[i + 1]) out.push(w[i + 1]);
   }
   if (TEXT_ONLY.has(name)) return out;
-  const fileCmd = FILE_COMMANDS.has(name);
+  const fileCmd = powershell ? PS_FILE_COMMANDS.has(name) || FILE_COMMANDS.has(name) : FILE_COMMANDS.has(name);
   let skipPattern = PATTERN_FIRST.has(name);
   for (let i = 1; i < w.length; i++) {
     const word = w[i];
@@ -158,9 +176,10 @@ function candidates(words) {
       if (!EXCLUDE_FLAG.test(joined[1]) && looksLikePath(joined[2])) out.push(joined[2]);
       continue;
     }
+    if (word === '--files' || word === '--type-list') skipPattern = false;
     if (word.startsWith('-')) continue;
     if (skipPattern) { skipPattern = false; continue; }
-    if (fileCmd || looksLikePath(word)) out.push(word);
+    if (fileCmd || looksLikePath(word) || (SEARCH.has(name) && HEAVY_NAMES.has(word.replace(/\/+$/, '')))) out.push(word);
   }
   return out;
 }
@@ -211,27 +230,32 @@ function checkScoutBlock({ toolName = '', toolInput = {}, options = {} } = {}) {
   }
 
   const typed = typeof toolInput.command === 'string' ? toolInput.command : '';
-  // PowerShell has no backslash escape: a `\\` is a path separator.
-  const command = toolName === 'PowerShell' ? typed.replace(/\\/g, '/') : typed;
+  // PowerShell has no backslash escape, and a Windows path written in a Bash call (`.\\dist\\a.js`) means
+  // the same folders: a `\\` before a name character is a path separator.
+  const command = toolName === 'PowerShell' ? typed.replace(/\\/g, '/') : typed.replace(/\\(?=[\w.~-])/g, '/');
   if (!command) return { blocked: false };
   if (command.length > MAX_CHARS) return { blocked: true, uninspectable: true, reason: 'Command too long to check' };
   let allAllowed = true;
   let any = false;
-  const walk = (text, depth) => {
+  const walk = (text, depth, powershell) => {
     if (depth > MAX_DEPTH) return { blocked: true, uninspectable: true, reason: 'Command nested too deep to check' };
     for (const words of commands(text)) {
       if (words.length === 0) continue;
       any = true;
       const inner = innerScript(words);
-      if (inner != null) { const r = walk(inner, depth + 1); if (r) return r; continue; }
+      if (inner != null) { const r = walk(inner, depth + 1, powershell); if (r) return r; continue; }
+      // `pwsh -c`, `powershell -EncodedCommand`, `cmd /c`: a Windows shell, whose file commands count.
+      const win = windowsScript(words);
+      if (win && win.bad) return { blocked: true, uninspectable: true, reason: 'An encoded command that does not decode' };
+      if (win != null) { const r = walk(win.replace(/\\/g, '/'), depth + 1, true); if (r) return r; continue; }
       if (allowedRun(words)) continue;
       allAllowed = false;
-      for (const c of candidates(words)) { const h = hit(c); if (h) return h; }
+      for (const c of candidates(words, powershell)) { const h = hit(c); if (h) return h; }
     }
     return null;
   };
   let found;
-  try { found = walk(command, 0); } catch { found = { blocked: true, uninspectable: true, reason: 'Command could not be split to check' }; }
+  try { found = walk(command, 0, toolName === 'PowerShell'); } catch { found = { blocked: true, uninspectable: true, reason: 'Command could not be split to check' }; }
   if (found) return found;
   return any && allAllowed ? { blocked: false, isAllowedCommand: true } : { blocked: false };
 }

@@ -50,6 +50,40 @@ test('scout-paths: heavy folders and broad globs, as AgentKit decides', () => {
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
 
+test('secret-file-guard: a Windows path to a dotenv is read as one', () => {
+  const guard = require(path.join(repo, 'claude', 'hooks', 'secret-file-guard.cjs'));
+  const judge = (tool_name, command) => guard.judge({ tool_name, tool_input: { command }, cwd: os.tmpdir() }, { userTexts: () => [] }).deny;
+  assert.equal(judge('PowerShell', 'Get-Content .\\.env.local'), true);
+  assert.equal(judge('PowerShell', 'Get-Content apps\\web\\.env.production'), true);
+  assert.equal(judge('Bash', 'type .\\.env.production'), true);
+  assert.equal(judge('Bash', 'grep -n "\\.env" src/a.ts'), false, 'an escaped dot in a pattern is no path');
+});
+
+test('kit-parity: differing decisions and changed kit code are reported; no kit is no problem', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'kit-parity-'));
+  const run = (...args) => spawnSync(process.execPath, [path.join(repo, 'tools', 'kit-parity.cjs'), ...args], { encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home } });
+  try {
+    let r = run();
+    assert.equal(r.status, 0, r.stdout);
+    assert.match(r.stdout, /không có AgentKit/);
+    const kitLib = path.join(home, '.claude', 'hooks', 'lib');
+    fs.mkdirSync(kitLib, { recursive: true });
+    // A stand-in kit that blocks nothing: every call the harness blocks differs.
+    fs.writeFileSync(path.join(kitLib, 'privacy-checker.cjs'), 'module.exports = { checkPrivacy: () => ({ blocked: false }) };');
+    fs.writeFileSync(path.join(kitLib, 'scout-checker.cjs'), 'module.exports = { checkScoutBlock: () => ({ blocked: false }) };');
+    fs.writeFileSync(path.join(kitLib, 'secret-keywords.cjs'), 'module.exports = { containsSecretKeyword: () => false };');
+    assert.equal(run('--accept').status, 0);
+    r = run();
+    assert.equal(r.status, 1);
+    assert.match(r.stdout, /LỆCH privacy Read \{"file_path":".env"\}: kit=allow harness=block/);
+    assert.doesNotMatch(r.stdout, /ĐỔI/);
+    fs.appendFileSync(path.join(kitLib, 'scout-checker.cjs'), '\n// new rule\n');
+    r = run();
+    assert.match(r.stdout, /ĐỔI lib\/scout-checker.cjs/);
+    assert.match(r.stdout, /\+\/\/ new rule/);
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});
+
 test('secret-mentions: a message talking about a secret', () => {
   const { containsSecretKeyword } = lib('secret-mentions.cjs');
   for (const [text, want] of cases.keywords) assert.equal(containsSecretKeyword(text), want, JSON.stringify(text));
