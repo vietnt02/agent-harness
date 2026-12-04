@@ -1047,15 +1047,8 @@ test('worker-start-receipt: a send to a running worker says the receipt is only 
 test('secret-file-guard: closed blocklist blocks printing secret files or loaded vars and passes other uses', () => {
   const guard = require('../claude/hooks/secret-file-guard.cjs');
   const E = '.e' + 'nv';
-  // Stand-in for lib/secret-paths.cjs's checkPrivacy: flags secret-looking file paths.
-  const checker = {
-    checkPrivacy: ({ toolInput }) => {
-      const text = toolInput.command || toolInput.file_path || '';
-      const paths = (text.match(/[^\s"'<>]*(\.env[\w.]*|id_ed25519[\w.]*|\.(?:pem|key)|credentials[\w.]*|secrets?\.ya?ml)\b/gi) || [])
-        .filter((p) => !/\.(example|sample|template|dist)$/i.test(p));
-      return paths.length ? { blocked: true, accesses: paths.map((filePath) => ({ filePath })) } : { blocked: false };
-    },
-  };
+  // The checker the hook loads in use (lib/secret-paths.cjs), not a stand-in.
+  const checker = guard.loadChecker();
   const userTexts = () => ['cho đọc file env nhé', 'ok'];
   const run = (tool_name, x, opts = { checker, userTexts }) =>
     guard.decide(
@@ -1130,6 +1123,7 @@ test('secret-file-guard: closed blocklist blocks printing secret files or loaded
   assert.match(run('Read', E), /secret-file-guard/);
   assert.match(run('Read', 'server.pem'), /secret-file-guard/);
   assert.match(run('Read', '~/.ssh/id_ed25519'), /secret-file-guard/);
+  assert.equal(run('Read', '~/.ssh/id_ed25519.pub'), '', 'a public key is no secret');
   assert.equal(run('Read', '~/.ssh/id_ed25519.pub'), '');
   assert.match(run('Edit', E), /secret-file-guard/);
   assert.equal(run('Write', E), '');
@@ -1178,13 +1172,7 @@ test('secret-file-guard: closed blocklist blocks printing secret files or loaded
 test('secret-file-guard: grep of key names only, documents about secrets, and the Grep tool over a tree with a dotenv', () => {
   const guard = require('../claude/hooks/secret-file-guard.cjs');
   const E = '.e' + 'nv';
-  const checker = {
-    checkPrivacy: ({ toolInput }) => {
-      const text = toolInput.command || toolInput.file_path || '';
-      const paths = (text.match(/[^\s"'<>]*(\.env[\w.]*|credentials[\w.]*)\b/gi) || []);
-      return paths.length ? { blocked: true, accesses: paths.map((filePath) => ({ filePath })) } : { blocked: false };
-    },
-  };
+  const checker = guard.loadChecker();
   const opts = { checker, userTexts: () => [] };
   const bash = (command) => guard.decide({ tool_name: 'Bash', tool_input: { command }, transcript_path: '/t' }, opts);
   assert.equal(bash(`grep -o -E "^N8N_[A-Z_]+" ${E}`), '', 'a key-name pattern stops at the = even without it');
@@ -1228,37 +1216,6 @@ test('secret-file-guard: grep of key names only, documents about secrets, and th
   const groups = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8')).hooks.PreToolUse;
   const sfg = groups.find((g) => g.hooks.some((h) => /secret-file-guard/.test(h.command)));
   assert.ok(sfg.matcher.split('|').includes('Grep'), 'the hook is registered for Grep');
-});
-
-test('secret-file-guard: everyday commands with the harness checker', () => {
-  const guard = require('../claude/hooks/secret-file-guard.cjs');
-  const E = '.e' + 'nv';
-  const userTexts = () => [];
-  const run = (tool_name, x) =>
-    guard.decide(
-      { tool_name, tool_input: tool_name === 'Bash' || tool_name === 'PowerShell' ? { command: x } : { file_path: x }, transcript_path: '/t' },
-      { userTexts },
-    );
-
-  for (const cmd of [
-    `set -a && . ./${E} && set +a && python3 -I x.py`,
-    `set -a && . ./${E} && set +a && python3 -I x.py | grep -v secret | head -20`,
-    `python3 -I x.py ./${E}`,
-    `node --env-file=${E} app.js`,
-    `cp ${E}.example ${E}`,
-    `cat > spec.md <<EOF\nFile ${E}, \`${E}\` and ${E}.\nEOF`,
-    'ssh -i ~/.ssh/id_ed25519 host',
-    'cat ~/.ssh/id_ed25519.pub',
-  ]) assert.equal(run('Bash', cmd), '', cmd);
-
-  for (const cmd of [`cat ${E}`, `grep KEY ${E}`, `source ${E}; echo $K`, 'cat server.pem', 'cat ~/.ssh/id_ed25519', 'head credentials.json'])
-    assert.match(run('Bash', cmd), /secret-file-guard/, cmd);
-  assert.match(run('PowerShell', `Get-Content ${E}`), /secret-file-guard/);
-  assert.equal(run('PowerShell', 'Get-ChildItem'), '');
-  assert.equal(run('PowerShell', `Get-ChildItem ${E}`), '');
-  assert.match(run('Read', E), /secret-file-guard/);
-  assert.match(run('Read', '~/.ssh/id_ed25519'), /secret-file-guard/);
-  assert.equal(run('Read', '~/.ssh/id_ed25519.pub'), '');
 });
 
 test('user-intent: userTexts skips entries no human typed (task notifications, other sessions, Orca messages)', () => {
