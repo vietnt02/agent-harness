@@ -208,7 +208,8 @@ function writesMainCheckout(command, cwd) {
     return k ? vars[k].flatMap((v) => variants({ ...vars, [k]: v })) : [vars];
   };
   const scalars = (vars) => Object.fromEntries(Object.entries(vars).filter(([, v]) => !Array.isArray(v)));
-  for (const raw of commands(command)) {
+  // `$(pwd)` is `$PWD` written another way.
+  for (const raw of commands(command.replace(/\$\(pwd\)/g, '$${PWD}'))) {
     const words = program(raw);
     const loopVars = varsIn(raw.scope);
     const vars = scalars(loopVars);
@@ -298,7 +299,7 @@ function losesWork(dir) {
   if (!dir) return true;
   const git = (args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 3000 });
   try {
-    const left = git(['status', '--porcelain', '-z', '--untracked-files=all']).split('\0').filter(Boolean);
+    const left = git(['--no-optional-locks', 'status', '--porcelain', '-z', '--untracked-files=all']).split('\0').filter(Boolean);
     if (left.some((e) => !e.startsWith('?? ') || !fs.lstatSync(path.join(dir, e.slice(3))).isSymbolicLink())) return true;
     return git(['for-each-ref', '--contains', 'HEAD', '--count=1', '--format=%(refname)', 'refs/remotes']).trim() === '';
   } catch (_) { return true; }

@@ -40,7 +40,8 @@ whole absence. Not this: the machine goes off → `/ntv-shutdown`.
    - **Tried first**: a step whose success no read can show (a create permission, an API never called)
      is run for real before the gate, with no ask, when it makes something new that nobody uses yet, can
      be deleted, costs nothing and reaches no one (a new credential); its result goes into
-     Prerequisites. It fails → the user hears in that same turn what is theirs to do, while still
+     Prerequisites. Only for an action no open question can still change; the plan is declined or the action
+     dropped → what the trial made is deleted. It fails → the user hears in that same turn what is theirs to do, while still
      at the machine. Any other uncertain step is an open question, never left to fail in the run.
    - **Manifest**, when the plan hands work to Orca workers or has a review step: load `ntv-orca`
      before writing it; each worker's and reviewer's agent, model, effort and worktree follow its

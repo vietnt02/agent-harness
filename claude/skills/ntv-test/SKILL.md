@@ -22,7 +22,8 @@ carries the results; the coordinator checks them at the gate (`ntv-orca`).
   accepted decision) and the defect it would catch. No defect named → no test; a covered refactor adds none.
 - **It fails on the code before the change, for the right reason, then passes**; the PR/MR carries the
   command and the output of that failing run. This is the gate for a new test, a bug fix's included. For
-  a behaviour whose code is new, the failing run is the one without that code.
+  new code, red is the missing behaviour (a stub, the branch left out), not an import error. For a behaviour
+  that already works (a gap, a rewritten test), break it on a disposable copy and show the test red there.
 - **Input is checked once, at the boundary.** What a contract there blocks is not tested again in the
   functions behind it; what it only reports is tested in the shapes it declares.
 - **A test does not change while the requirement stands.** Never admitted: a snapshot of whatever the code

@@ -126,9 +126,10 @@ và yêu cầu:
   trên bản sao state, không bao giờ trên state bản live đọc (`ntv-test` § 2);
 - việc dời, tách, gộp hay bỏ phần đang chạy, cả vòng sửa của nó: liệt kê thứ phải giữ nguyên (bộ lọc,
   link, trạng thái) và số nào phải khớp;
-- báo cáo nói đã kiểm gì, bằng cách nào, và chưa kiểm gì, vì sao; `worker_done` và `ask` nhiều dòng hay có
-  output thô: ghi ra file ngoài repo rồi gửi bằng `--body-file <file>` (không ghi được
-  file thì `--body-file -` qua stdin), không bằng `--body` (shell tách backtick, ngoặc, dấu nháy thành đối số và tin không đi);
+- báo cáo nói đã kiểm gì, bằng cách nào, và chưa kiểm gì, vì sao; `worker_done` nhiều dòng hay có
+  output thô: ghi ra file ngoài repo rồi gửi bằng `--body-file <file>` (không ghi được file thì
+  `--body-file -` qua stdin), không bằng `--body` (shell tách backtick, ngoặc, dấu nháy thành đối số và tin
+  không đi); `ask` chỉ nhận `--question`: một dòng, chi tiết và output thô để trong file, câu hỏi ghi đường dẫn;
 - repo dùng tài khoản khác tài khoản mặc định của shell (`rules/mine/identities.md`, worker không nạp file
   đó): chép lệnh kèm đúng tài khoản cho mọi `gh`, `glab`, `git fetch/pull/push`, theo shell của máy worker
   (PowerShell: `$env:GH_TOKEN = …`); fetch lỗi thì báo, không đọc tiếp ref cũ trên đĩa;
@@ -263,7 +264,8 @@ hỏi cố định chỉ hỏi lại khi bản sửa chạm tới chúng), chỉ
 finding và đối chiếu ít nhất một bằng chứng với nguồn thật; PASS của reviewer chỉ là đầu vào; trên việc
 coordinator tự làm, finding không sửa thì đưa user xem kèm lý do, không tự gạt. **Tiêu chí dừng:** chỉ
 finding làm sai output thật khi dùng bình thường mới chặn merge; finding chỉ dựa vào một tiêu chí kỹ thuật của issue mà
-không làm kết quả tốt hay an toàn hơn thì hỏi user kèm lý lẽ, không tự sửa theo, không tự bỏ; còn lại ghi "giới hạn đã biết" vào PR.
+không làm kết quả tốt hay an toàn hơn thì hỏi user kèm lý lẽ, không tự sửa theo, không tự bỏ
+(đang chạy plan: park, PR chờ câu trả lời); còn lại ghi "giới hạn đã biết" vào PR.
 Sau khi thiết kế ổn định tối đa 2 vòng review; builder trượt cả hai thì theo **Chọn model** (§ 2).
 
 **Nghiệm thu** — user chỉ nhận bản đã qua nghiệm thu:
@@ -293,7 +295,7 @@ Sau khi thiết kế ổn định tối đa 2 vòng review; builder trượt c�
   chứa head đang giữ lại (`git merge-base --is-ancestor <head-giữ> <head-PR>`).
 - Mỗi đợt một lần push lên nhánh chính, qua một PR/MR tích hợp, để pipeline chạy một lần trên đúng bản gộp.
 - PR/MR kế tiếp (đợt sau, hay của phiên khác) chỉ merge khi pipeline nhánh chính của lần merge trước đã xanh;
-  đỏ thì dừng và sửa trước. Giao phiên khác merge thì chép câu này vào tin.
+  đỏ thì dừng loạt, chỉ PR sửa hay revert chỗ đỏ được merge. Giao phiên khác merge thì chép câu này vào tin.
 
 ## 5. Chế độ không người
 

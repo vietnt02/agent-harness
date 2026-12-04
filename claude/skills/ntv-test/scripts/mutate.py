@@ -1,4 +1,4 @@
-"""Bounded fault injection for a Python module on a disposable copy of a repo (ntv-test § 3, § 4, § 5).
+"""Bounded fault injection for a Python module on a disposable copy of a repo (ntv-test § 3).
 
 Collects AST mutation points in --module (comparison swap, and/or swap, dropped `not`, int + 1,
 negated `if`, `return x` -> `return None`; with --tables also a mapping's value replaced by the next one

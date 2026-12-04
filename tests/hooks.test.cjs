@@ -1847,6 +1847,8 @@ test('main-checkout-guard: $PWD, a forced worktree removal with nothing to lose,
     assert.equal(writes(`cd ${P(tmp)}; WT=$PWD/wts/clean; git -C $WT checkout -q --detach HEAD`), false, '$PWD after a cd');
     assert.equal(writes('WT=$PWD/main; git -C $WT checkout -q --detach HEAD', tmp), true, '$PWD leading to the main checkout');
     assert.equal(writes('git -C $PWD checkout x'), true, '$PWD itself');
+    assert.equal(writes('WT=$(pwd)/wts/clean; git -C "$WT" checkout -q --detach HEAD', tmp), false, '$(pwd)');
+    assert.equal(writes('git -C "$(pwd)" checkout x'), true, '$(pwd) itself');
     assert.equal(writes('git worktree remove --force ../wts/clean'), false, 'nothing to lose');
     assert.equal(writes('for w in clean; do git worktree remove --force ../wts/$w 2>&1 | tail -1; done'), false, 'in a loop');
     assert.equal(writes('for w in clean dirty; do git worktree remove --force ../wts/$w; done'), true, 'one of the loop is dirty');

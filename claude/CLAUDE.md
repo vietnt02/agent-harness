@@ -77,9 +77,9 @@ on your own work, a finding you skip comes to me with its reason.
 
 Reads, read-only checks and the scratchpad are free; **anything else in my workspace
 (repo, data, config, automation) changes only under a plan I approved** (`ntv-autopilot`: you
-write, I approve; Tried first aside), covering what it names. What I decide in it is our contract: whoever goes
-against it is at fault; only my word reopens it. An order of mine opens a plan, not a change.
-Finish it, then stop.
+write, I approve; Tried first aside), covering what it names. What I decide in it is our contract: going
+against it is a fault; only my word reopens it. An order of mine opens a plan, not a change.
+Finish that block, then stop.
 
 Not an order: a fact I report, "ok"/"đúng" when you asked nothing (after a text offer it opens no
 tier-C step: ask in an AskUserQuestion), a correction or an interrupt (do only what it asks). A question or request for an

@@ -21,12 +21,13 @@ trừ khi user chỉ định. Spawn: `--agent codex --model <slug> --effort high
   kiểm". Reviewer mặc định báo PASS mà lỗi lọt ra production → loại việc đó lên đường nhạy cảm.
 - **Yếu: tự dừng trước khi hết checklist** (4/11 lượt ở `high`; `xhigh` vẫn còn lượt dừng sớm). Không phải
   hết context: model tự kết thúc lượt. Chữa bằng lượt nhỏ và file kết quả (dưới), không bằng effort; phần
-  chưa xong giao lượt nối tiếp.
+  chưa xong giao một reviewer mới.
 
 ## Phải nói rõ trong spec
 
 Mỗi lượt tối đa 3–4 việc nghiệm thu; danh sách dài hơn thì chia phần, mỗi phần một reviewer mới (ngoại
-lệ của "một worker độc lập mỗi PR", `SKILL.md` § 4); spec liệt kê đúng phần của lượt đó.
+lệ của "một worker độc lập mỗi PR", `SKILL.md` § 4); spec liệt kê đúng phần của lượt đó. Lượt đầu đọc cả diff và trả lời
+hai câu hỏi cố định; các lượt sau chỉ làm phần nghiệm thu của mình.
 
       Dán nguyên findings kèm output thô và `file:dòng`; không lọc theo mức độ ở vòng 1.
 
