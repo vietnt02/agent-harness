@@ -848,8 +848,9 @@ test('worker-stall: a worker that only reads, its last message recent, is runnin
 });
 
 test('watch.sh: a space-separated --ok/--wait list is refused at once; a comma-separated one waits on each state', { skip: spawnSync('bash', ['--version']).error && 'no bash' }, () => {
-  const script = path.join(__dirname, '..', 'claude', 'scripts', 'watch.sh');
-  const run = (...a) => spawnSync('bash', [script, '--once', '--check', 'echo IN_PROGRESS shopify theme check', ...a], { encoding: 'utf8' });
+  // A path relative to cwd: the bash first on a Windows PATH may be WSL's, which reads neither C:\ nor C:/ paths.
+  const cwd = path.join(__dirname, '..', 'claude', 'scripts');
+  const run = (...a) => spawnSync('bash', ['watch.sh', '--once', '--check', 'echo IN_PROGRESS shopify theme check', ...a], { encoding: 'utf8', cwd });
   const spaced = run('--ok', 'SUCCESS', '--wait', 'IN_PROGRESS QUEUED PENDING');
   assert.notEqual(spaced.status, 0);
   assert.match(spaced.stderr + spaced.stdout, /comma-separated/);

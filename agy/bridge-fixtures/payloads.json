@@ -1,12 +1,13 @@
 {
-  "_source": "PreToolUse payloads captured: agy CLI 1.5.5 (cli, 2026-11-11) and Orca chat runtime agy 1.4.1/1.4.3 (chat)",
+  "_source": "PreToolUse payloads captured: agy CLI 1.5.24 (cli, 2026-12-04; 1.5.5 on 2026-11-11 lacked rootConversationId, which 1.5.24 sets equal to conversationId in a top-level conversation) and Orca chat runtime agy 1.4.1/1.4.3 (chat)",
   "cli": {
     "artifactDirectoryPath": "{CLI_BRAIN}",
     "conversationId": "{CID}",
     "cwd": "{WS}",
     "hookEventName": "PreToolUse",
     "lastUserInput": "Dùng công cụ đọc file để đọc README.md, rồi chạy lệnh shell: git status --short. Sau đó trả lời một chữ: ok",
-    "modelName": "gemini-3.8-flash-low",
+    "modelName": "gemini-4-hydrogen-high",
+    "rootConversationId": "{CID}",
     "stepIdx": 2,
     "toolCall": {
       "args": {
