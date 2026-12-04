@@ -39,6 +39,9 @@ cùng `SKILL.md` trước manifest hay spec đầu tiên của phiên.
   giao thêm khi áp lực bộ nhớ ở mức 4 (`SKILL.md` § 2).
 - **Mỗi lần push lên nhánh deploy là một lần build production** → mỗi đợt một lần push, qua một PR tích
   hợp (`SKILL.md` § 4).
+- **Mỗi PR xanh trên base của nó, nhưng bản gộp của nhiều PR merge liền nhau chưa từng chạy CI**, và
+  pipeline nhánh chính của PR trước còn bị lượt sau huỷ, nên đỏ thì không biết PR nào gây ra → gộp một lần,
+  hoặc chờ nhánh chính xanh rồi mới merge PR kế (`SKILL.md` § 4).
 - **Đợt cứ lớn thêm trong lúc check đang chạy**, nên kết quả check không còn khớp thứ được ship →
   đóng băng đợt lúc bắt đầu check (`SKILL.md` § 4).
 - **Bỏ số một PR ra khỏi đợt không bỏ được commit của nó** khi một PR khác dựng trên nó → trước khi

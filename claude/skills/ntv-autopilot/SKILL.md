@@ -34,7 +34,14 @@ whole absence. Not this: the machine goes off → `/ntv-shutdown`.
      question naming what makes it ready (where the user puts it, what frees it, when it resets)
      until its check passes: a step the user does at the machine (a login, a popup) is done and
      checked again before the gate, in the turn the answer arrives, never left to the run;
-     a secret is never pasted into the conversation.
+     a secret is never pasted into the conversation. A step only the user can do never sits in the
+     middle of the run: it is done before the gate, or the change is designed so no listed action waits
+     for it (the code accepts both the old and the new state until the user switches).
+   - **Tried first**: a step whose success no read can show (a create permission, an API never called)
+     is run for real before the gate, with no ask, when it makes something new that nobody uses yet, can
+     be deleted, costs nothing and reaches no one (a new credential); its result goes into
+     Prerequisites. It fails → the user hears in that same turn what is theirs to do, while still
+     at the machine. Any other uncertain step is an open question, never left to fail in the run.
    - **Manifest**, when the plan hands work to Orca workers or has a review step: load `ntv-orca`
      before writing it; each worker's and reviewer's agent, model, effort and worktree follow its
      § 2 and § 4, never a Defaults line.
@@ -45,24 +52,31 @@ whole absence. Not this: the machine goes off → `/ntv-shutdown`.
      the user's words. A technical detail inside a proposal the user agreed to stays Claude's choice,
      not the user's decision, unless it is irreversible or changing it alters what the user or users
      see, the cost, or work done by hand.
-   - **Out of scope**.
+   - **Không làm**: work the user decided not to do, one line each with their words. A plan holds only what
+     is done and what is not: nothing waits for "later" or "another round", since no later session reads
+     it back. Work wanted after another step is an action, placed after that step.
    - **Open questions**: first sweep for blind spots: every choice of this block, and of the blocks it
      builds on, that changes what users see, the cost, work by hand or how far a rule reaches, plus any
      behaviour change Claude settled in an earlier block that the user has not seen: each is a question
-     now, never one left for the end of the run.
-   Every action carries `chốt làm` or `chốt hoãn`; anything else, including a content review
+     now, never one left for the end of the run. A technical criterion of an issue or ticket, whoever
+     wrote it, that costs work without making the result better or safer is such a question too: ask to
+     drop it, with the reason, before building; never follow it silently, never drop it alone (one met
+     mid-run: park that part).
+   Every action carries `chốt làm` or `chốt không làm`; anything else, including a content review
    promised for later (an outline, a draft), is an open question.
-4. Check or render everything the block has produced so far, and run every prerequisite check.
+4. Check or render everything the block has produced so far, and run every prerequisite check and every
+   step **Tried first** names.
 5. In the turn that writes or changes the plan, ask at once, in one AskUserQuestion call, every
-   open question, recommended option first (the user's last reply holds a question or request, as a
+   open question, recommended option first, an option about
+   work being "do it, at step N" or "not done", never "later" (the user's last reply holds a question or request, as a
    message or as one answer in the box: that turn only answers it and asks nothing; the reply's other
    answers go into the plan once the user says go on); each question one line naming the plan's full path
    and what it decides, what decides it in its options' descriptions (they always show). Write each
-   answer into the plan (its action's `chốt làm` or `chốt hoãn`, Open questions emptied, a prerequisite it changes checked again). Once none is
+   answer into the plan (its action's `chốt làm` or `chốt không làm`, Open questions emptied, a prerequisite it changes checked again). Once none is
    left, in that same turn, ask the final gate in one AskUserQuestion: run this plan on autopilot?
    Its yes option's description sums up the actions by group and names each tier C step (text before a
    tool call may show folded); the message before it lists the actions by
-   group, each tier C step by name, the prerequisites with their results, the defaults and out of scope; its question, one line, names
+   group, each tier C step by name, the prerequisites with their results, the defaults and what is not done; its question, one line, names
    the plan's path. Never ask it while a question
    is open. It is asked once a plan: answered with anything but its yes (skipped, a question, a
    request), it is not asked again for that plan unless the user's words ask for it; the turn writes the answer into the plan, ends with
@@ -70,7 +84,7 @@ whole absence. Not this: the machine goes off → `/ntv-shutdown`.
    "ok chạy", "mở autopilot", "chốt plan"; unclear is no yes). A plan written on a yes to `ntv-architect`'s final gate is approved then: no second gate.
    Unless a yes starts the run (its Report ends the turn), end the turn with the plan's full path
    and a summary (the design settled, actions by group, each tier C step by name, Done when,
-   prerequisites with their results, defaults, out of scope).
+   prerequisites with their results, defaults, what is not done).
 
 ## Approve
 

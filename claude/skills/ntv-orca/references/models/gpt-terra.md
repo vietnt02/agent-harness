@@ -4,8 +4,9 @@ agent: codex
 effort: high
 ui: chưa rõ
 backend: chưa rõ
-speed: chưa đo
-source: catalog Codex (`gpt-6.1-terra`: "Efficient model that excels at visual understanding and computer use", context 500K); chưa có phiên nào
+speed: 10–25 phút một lượt review ở `high`
+cost: 1 / 5 USD mỗi 1 triệu token vào / ra (bằng nửa sol)
+source: catalog Codex (`gpt-6.1-terra`, context 500K) + 11 lượt review MR ở `high`, vài lượt ở `xhigh`
 ---
 
 # gpt-terra
@@ -16,9 +17,21 @@ trừ khi user chỉ định. Spawn: `--agent codex --model <slug> --effort high
 ## Giao gì / Không giao gì
 
 - **Giao:** Review diff theo Scope và Nghiệm thu (`SKILL.md` § 4), mức mặc định.
-- **Chưa đo:** Chất lượng review. Ghi vào đây sau các lượt đầu: finding thật, finding sai, lỗi lọt qua
-  PASS. Reviewer mặc định báo PASS mà lỗi lọt ra production → loại việc đó lên đường nhạy cảm.
+- **Chất lượng review đạt:** finding có bằng chứng, chưa thấy finding sai, việc không chạy được thì ghi "CHƯA
+  kiểm". Reviewer mặc định báo PASS mà lỗi lọt ra production → loại việc đó lên đường nhạy cảm.
+- **Yếu: tự dừng trước khi hết checklist** (4/11 lượt ở `high`; `xhigh` vẫn còn lượt dừng sớm). Không phải
+  hết context: model tự kết thúc lượt. Chữa bằng lượt nhỏ và file kết quả (dưới), không bằng effort; phần
+  chưa xong giao lượt nối tiếp.
 
 ## Phải nói rõ trong spec
 
+Mỗi lượt tối đa 3–4 việc nghiệm thu; danh sách dài hơn thì chia phần, mỗi phần một reviewer mới (ngoại
+lệ của "một worker độc lập mỗi PR", `SKILL.md` § 4); spec liệt kê đúng phần của lượt đó.
+
       Dán nguyên findings kèm output thô và `file:dòng`; không lọc theo mức độ ở vòng 1.
+
+      Tạo ngay file kết quả ngoài repo, mỗi việc một dòng, cập nhật sau từng việc; chỉ báo xong khi mọi dòng
+      có kết luận.
+
+      Đọc file theo đoạn, không in cả file lớn (output mỗi lệnh bị cắt ở 10 nghìn token). Script dài ghi ra
+      file rồi chạy, không dùng `python -c` qua PowerShell; đọc file bằng UTF-8.

@@ -15,6 +15,10 @@ the notes it cannot know alone.
   every repo that reads it: the ask names each reader (workflow, its schedule, the source it
   compares) with one consequence line; a reader comparing against a mirror that syncs later is
   paused, or both sides are written together.
+- A write whose result you cannot see (an odd redirect, a timeout, no confirmation page) counts as
+  written: read the target (the order list, the record) before any second attempt, with the same input or
+  another. No access to read it → stop the whole series and ask who has it. A script that writes one item
+  after another reports done, failed or unknown, and stops at unknown.
 
 ## This machine
 

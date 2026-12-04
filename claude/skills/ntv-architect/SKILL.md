@@ -56,11 +56,11 @@ a separate ask; a reply saying it is not quite right returns to step 3.
 3. The route from current state to goal; benefits; trade-offs, and the condition under which
    the recommendation stops being right.
 4. Unverified: each claim not confirmed, where you looked, what would confirm it.
-5. Work items, each labelled `chốt làm`, `chốt hoãn` or `đang mở`.
+5. Work items, each labelled `chốt làm`, `chốt không làm` or `đang mở`; none is put off to "later".
 
 ## 7. Final gate
 
-Every work item must carry `chốt làm` or `chốt hoãn`; a review promised for later (an outline,
+Every work item must carry `chốt làm` or `chốt không làm`; a review promised for later (an outline,
 a draft) is still open. Ask the open ones in one AskUserQuestion. Only when none is left, ask
 the final gate in one AskUserQuestion: deploy? A yes writes the plan per `ntv-autopilot`, sets
 it `status: approved`, and Claude runs it alone from there.

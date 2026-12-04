@@ -5,6 +5,7 @@ effort: high
 ui: tệ
 backend: tốt
 speed: vừa
+cost: 2 / 10 USD mỗi 1 triệu token vào / ra (gấp đôi terra)
 source: 1 phiên (2 worker, 5 commit) + kinh nghiệm user
 ---
 
@@ -15,6 +16,7 @@ Builder chỉ khi user duyệt ở manifest (`SKILL.md` § 2); reviewer đườn
 ## Giao gì / Không giao gì
 
 - **Giao:** Backend, pipeline, SQL, dbt vừa–lớn; phản biện spec, bắt PII, sửa nhanh.
+- **Chưa đo:** có tự dừng trước khi hết checklist như terra không.
 - **Không giao:** UI/UX; task dài (context 272K, chia worker, `SKILL.md` § 2).
 
 ## Phải nói rõ trong spec

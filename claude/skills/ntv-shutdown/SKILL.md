@@ -14,6 +14,12 @@ but the machine stays on → `/ntv-autopilot`.
 
 Wrap up now; never keep working while the user waits.
 
+The user's words may tell you to wait for something first ("chờ reviewer xong, đạt thì merge"). Read
+what it has produced so far, at once: when that already decides the outcome (a blocking finding: it will
+not pass), take that branch now and wrap up. Not decided yet: do every step below that does not touch it,
+then say in one line how long it should still take and what happens either way, so the user can choose to
+wait or switch off; it finishes → take the branch and wrap up the rest.
+
 1. Stop workers and waits: Orca workers, background commands, `watch.sh` runs, servers
    you started.
 2. Move scratchpad state somewhere durable: the session note (`## Resume`, IDs only), or the repo's own place

@@ -47,7 +47,7 @@ ghi Lark/n8n; nó không thấy SQL, curl hay lệnh kích job).
 
 | Chặng | Coordinator | Worker |
 |---|---|---|
-| 1. Nhận việc | Hiểu ý user, chốt phạm vi và tiêu chí nghiệm thu (thứ user sẽ thấy) trong plan `ntv-autopilot` trước khi làm. Ý chưa rõ thì hỏi user. | — |
+| 1. Nhận việc | Hiểu ý user, chốt phạm vi và tiêu chí nghiệm thu (thứ user sẽ thấy) trong plan `ntv-autopilot` trước khi làm; tiêu chí kỹ thuật của issue tốn công mà không làm kết quả tốt hay an toàn hơn thì hỏi user bỏ, kèm lý lẽ. Ý chưa rõ thì hỏi user. | — |
 | 2. Rà, thiết kế | Đích chưa rõ thì giao subagent rà (dưới); bản đồ nó trả về đi vào thiết kế. Coordinator thiết kế: hướng làm, hàm, luồng, ca biên, test phải chứng minh gì. Việc khó đảo ngược (schema, migration, contract công khai, dữ liệu người khác đọc): song song, một agent context mới (model theo § 4) nhận câu của user, dữ kiện và ràng buộc, không nhận thiết kế của coordinator, rồi đề xuất; coordinator so hai bản, ghi chỗ nhận, chỗ bỏ vào plan. | — |
 | 3. Giao | Manifest là một mục của plan `ntv-autopilot`; plan duyệt xong mới viết spec (§ 2), spawn. | — |
 | 4. Đối chiếu | Trả lời mâu thuẫn worker báo: sửa đúng phần thiết kế đó hay giữ, kèm lý do; nghi chỗ nào thì tự chạy **một** lệnh đọc đúng chỗ đó. Lựa chọn đổi thứ user hay người dùng thấy mà plan chưa ghi → park, hỏi gộp sau lượt (`ntv-autopilot` § Report). | Đọc đúng chỗ thiết kế nêu, query dữ liệu thật trên toàn bộ dữ liệu khi thiết kế dựa vào dữ liệu; chỗ code hay dữ liệu mâu thuẫn thiết kế thì gửi qua `ask`, kèm output thô và `file:dòng`, rồi chờ trả lời; không mâu thuẫn thì làm luôn, ghi điều đó vào báo cáo. Không lập kế hoạch lại. |
@@ -121,12 +121,17 @@ và yêu cầu:
 - mọi path, con số, phản hồi giả lập của API ngoài trỏ được tới nguồn đã đọc, không có thì ghi
   "giả định" tại chỗ; fixture không chứa đường dẫn máy, stack trace hay thời điểm chạy;
 - task viết/sửa test, đổi logic, hay chạm hệ thống ngoài, dữ liệu thật, lịch, quyền: trích `ntv-test`
-  § 1–3; worker chạy mutation và kiểm thực tế trước review, PR ghi kết quả; coordinator soát ở bước 7.
+  § 1–2; worker chứng minh test mới đỏ trên code chưa sửa và kiểm thực tế trước review, PR ghi lệnh và output; coordinator soát ở bước 7.
   Test chặn mặc định side effect ra ngoài (thông báo OS, gửi tin, ghi API); lượt kiểm thật chạy
   trên bản sao state, không bao giờ trên state bản live đọc (`ntv-test` § 2);
 - việc dời, tách, gộp hay bỏ phần đang chạy, cả vòng sửa của nó: liệt kê thứ phải giữ nguyên (bộ lọc,
   link, trạng thái) và số nào phải khớp;
-- báo cáo nói đã kiểm gì, bằng cách nào, và chưa kiểm gì, vì sao;
+- báo cáo nói đã kiểm gì, bằng cách nào, và chưa kiểm gì, vì sao; `worker_done` và `ask` nhiều dòng hay có
+  output thô: ghi ra file ngoài repo rồi gửi bằng `--body-file <file>` (không ghi được
+  file thì `--body-file -` qua stdin), không bằng `--body` (shell tách backtick, ngoặc, dấu nháy thành đối số và tin không đi);
+- repo dùng tài khoản khác tài khoản mặc định của shell (`rules/mine/identities.md`, worker không nạp file
+  đó): chép lệnh kèm đúng tài khoản cho mọi `gh`, `glab`, `git fetch/pull/push`, theo shell của máy worker
+  (PowerShell: `$env:GH_TOKEN = …`); fetch lỗi thì báo, không đọc tiếp ref cũ trên đĩa;
 - các câu trong mục "Phải nói rõ trong spec" của file model đang dùng;
 - worker mở trình duyệt: câu tắt tiếng sau mỗi lần tải trang (`~/.claude/knowledge/browser-debug.md`);
 - spec viết tiếng Việt có dấu (`references/lessons.md`).
@@ -167,11 +172,11 @@ vậy thành một PR/MR để pipeline chạy một lần: gộp nhánh, không
     phần đang chạy của giao diện hay luồng dữ liệu.
   - `agy gemini-4-hydrogen high` chỉ cho việc làm trọn trong một lượt, không phải nén context: không
     có dấu hiệu nào ở trên, spec chỉ rõ từng chỗ và kết quả ở mỗi chỗ, và đủ cả ba: chạm tối đa 3
-    file trong một module; không viết test hay mutation ngoài một test spec nêu sẵn; không dò code
+    file trong một module; không viết test ngoài một test spec nêu sẵn; không dò code
     ngoài các `file:dòng` spec đưa (đổi một giá trị, sửa docs, sửa 1–2 finding nhỏ). Việc đổi logic
-    phải chạy mutation (§ 2, checklist spec) nên luôn là neon.
+    phải có test đỏ trên code chưa sửa (§ 2, checklist spec) nên luôn là neon.
   - Còn lại → neon, kể cả vòng sửa theo finding chạm từ 4 file hay 2 module, cần test đỏ cho nhiều
-    ca, hay mutation; spec chưa chốt hết kết quả cũng neon. Vòng sửa không bao giờ hạ model của
+    ca; spec chưa chốt hết kết quả cũng neon. Vòng sửa không bao giờ hạ model của
     builder gốc: việc gốc neon thì vòng sửa neon.
   - Dòng manifest của worker ghi model và dấu hiệu đã khớp (`w5-tach-trang (agy gemini-4-neon high ·
     dấu hiệu 2)`); không khớp dòng nào thì ghi vì sao.
@@ -247,7 +252,7 @@ nào khác (nút bấm, lịch, webhook) ghi hay gửi cho cùng bản ghi trong
 thô và `file:dòng`; finding coordinator tự gửi worker cũng dẫn `file:dòng` cả nơi sinh lẫn nơi đọc
 giá trị, hoặc kèm một ca chạy thật. Phạm vi reviewer cố định (user chốt): diff, hai câu hỏi trên và
 bằng chứng; vòng 1 là lượt duy nhất đọc cả diff và báo mọi thứ thấy, không lọc theo mức độ trừ khi user
-yêu cầu; mutation chỉ kiểm lại một module tác giả đã báo, đo một lượt chạy thật trên bản sao state
+yêu cầu; kiểm lại lần đỏ của test mới trên code chưa sửa, đo một lượt chạy thật trên bản sao state
 (`ntv-test` § 2); vòng 2 là reviewer mới cùng mức model (`worker-start`, không gửi vào reviewer cũ: lượt
 dùng lại gửi lại cả hội thoại vòng 1 và dễ xác nhận chính finding của nó), nhận danh sách finding và bản
 sửa, không nhận lập luận vòng 1; bản sửa do worker viết, dưới 30 dòng, ngoài đường nhạy cảm thì coordinator
@@ -257,7 +262,8 @@ mà bản sửa đổi), trả lời mỗi finding đã sửa đúng chưa và b
 hỏi cố định chỉ hỏi lại khi bản sửa chạm tới chúng), chỉ liệt kê lỗi chặn merge. Coordinator quyết từng
 finding và đối chiếu ít nhất một bằng chứng với nguồn thật; PASS của reviewer chỉ là đầu vào; trên việc
 coordinator tự làm, finding không sửa thì đưa user xem kèm lý do, không tự gạt. **Tiêu chí dừng:** chỉ
-finding làm sai output thật khi dùng bình thường mới chặn merge; còn lại ghi "giới hạn đã biết" vào PR.
+finding làm sai output thật khi dùng bình thường mới chặn merge; finding chỉ dựa vào một tiêu chí kỹ thuật của issue mà
+không làm kết quả tốt hay an toàn hơn thì hỏi user kèm lý lẽ, không tự sửa theo, không tự bỏ; còn lại ghi "giới hạn đã biết" vào PR.
 Sau khi thiết kế ổn định tối đa 2 vòng review; builder trượt cả hai thì theo **Chọn model** (§ 2).
 
 **Nghiệm thu** — user chỉ nhận bản đã qua nghiệm thu:
@@ -275,7 +281,7 @@ Sau khi thiết kế ổn định tối đa 2 vòng review; builder trượt c�
 đúng SHA sẽ merge và chạy check của repo trên SHA đó. "Đã deploy/đã ghi" chỉ nhận khi đọc lại đích
 (n8n: workflow trên instance; DAG: trạng thái task). Lệnh ghi production không giao worker (§ 1).
 
-**Gate và ship theo đợt** (repo mà push lên nhánh chính là deploy; `references/lessons.md`):
+**Gate và ship theo đợt** (repo mà push lên nhánh chính chạy pipeline, có deploy hay không; `references/lessons.md`):
 
 - Trước mỗi lần push lên nhánh sắp merge: `git fetch`, merge `origin/<base>` nếu thiếu, chạy test local,
   rồi mới push, để CI chạy một lần trên đúng bản sẽ merge (hook `push-base-reminder` nhắc một lần). Ở
@@ -285,7 +291,9 @@ Sau khi thiết kế ổn định tối đa 2 vòng review; builder trượt c�
   chỉ bỏ PR đó, phần còn lại vẫn đi.
 - Đóng băng đợt lúc bắt đầu check: PR tới sau vào đợt kế. Trước khi đóng băng, không PR nào trong đợt
   chứa head đang giữ lại (`git merge-base --is-ancestor <head-giữ> <head-PR>`).
-- Mỗi đợt một lần push lên nhánh chính, qua một PR/MR tích hợp, để pipeline deploy chạy một lần.
+- Mỗi đợt một lần push lên nhánh chính, qua một PR/MR tích hợp, để pipeline chạy một lần trên đúng bản gộp.
+- PR/MR kế tiếp (đợt sau, hay của phiên khác) chỉ merge khi pipeline nhánh chính của lần merge trước đã xanh;
+  đỏ thì dừng và sửa trước. Giao phiên khác merge thì chép câu này vào tin.
 
 ## 5. Chế độ không người
 
