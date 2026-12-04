@@ -216,9 +216,9 @@ vậy thành một PR/MR để pipeline chạy một lần: gộp nhánh, không
 
 ## 4. Cổng
 
-**Review.** Logic coordinator tự viết hay sửa, ở mọi cỡ; diff logic của worker từ 30 dòng (trừ test, doc,
+**Review.** Logic, skill hay rule coordinator tự viết hay sửa, ở mọi cỡ; diff logic của worker từ 30 dòng (trừ test, doc,
 lockfile), dưới mức đó coordinator chấm vì không phải tác giả; hoặc task chạm tiền, thư gửi khách, dữ
-liệu người khác đọc, UI hay BI → có reviewer trước khi merge (`CLAUDE.md` § Delegation: logic mới không do
+liệu người khác đọc, UI hay BI → có reviewer trước khi merge (`CLAUDE.md` § Delegation: logic, skill, rule không do
 tác giả chấm).
 
 - **Độc lập là bắt buộc:** context mới, không phải phiên của tác giả hay fork của nó; nhận diff, Scope,
