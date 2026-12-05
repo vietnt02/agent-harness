@@ -58,6 +58,7 @@ const SKILL_BUDGETS = {
   'templates/report.md': 800,
   'adapters/orca.md': 5400,
   'adapters/antigravity.md': 5700,
+  'adapters/pstack.md': 3700,
   'adapters/models/gemini-argon.md': 2200,
   'adapters/models/gemini-carbon.md': 1200,
   'adapters/models/gemini-hydrogen.md': 2000,

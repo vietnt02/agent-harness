@@ -1,12 +1,13 @@
 # Method: pstack map
 
-Every playbook, principle and skill of pstack (plugin `pstack@cursor-plugins`, commit `a19705b`), with
+Every playbook, principle and skill of pstack (plugin `pstack@cursor-plugins`, version `0.15.51`, commit `a19705b`, content `bbd3b86aadfe`), with
 whether this harness uses it. Read the file itself, verbatim, at the moment it applies: the paths are
 inside the plugin, whose install folder `node ~/.claude/scripts/pstack-path.cjs` prints. Almost every
 pstack skill cannot be invoked as a skill (`disable-model-invocation`): open it with Read. A playbook or
 skill marked not used is still read for its method when the work needs it; the plan then says so
-(`stages/plan.md`). When `node tools/pstack-map.cjs` lists a file with no row (a pstack update), a
-kaizen session adds it.
+(`stages/plan.md`). Installing or updating pstack (also when a path here does not resolve), and why
+the harness uses it this way:
+`adapters/pstack.md`.
 
 ## Overrides for every pstack file
 

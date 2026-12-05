@@ -236,5 +236,31 @@ test('pstack map: every row has a status; a playbook or skill the plugin adds, o
     fs.writeFileSync(path.join(root, 'skills', 'new-skill', 'SKILL.md'), 'x');
     fs.rmSync(path.join(root, 'skills', 'poteto-mode', 'playbooks', 'bug-fix.md'));
     assert.deepEqual(map.drift(root, method), { unmapped: ['new-skill'], gone: ['bug-fix'] });
+    // The installed text against the digest method.md pins: line ends do not count, a text change does.
+    assert.match(method, /content `[0-9a-f]{12}`/, 'method.md pins a content digest');
+    const why = path.join(root, 'skills', 'why', 'SKILL.md');
+    fs.mkdirSync(path.dirname(why), { recursive: true });
+    fs.writeFileSync(why, 'line one\nline two\n');
+    const pinned = method.replace(/content `[0-9a-f]{12}`/, `content \`${map.contentDigest(root)}\``);
+    assert.equal(map.contentGap(root, pinned), null, 'the pinned text');
+    fs.writeFileSync(why, 'line one\r\nline two\r\n');
+    assert.equal(map.contentGap(root, pinned), null, 'a CRLF checkout of the same text');
+    fs.writeFileSync(path.join(root, '.DS_Store'), 'os');
+    fs.mkdirSync(path.join(root, '.in_use'));
+    fs.writeFileSync(path.join(root, '.in_use', '15452'), '{"pid":15452}');
+    fs.writeFileSync(path.join(root, '.orphaned_at'), '1');
+    assert.equal(map.contentGap(root, pinned), null, 'what the OS or a running Claude Code session adds');
+    fs.writeFileSync(why, 'line one\nline two, reworded\n');
+    assert.match(map.contentGap(root, pinned), /installed pstack text [0-9a-f]{12} .*, method\.md pins [0-9a-f]{12}/, 'a text-only change');
+    fs.writeFileSync(why, 'line one\nline two\n');
+    fs.mkdirSync(path.join(root, 'docs', 'harness'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'docs', 'harness', 'claude-code.md'), 'Task -> Agent\n');
+    assert.match(map.contentGap(root, pinned) || '', /installed pstack/, 'a change outside skills/ (the Claude Code adapter)');
+    // The CLI reads only the config it runs in: one with no install fails, naming it.
+    const empty = path.join(root, 'empty-config');
+    fs.mkdirSync(empty);
+    const cli = spawnSync(process.execPath, [path.join(REPO, 'tools', 'pstack-map.cjs')], { encoding: 'utf8', env: { ...process.env, CLAUDE_CONFIG_DIR: empty } });
+    assert.equal(cli.status, 1);
+    assert.match(cli.stderr, /no pstack@cursor-plugins in .*empty-config/);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
