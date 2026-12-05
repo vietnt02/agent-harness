@@ -176,6 +176,33 @@ test('agy bridge Stop: an agy coordinator report lacking fields is noted once a 
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
 
+test('agy bridge: an agy parent process whose arguments carry the brief line marks a worker, its path quoted too', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'art-agyp-'));
+  try {
+    fs.cpSync(HOOKS, path.join(home, '.claude', 'hooks'), { recursive: true });
+    const tmp = path.join(home, 'tmp');
+    fs.mkdirSync(tmp, { recursive: true });
+    // node under the name agy, in a folder with a space: Windows then prints its path in quotes, as for Orca's agy.
+    const bin = path.join(home, 'a b');
+    fs.mkdirSync(bin);
+    const agy = path.join(bin, process.platform === 'win32' ? 'agy.exe' : 'agy');
+    try { fs.linkSync(process.execPath, agy); } catch { fs.copyFileSync(process.execPath, agy); fs.chmodSync(agy, 0o755); }
+    const t = path.join(home, 'transcript.jsonl');
+    fs.writeFileSync(t, [{ type: 'USER_INPUT', step_index: 0, content: 'sửa lỗi a.py giúp' },
+      { type: 'PLANNER_RESPONSE', step_index: 1, content: '# Xong\n\n**Antigravity đã làm:** sửa a.py.' }].map((r) => JSON.stringify(r)).join('\n') + '\n');
+    const brief = 'You are a worker started by Orca, the multi-agent IDE you are running in. Get your task from Orca by running ' +
+      '`orca orchestration brief --dispatch ctx_9cd36a147272`, then follow it.';
+    // The fake agy runs the bridge as its child, the way agy runs a hook; the brief line sits in agy's own arguments.
+    const child = "const r=require('child_process').spawnSync(process.execPath,[process.argv[1],'Stop'],{input:process.env.BRIDGE_INPUT,encoding:'utf8'});process.stdout.write(r.stdout||'')";
+    const r = spawnSync(agy, ['-e', child, path.join(REPO, 'agy', 'claude-hook-bridge.cjs'), brief], {
+      encoding: 'utf8', timeout: 60000,
+      env: { ...process.env, HOME: home, USERPROFILE: home, TMPDIR: tmp, TEMP: tmp, TMP: tmp,
+        BRIDGE_INPUT: JSON.stringify({ transcriptPath: t, conversationId: `p-${Math.random().toString(36).slice(2, 8)}`, terminationReason: 'NO_TOOL_CALL' }) } });
+    assert.equal(r.status, 0, r.stderr);
+    assert.doesNotMatch(r.stdout, /report lacks/, 'a worker by its agy process');
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});
+
 test('turn-guard: report fields count at a line start, in a list item or a table cell; a cited label is no report', () => {
   const { reportGap } = require('../claude/hooks/turn-guard.cjs');
   assert.deepEqual(reportGap('**Claude đã làm:** x\nghi chú Ngoài phạm vi: không\nCHƯA kiểm: không'), ['Ngoài phạm vi'], 'mid-line is no field');
