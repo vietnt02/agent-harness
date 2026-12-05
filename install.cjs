@@ -181,6 +181,33 @@ function installSkillSymlink(src, target, homeDir, backupDir, dryRun) {
   console.log(`Đã tạo symlink skill: ${target} -> ${src}`);
 }
 
+// A skill is a folder holding SKILL.md. git keeps a removed skill's folder when an ignored file stays in
+// it (macOS .DS_Store), so such a folder is not linked, and a link already pointing at one is removed.
+function installSkills(skillsDir, homeDir, backupDir, dryRun) {
+  if (!fs.existsSync(skillsDir)) return;
+  const isSkill = (dir) => fs.existsSync(path.join(dir, 'SKILL.md'));
+  const names = fs.readdirSync(skillsDir, { withFileTypes: true })
+    .filter((ent) => ent.isDirectory() && isSkill(path.join(skillsDir, ent.name)))
+    .map((ent) => ent.name)
+    .sort();
+  const installed = path.join(homeDir, '.claude', 'skills');
+  let links = [];
+  try { links = fs.readdirSync(installed, { withFileTypes: true }).filter((ent) => ent.isSymbolicLink()); } catch (_) { /* none yet */ }
+  for (const ent of links) {
+    const p = path.join(installed, ent.name);
+    let dest;
+    try { dest = path.resolve(installed, stripExtendedPrefix(fs.readlinkSync(p))); } catch (_) { continue; }
+    const rel = path.relative(skillsDir, dest);
+    if (!rel || rel.startsWith('..') || path.isAbsolute(rel) || isSkill(dest)) continue;
+    if (dryRun) { console.log(`[dry-run] Gỡ link skill không có SKILL.md: ${p} -> ${dest}`); continue; }
+    fs.unlinkSync(p);
+    console.log(`Đã gỡ link skill không có SKILL.md: ${p} -> ${dest}`);
+  }
+  for (const name of names) {
+    installSkillSymlink(path.join(skillsDir, name), path.join(installed, name), homeDir, backupDir, dryRun);
+  }
+}
+
 function collectFiles(dir, filter) {
   const results = [];
   function walk(currentDir) {
@@ -233,18 +260,7 @@ function main() {
   pruneDeadLinks(installedDirs, claudeDir, dryRun);
 
   // 2. Cài symlink claude skills (nguyên thư mục)
-  const skillsDir = path.join(repoDir, 'claude', 'skills');
-  if (fs.existsSync(skillsDir)) {
-    const skillEntries = fs.readdirSync(skillsDir, { withFileTypes: true })
-      .filter(ent => ent.isDirectory())
-      .map(ent => ent.name)
-      .sort();
-    for (const skillName of skillEntries) {
-      const src = path.join(skillsDir, skillName);
-      const target = path.join(homeDir, '.claude', 'skills', skillName);
-      installSkillSymlink(src, target, homeDir, backupDir, dryRun);
-    }
-  }
+  installSkills(path.join(repoDir, 'claude', 'skills'), homeDir, backupDir, dryRun);
 
   // 3. Cài symlink agy files
   const agyDir = path.join(repoDir, 'agy');
@@ -323,6 +339,7 @@ module.exports = {
   backupItem,
   installFileSymlink,
   installSkillSymlink,
+  installSkills,
   collectFiles,
   parseArgs,
 };

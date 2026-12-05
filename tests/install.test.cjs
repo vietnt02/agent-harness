@@ -71,7 +71,7 @@ function getExpectedSymlinkCount() {
   if (fs.existsSync(skillsDir)) {
     const entries = fs.readdirSync(skillsDir, { withFileTypes: true });
     for (const ent of entries) {
-      if (ent.isDirectory()) count++;
+      if (ent.isDirectory() && fs.existsSync(path.join(skillsDir, ent.name, 'SKILL.md'))) count++;
     }
   }
 
@@ -240,6 +240,36 @@ test('2b. a link to a file the repo moved is removed; the moved file is linked; 
   assert.strictEqual(fs.readFileSync(mine, 'utf8'), 'mine', 'a personal rule file is untouched');
   const now = path.join(home, '.claude', 'rules', 'agent-harness', 'communication-style.md');
   assert.strictEqual(fs.realpathSync(now), fs.realpathSync(path.join(repoDir, 'claude', 'rules', 'agent-harness', 'communication-style.md')));
+});
+
+test('2c. a skill folder git left behind with only an ignored file is not linked, and its old link is removed', (t) => {
+  const home = makeTempHome();
+  t.after(() => cleanupTempHome(home));
+  const { installSkills } = require(installScript);
+  // The shape a removed skill leaves on macOS: its folder stays, holding only .DS_Store.
+  const skills = path.join(home, 'repo-skills');
+  fs.mkdirSync(path.join(skills, 'kept'), { recursive: true });
+  fs.writeFileSync(path.join(skills, 'kept', 'SKILL.md'), '---\nname: kept\n---\n');
+  fs.mkdirSync(path.join(skills, 'removed'));
+  fs.writeFileSync(path.join(skills, 'removed', '.DS_Store'), 'x');
+  const installed = path.join(home, '.claude', 'skills');
+  fs.mkdirSync(installed, { recursive: true });
+  const type = process.platform === 'win32' ? 'junction' : 'dir';
+  fs.symlinkSync(path.join(skills, 'removed'), path.join(installed, 'removed'), type);
+  const own = path.join(home, 'my-skill');
+  fs.mkdirSync(own);
+  fs.symlinkSync(own, path.join(installed, 'my-skill'), type);
+  const backups = path.join(home, 'backups');
+  const log = console.log;
+  console.log = () => {};
+  try {
+    installSkills(skills, home, backups, true);
+    assert.ok(fs.lstatSync(path.join(installed, 'removed')).isSymbolicLink(), 'a dry run removes nothing');
+    installSkills(skills, home, backups, false);
+  } finally { console.log = log; }
+  assert.strictEqual(fs.realpathSync(path.join(installed, 'kept')), fs.realpathSync(path.join(skills, 'kept')), 'a skill is linked');
+  assert.throws(() => fs.lstatSync(path.join(installed, 'removed')), /ENOENT/, 'the link to a folder with no SKILL.md is gone');
+  assert.ok(fs.lstatSync(path.join(installed, 'my-skill')).isSymbolicLink(), 'a link pointing outside the repo is the user\'s');
 });
 
 test('3. dry-run on empty home does not create any files', (t) => {
