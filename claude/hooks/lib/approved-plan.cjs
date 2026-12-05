@@ -1,5 +1,5 @@
 // True when this session has an approved plan: ~/.claude/plans/<cwd-slug>/*.md whose front matter
-// says `status: approved` and names this session id (ntv-autopilot § Approve). The slug comes from the
+// says `status: approved` and names this session id (ntv-autopilot stages/plan.md § Approve). The slug comes from the
 // transcript's folder (~/.claude/projects/<launch-dir slug>/), which stays put when the shell cwd moves,
 // and from the cwd the hook got.
 const fs = require('fs');

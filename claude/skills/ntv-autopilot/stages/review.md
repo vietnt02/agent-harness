@@ -1,0 +1,64 @@
+# Review: độc lập và nghiệm thu
+
+**Review.** Logic, skill hay rule coordinator tự viết hay sửa, ở mọi cỡ; diff logic của worker từ 30 dòng (trừ test, doc,
+lockfile), dưới mức đó coordinator chấm vì không phải tác giả; hoặc task chạm tiền, thư gửi khách, dữ
+liệu người khác đọc, UI hay BI → có reviewer trước khi merge (`CLAUDE.md` § Delegation: logic, skill, rule không do
+tác giả chấm).
+
+- **Độc lập là bắt buộc:** context mới, không phải phiên của tác giả hay fork của nó; nhận diff, Scope,
+  mục Nghiệm thu và các câu hỏi cố định, không nhận hội thoại, lập luận hay báo cáo của tác giả; brief
+  không gợi kết luận.
+- **Một worker độc lập mỗi PR** (gộp review và nghiệm thu): worker build → reviewer đọc diff, coordinator
+  (không phải tác giả) chạy các bước nghiệm thu; coordinator build → một worker vừa đọc diff vừa chạy
+  nghiệm thu.
+- **Model theo mức, khác dòng với tác giả, theo quota lúc giao:** mặc định agy `gemini-4-hydrogen` hay
+  Codex `gpt-6.1-terra`; đường nhạy cảm (tiền, kế toán, quyền truy cập, dữ liệu riêng tư, migration, tin
+  gửi khách) agy `gemini-4-neon` hay Codex `gpt-6.2-sol`. Trong mỗi mức, model khác dòng với tác giả còn
+  quota; cả hai đều khác dòng và còn quota ngang nhau (chênh không quá 20 điểm phần trăm, hay một bên
+  không đọc được) → agy. Không model nào còn quota → một Claude context mới (subagent hay worker
+  Claude). Agent có cài hay không: `orca agent installed`, không theo file knowledge. Đọc quota: agy
+  `MSYS_NO_PATHCONV=1 agy -p "/usage"` (dòng `Gemini Models`; biến này giữ `/usage` khỏi bị Git Bash đổi
+  thành đường dẫn); Codex `rate_limits` (`primary` 5 giờ và `secondary` tuần: `used_percent`, `resets_at`)
+  ở log phiên mới nhất dưới `~/.codex/sessions/` (log không ghi số lượt reset tài khoản còn lại: mỗi cửa sổ
+  `used_percent` dưới 100 là còn quota, kể cả khi thấp); không đọc được thì giao, gặp lỗi hết quota thì chuyển model kế.
+  Đổi theo quota làm luôn, ghi vào report. Effort high ở mọi model, mọi vòng.
+- **PR vào repo `agent-harness`** (repo nguồn cài ra `~/.claude`: hook, `rules/`, skill), dù ai viết:
+  reviewer là một Claude subagent `general-purpose` context mới, effort high — chỉ agent chạy harness
+  này đọc được hợp đồng của hook. Brief nêu các lệnh agent thật sự gõ, không săn đường vòng qua hook
+  (`ntv-kaizen`). `CLAUDE.md`, `AGENTS.md`, `.claude/` của repo khác: reviewer theo mức trên.
+- **Đường nhạy cảm**: một worker (mức trên), nghiệm thu so số với nguồn trên bản sao dữ liệu thay cho
+  reviewer thứ hai: phép so cơ học bắt sai số chắc hơn một lượt đọc diff nữa.
+- Docs: phần kể lại một sự cố hay cuộc điều tra không cần reviewer; phần nói một dự án hay code của nó
+  chạy thế nào, hay cách vận hành nó, được review đối chiếu với code đó.
+
+Reviewer nhận diff, Scope, mục Nghiệm thu và hai câu hỏi cố định: lượt chạy xấu nhất (số
+item tối đa × thời gian đo trên lần chạy thật) có lọt trần thời gian của runtime không; và tiến trình
+nào khác (nút bấm, lịch, webhook) ghi hay gửi cho cùng bản ghi trong cùng khoảng thời gian. Spec reviewer đòi dán nguyên findings kèm output
+thô và `file:dòng`; finding coordinator tự gửi worker cũng dẫn `file:dòng` cả nơi sinh lẫn nơi đọc
+giá trị, hoặc kèm một ca chạy thật. Phạm vi reviewer cố định (user chốt): diff, hai câu hỏi trên và
+bằng chứng; vòng 1 là lượt duy nhất đọc cả diff và báo mọi thứ thấy, không lọc theo mức độ trừ khi user
+yêu cầu; kiểm lại lần đỏ của test mới trên code chưa sửa, đo một lượt chạy thật trên bản sao state
+(`ntv-test` § 2); vòng 2 là reviewer mới cùng mức model (`worker-start`, không gửi vào reviewer cũ: lượt
+dùng lại gửi lại cả hội thoại vòng 1 và dễ xác nhận chính finding của nó), nhận danh sách finding và bản
+sửa, không nhận lập luận vòng 1; bản sửa do worker viết, dưới 30 dòng, ngoài đường nhạy cảm thì coordinator
+tự kiểm vòng 2 (bản sửa coordinator viết luôn có reviewer).
+Vòng 2 chỉ đọc bản sửa (diff từ SHA vòng 1 tới SHA mới, cộng chỗ đọc hay ghi giá trị
+mà bản sửa đổi), trả lời mỗi finding đã sửa đúng chưa và bản sửa có làm sai chỗ nó chạm không (hai câu
+hỏi cố định chỉ hỏi lại khi bản sửa chạm tới chúng), chỉ liệt kê lỗi chặn merge. Coordinator quyết từng
+finding và đối chiếu ít nhất một bằng chứng với nguồn thật; PASS của reviewer chỉ là đầu vào; trên việc
+coordinator tự làm, finding không sửa thì đưa user xem kèm lý do, không tự gạt. **Tiêu chí dừng:** chỉ
+finding làm sai output thật khi dùng bình thường mới chặn merge; finding chỉ dựa vào một tiêu chí kỹ thuật của issue mà
+không làm kết quả tốt hay an toàn hơn thì hỏi user kèm lý lẽ, không tự sửa theo, không tự bỏ
+(đang chạy plan: park, PR chờ câu trả lời); còn lại ghi "giới hạn đã biết" vào PR.
+Sau khi thiết kế ổn định tối đa 2 vòng review; builder trượt cả hai thì theo **Chọn model** (`stages/build.md` § 2).
+
+**Nghiệm thu** — user chỉ nhận bản đã qua nghiệm thu:
+
+- Bắt đầu từ sản phẩm, không từ báo cáo của người làm; mặc định còn ít nhất một lỗi chưa ai thấy.
+- Bước kiểm chính phải đỏ được trên bản base.
+- Các bước kiểm cơ học do người không phải tác giả chạy (worker độc lập ở trên, hay coordinator khi worker
+  build); nhận mục Nghiệm thu, không nhận báo cáo của tác giả; mỗi mục một kết luận kèm bằng chứng.
+- UI: chụp desktop và mobile cạnh màn mẫu. Data: so số dòng và tổng theo từng nhóm khoá với nguồn.
+  BI: tự tính lại 2–3 con số từ nguồn bằng query riêng; bố cục đọc từ file định nghĩa.
+- Đúng logic mà lệch chuẩn là chưa xong: trả về người làm kèm bằng chứng chỗ lệch.
+- Một mục trượt trên đường nhạy cảm (tiền, gửi thư, dữ liệu người khác đọc) chặn cả khối.

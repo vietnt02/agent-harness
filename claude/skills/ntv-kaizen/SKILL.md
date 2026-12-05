@@ -72,14 +72,14 @@ the loop this stops.
   decides), then apply every fix under one plan, one PR per repo it touches, never file by file:
   the turn that settles the last file writes that plan and asks its final gate (`ntv-autopilot`), with
   no go-on asked first, since opening the session asked for the fixes; a question in that same message
-  is answered first, and that turn asks nothing (`ntv-autopilot` step 5). A file whose cause is a clear rule broken without
+  is answered first, and that turn asks nothing (`ntv-autopilot` `stages/plan.md` step 5). A file whose cause is a clear rule broken without
   serious harm is closed (deleted) with no change: a break is never fixed by adding or
   tightening a sentence. Otherwise fix per type: the harness defect in its hook, script or skill;
   a serious break with the hook that stops it; an ambiguous sentence reworded within the
   `tools/rules-budget.cjs` caps; a decision file by every line a fresh `grep` of the changed concept
   prints (its `## Mọi chỗ phải sửa` is the writer's list, a lead), as decided (only its
-  `## Câu chưa chốt` is settled with Viet). A rule born from what broke in `ntv-orca` goes to its
-  `references/lessons.md`, the mechanism that broke → the rule. No rule names an incident or its date; an example stays only when the
+  `## Câu chưa chốt` is settled with Viet). A rule born from what broke in `ntv-autopilot` goes to its
+  `lessons.md`, the mechanism that broke → the rule. No rule names an incident or its date; an example stays only when the
   rule is unclear without it.
 - The harness guides; the work's output is what counts, and every block costs the agent a read and
   a retry. A hook blocks only where a wrong step reaches someone else or cannot be undone (a merge, a

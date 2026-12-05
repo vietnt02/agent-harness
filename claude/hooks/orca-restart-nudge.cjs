@@ -4,7 +4,7 @@
  * prompt (its `runtimeId` in `orca status --json` changed) and the session has started workers
  * (`orca orchestration worker-start` in its transcript), say once: a worker that was waiting on a
  * background command or a message is never told, and the coordinator's own `watch.sh` loops died
- * with the old runtime (ntv-orca references/orca.md, Khi có sự cố). Never blocks; the note comes back as
+ * with the old runtime (ntv-autopilot adapters/orca.md, Khi có sự cố). Never blocks; the note comes back as
  * additionalContext. State: one small file per session under ~/.cache/agent-harness/orca-restart/.
  * A session that never started a worker costs no `orca` call. Fails open on any error.
  */

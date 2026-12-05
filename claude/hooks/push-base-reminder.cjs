@@ -4,7 +4,7 @@
  * push-base-reminder.cjs - PreToolUse(Bash): a `git push` of a branch that does not contain its remote's
  * base (`<remote>/HEAD`, else `<remote>/main`, as of the last fetch) is held once (lib/block-once.cjs):
  * every push to a branch about to merge runs CI, so a branch merged with its base only at the gate pays
- * CI twice (ntv-orca § 4: fetch, merge the base, test, then push). The same push sent again passes: a
+ * CI twice (ntv-autopilot stages/ship.md: fetch, merge the base, test, then push). The same push sent again passes: a
  * push is undone by another, so this only reminds. A tag push passes. Pushes are read with push-after-pr-guard's parser
  * (`git -C`, `cd`, `bash -c`); a push of the base itself, a delete, or a repo git cannot read passes.
  * Fails open on any error.
@@ -45,7 +45,7 @@ function behindBase(command, cwd) {
 
 const note = (hit) =>
   `push-base-reminder: ${hit.replace(/ \(/, ' lacks its base (').replace(/\)$/, ', as of your last fetch)')}. Every push to a branch about to merge runs CI: ` +
-  '`git fetch`, merge the base, run the tests, then push, so CI runs once on what merges (ntv-orca § 4). A push that ' +
+  '`git fetch`, merge the base, run the tests, then push, so CI runs once on what merges (ntv-autopilot stages/ship.md). A push that ' +
   'must go now (a draft, an early CI read): send it again.';
 
 module.exports = { behindBase };

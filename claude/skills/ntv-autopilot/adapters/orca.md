@@ -1,12 +1,12 @@
 # Orca — lệnh và hành vi theo bản
 
-Phần của `ntv-orca` gắn với cách Orca chạy: lệnh, cờ, trạng thái, bẫy. Orca đổi bản thì chỉ file này
-đổi; vai, giao việc, review và cổng ở `SKILL.md`. Lệnh đầy đủ: `orca <lệnh> --help`; giám sát, nhắn
+Phần của `ntv-autopilot` gắn với cách Orca chạy: lệnh, cờ, trạng thái, bẫy. Orca đổi bản thì chỉ file này
+đổi; vai, giao việc, review và cổng ở `stages/`. Lệnh đầy đủ: `orca <lệnh> --help`; giám sát, nhắn
 tin, gỡ lỗi: `orca skills get orchestration`. Máy và Settings đang dùng: `~/.claude/knowledge/orca.md`.
 
 ## Giao worker
 
-- Worker tên `w<N>-<việc>` (`SKILL.md` § 2) đi vào `--task-title` và mọi báo cáo; `--name`,
+- Worker tên `w<N>-<việc>` (`stages/build.md` § 2) đi vào `--task-title` và mọi báo cáo; `--name`,
   `--display-name` chỉ thêm khi `--worktree new-child|new-top-level`.
 - **Worktree:** repo có quy ước worktree trong `AGENTS.md`/`docs/` thì theo quy ước đó (thường
   `git worktree add` rồi `--worktree path:<abs>`; `path:` chỉ nhận worktree của repo đã có trong Orca,
@@ -17,7 +17,7 @@ tin, gỡ lỗi: `orca skills get orchestration`. Máy và Settings đang dùng:
   thì spec cấp port riêng kèm `--strictPort`.
 - **Model:** truyền `--agent`, `--model` (slug thật), `--effort` đúng frontmatter của dòng model
   (reviewer: `high`). Slug: agy `agy models`; codex `~/.codex/models_cache.json`
-  (`references/lessons.md`: lỗi sai slug). Orca không ghi model của worker agy (`launch.requested`,
+  (`lessons.md`: lỗi sai slug). Orca không ghi model của worker agy (`launch.requested`,
   `launch.effective` đều null): model thật là banner trong terminal (`Gemini 4 Neon (High)`), lệnh
   watch mà receipt in so banner đó với `--model` đã giao ở lần kiểm đầu thấy banner, lệch thì báo.
 
@@ -25,12 +25,12 @@ tin, gỡ lỗi: `orca skills get orchestration`. Máy và Settings đang dùng:
 
 - **Không poll hộp thư:** process nào khác đọc `orca orchestration check` là lấy mất tin, và Orca
   không còn tin để đánh thức coordinator. Mỗi lần được đánh thức, chạy đúng lệnh `check` của lời nhắc.
-- **Giao tiếp cho đúng worker** (`SKILL.md` § 3): `send --to dispatch:<id>` (thành Task mới). Trước khi
+- **Giao tiếp cho đúng worker** (`stages/build.md` § 3): `send --to dispatch:<id>` (thành Task mới). Trước khi
   `send` cho worker đã `worker_done`, đọc `worker-show --json` của dispatch mới nhất trong chuỗi
   (follow-up giữ terminal, nên dispatch gốc không báo released; `worker-list --json` theo
   `workspace`): `terminalState: released` → không `send` (Orca mở lại nó, in `delivery=reopened`,
   không kèm `--model`, `--effort`), giao bằng `worker-start --spec-file` (spec cũ, nội dung tin, câu
-  kiểm hộp thư) kèm `--worktree path:` cũ, `--agent`, `--model`, `--effort` theo `SKILL.md` § 2; `send`
+  kiểm hộp thư) kèm `--worktree path:` cũ, `--agent`, `--model`, `--effort` theo `stages/build.md` § 2; `send`
   đã in `delivery=reopened` → `worker-stop` dispatch mới đó rồi giao như vậy.
 - **Tin `send` tới worker Chat đang trong lượt:** ngắt lượt đó hay nằm Queued tới lần `check --peek`
   kế tiếp mà spec đòi là tuỳ bản Orca (`~/.claude/knowledge/orca.md`); worker Codex không chạy được
@@ -59,5 +59,5 @@ Trạng thái Orca báo là claim của Orca; sự thật lấy từ thứ khôn
 | `worker-start` lỗi | Không chạy lại y nguyên; đọc `failedStage`, `next` của receipt (hook `worker-start-receipt` in sẵn dòng liên quan). Ba lần lỗi trong một chuỗi `--retry-of` thì Task bị khoá, chỉ mở lại khi user yêu cầu. |
 | Sau khi Orca restart | `worker-list --run <run> --json` và `ps` trước; worker đang chờ lệnh nền hay chờ tin không được báo lại: `orchestration send` cho từng worker chưa `worker_done` một tin "Orca vừa khởi động lại: kiểm lệnh nền của bạn rồi làm tiếp"; dựng lại các vòng `watch.sh` của coordinator (chúng chết theo phiên). Thử giao tiếp worker cũ trước khi spawn mới. |
 | Worker Claude thoát về shell ở repo lạ | Repo chưa trust: nhờ user mở repo bằng Claude Code một lần. |
-| Worker agy kẹt khởi động hay lệch tài khoản | `references/antigravity.md`. |
+| Worker agy kẹt khởi động hay lệch tài khoản | `adapters/antigravity.md`. |
 | Thao tác setup một lần agent không tự vượt được (login, trust) | Báo user ngay, một dòng. |

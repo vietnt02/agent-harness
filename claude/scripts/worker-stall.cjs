@@ -15,7 +15,7 @@
  *                    servers): a command waiting on input
  * A worker whose last transcript message (a tool call, a reply) is that recent runs too (`running
  * said=<n>m`): one that only reads changes no file. A worker silent past --idle-min shows `stale`: a cue to
- * look (worker-read twice, a few minutes apart), never to stop or rerun it (ntv-orca § 3). An agy worker
+ * look (worker-read twice, a few minutes apart), never to stop or rerun it (ntv-autopilot stages/build.md § 3). An agy worker
  * run in a terminal has no Orca transcript: no error count and no ask wait then (an unanswered ask
  * past --idle-min shows `stale`), and the line adds `agy-step=<n>m`, the age of the last write to its
  * own conversation DB (the newest one naming its worktree), which counts like a changed file. Anything it cannot read exits 1 with
