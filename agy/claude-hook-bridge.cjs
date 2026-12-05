@@ -194,12 +194,14 @@ function readJsonLines(file, maxBytes = 512 * 1024, fromStart = false) {
 }
 
 // A long Orca spec reaches agy as a pointer to the file Orca saved it in ("The full prompt was saved to
-// …\orca-antigravity-prompts\prompt-<id>.md"), so the preamble is not in the first input: the folder
-// name marks a dispatched worker too.
+// …\orca-antigravity-prompts\prompt-<id>.md"), and newer Orca starts a worker with one line telling it
+// to fetch its brief (`orca orchestration brief --dispatch ctx_<id>`): in both the preamble is not in
+// the first input, so the folder name and the brief command mark a dispatched worker too.
 function hasWorkerPreamble(text) {
   return (
     text.includes('You are working inside Orca, a multi-agent IDE. You are a dispatched worker.') ||
     /orca-antigravity-prompts[\\/]+prompt-[\w-]+\.md/.test(text) ||
+    /\borca orchestration brief --dispatch ctx_[0-9a-f]+/.test(text) ||
     (/\bScope:\s*\S/.test(text) && /\b(task_[0-9a-f]+|ctx_[0-9a-f]+|worker_done)\b/.test(text))
   );
 }

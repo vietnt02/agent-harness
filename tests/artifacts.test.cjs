@@ -159,6 +159,10 @@ test('agy bridge Stop: an agy coordinator report lacking fields is noted once a 
     assert.doesNotMatch(stop('sửa lỗi a.py giúp', 3, report), /report lacks/, 'once a session, not on every reply');
     const pointer = 'The full prompt was saved to "C:\\Users\\x\\AppData\\Local\\Temp\\orca-antigravity-prompts\\prompt-1796380501469-2d85c4aafd09.md". Read it.';
     assert.doesNotMatch(stop(pointer, 1, report), /report lacks/, 'a worker whose spec Orca saved to a file');
+    // Newer Orca starts a worker with one line pointing to its brief (seen on a live probe worker).
+    const brief = '<USER_REQUEST>\nYou are a worker started by Orca, the multi-agent IDE you are running in. Get your task from Orca by ' +
+      'running `orca orchestration brief --dispatch ctx_9cd36a147272`, then follow it.\n</USER_REQUEST>';
+    assert.doesNotMatch(stop(brief, 1, report), /report lacks/, 'a worker started by a brief command');
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
 
