@@ -588,6 +588,34 @@ test('10. HARNESS_PLATFORM=win32 generates quoted node and script paths in hooks
   }
 });
 
+test('11. install warns when ~/.claude lacks pstack or has it disabled, and is silent when it is enabled', (t) => {
+  const home = makeTempHome();
+  t.after(() => cleanupTempHome(home));
+  const warning = (out) => out.split('\n').filter((l) => /Cảnh báo: pstack/.test(l));
+
+  const none = runInstall(home);
+  assert.strictEqual(none.status, 0, none.stderr);
+  assert.deepStrictEqual(warning(none.stdout).length, 1, none.stdout);
+  assert.match(warning(none.stdout)[0], /chưa cài: claude plugin marketplace add cursor\/plugins, rồi claude plugin install pstack@cursor-plugins/);
+
+  // The record Claude Code writes on install (shape of a real installed_plugins.json).
+  const plugins = path.join(home, '.claude', 'plugins');
+  fs.mkdirSync(plugins, { recursive: true });
+  fs.writeFileSync(path.join(plugins, 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: {
+    'pstack@cursor-plugins': [{ scope: 'user', installPath: path.join(plugins, 'cache', 'cursor-plugins', 'pstack', '0.15.51'), version: '0.15.51' }],
+  } }));
+  const off = runInstall(home);
+  assert.match(warning(off.stdout)[0] || '', /chưa bật: claude plugin enable pstack@cursor-plugins/, off.stdout);
+
+  const settingsPath = path.join(home, '.claude', 'settings.json');
+  const settings = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+  settings.enabledPlugins = { 'pstack@cursor-plugins': true };
+  fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 2));
+  const on = runInstall(home);
+  assert.strictEqual(on.status, 0, on.stderr);
+  assert.deepStrictEqual(warning(on.stdout), [], 'installed and enabled: no warning');
+  assert.strictEqual(JSON.parse(fs.readFileSync(settingsPath, 'utf8')).enabledPlugins['pstack@cursor-plugins'], true, 'the install keeps it enabled');
+});
 
 test('.gitattributes keeps checkouts LF when core.autocrlf=true', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'harness-test-eol-'));

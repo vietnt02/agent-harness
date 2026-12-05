@@ -326,6 +326,28 @@ function main() {
   if (mergeRes.status !== 0) {
     process.exit(mergeRes.status || 1);
   }
+
+  // 6. pstack, the method layer of ntv-autopilot: only reported, never installed here (installing a plugin
+  //    changes the machine's config; claude/skills/ntv-autopilot/adapters/pstack.md). ~/.claude is the one
+  //    source: Orca links its folders (plugins included) into each Claude profile and syncs settings.json.
+  const pstack = pstackStatus(path.join(homeDir, '.claude'));
+  if (!pstack.installed || !pstack.enabled) {
+    const how = pstack.installed
+      ? 'chưa bật: claude plugin enable pstack@cursor-plugins'
+      : 'chưa cài: claude plugin marketplace add cursor/plugins, rồi claude plugin install pstack@cursor-plugins';
+    console.log(`Cảnh báo: pstack ${how} (xem claude/skills/ntv-autopilot/adapters/pstack.md).`);
+  }
+}
+
+// Whether pstack@cursor-plugins is recorded in a config's installed_plugins.json and enabled in its settings.json.
+function pstackStatus(configDir) {
+  const read = (...p) => { try { return JSON.parse(fs.readFileSync(path.join(configDir, ...p), 'utf8')); } catch (_) { return null; } };
+  const record = read('plugins', 'installed_plugins.json');
+  const settings = read('settings.json');
+  return {
+    installed: Boolean(record && record.plugins && record.plugins['pstack@cursor-plugins']),
+    enabled: Boolean(settings && settings.enabledPlugins && settings.enabledPlugins['pstack@cursor-plugins'] === true),
+  };
 }
 
 if (require.main === module) {
@@ -340,6 +362,7 @@ module.exports = {
   installFileSymlink,
   installSkillSymlink,
   installSkills,
+  pstackStatus,
   collectFiles,
   parseArgs,
 };
