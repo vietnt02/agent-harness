@@ -6,7 +6,7 @@
  * CI checks the tracked copy (tests/hooks.test.cjs), so an over-budget file never merges. The
  * user's own ~/.claude/rules/mine/*.md hold no budget.
  * The files of the ntv-autopilot lifecycle skill are loaded one stage at a time, so each has its own
- * cap (SKILL_BUDGETS): set at its size when the skill was split, so a sentence added is one replaced.
+ * cap (SKILL_BUDGETS): set at its size when the framework landed, so a sentence added is one replaced.
  *
  *   node tools/rules-budget.cjs [<repo>/claude]   prints each file over budget, exits 1 if any
  */
@@ -43,22 +43,27 @@ const SKILL_DIR = 'skills/ntv-autopilot';
 const SKILL_BUDGETS = {
   'SKILL.md': 4000,
   'stages/frame.md': 1800,
-  'stages/design.md': 1500,
-  'stages/plan.md': 9300,
-  'stages/build.md': 21800,
-  'stages/review.md': 5600,
+  'stages/design.md': 1700,
+  'stages/plan.md': 10700,
+  'stages/build.md': 22000,
+  'stages/review.md': 5900,
   'stages/ship.md': 2300,
-  'stages/report.md': 1400,
-  'modes/unattended.md': 400,
-  'lessons.md': 3400,
+  'stages/report.md': 1600,
+  'modes/unattended.md': 900,
+  'lessons.md': 3800,
+  'method.md': 20300,
+  'templates/plan.md': 1100,
+  'templates/spec.md': 1100,
+  'templates/review-brief.md': 1100,
+  'templates/report.md': 800,
   'adapters/orca.md': 5400,
   'adapters/antigravity.md': 5700,
-  'adapters/models/gemini-argon.md': 2300,
-  'adapters/models/gemini-carbon.md': 1300,
+  'adapters/models/gemini-argon.md': 2200,
+  'adapters/models/gemini-carbon.md': 1200,
   'adapters/models/gemini-hydrogen.md': 2000,
   'adapters/models/gemini-neon.md': 1900,
   'adapters/models/gpt-luna.md': 1900,
-  'adapters/models/gpt-sol.md': 2200,
+  'adapters/models/gpt-sol.md': 1900,
   'adapters/models/gpt-terra.md': 1900,
 };
 const NEW_SKILL_FILE_CHARS = 6000;

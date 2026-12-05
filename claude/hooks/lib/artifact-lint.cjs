@@ -1,0 +1,79 @@
+'use strict';
+/**
+ * artifact-lint.cjs - the fixed headings and labels of the ntv-autopilot templates (templates/plan.md,
+ * templates/spec.md), checked where the artifact passes a gate. Reads headings and labels only, never
+ * prose: a lint that guessed from wording would be patched case by case, the loop this ends.
+ * A field proves the step was written down, not that it was thought through: each asks for a pointer
+ * (a file, a command, a name) the reviewer can check.
+ */
+const fs = require('fs');
+
+const PLAN_HEADINGS = ['Goal', 'Business impact', 'Method', 'Actions', 'Files and repos', 'Done when',
+  'Test strategy', 'Prerequisites', 'Defaults', 'Không làm', 'Open questions'];
+const PLAN_FIELDS = ['Vấn đề', 'Playbook', 'Nguyên tắc'];
+const SPEC_FIELDS = ['Lệnh test của repo', 'Docs của repo phải đọc', 'Mâu thuẫn'];
+
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const bodyOf = (text) => String(text || '').replace(/\r\n/g, '\n').replace(/^---\n[\s\S]*?\n---\n?/, '');
+
+// The value after `<label>:` at a line start (bullet and bold allowed), or null when the label is absent.
+function fieldValue(text, label) {
+  const m = String(text || '').match(new RegExp(String.raw`^[ \t]*(?:[-*][ \t]+)?(?:\*\*)?${esc(label)}(?:\*\*)?:(?:\*\*)?[ \t]*(.*)$`, 'm'));
+  return m ? m[1].trim() : null;
+}
+
+// What a plan lacks: `## <heading>` for each missing heading, `<label>:` for each empty field.
+function lintPlan(text) {
+  const body = bodyOf(text);
+  const have = new Set([...body.matchAll(/^##[ \t]+(.+?)[ \t]*$/gm)].map((m) => m[1]));
+  const missing = PLAN_HEADINGS.filter((h) => !have.has(h)).map((h) => `## ${h}`);
+  for (const f of PLAN_FIELDS) if (!fieldValue(body, f)) missing.push(`${f}:`);
+  return missing;
+}
+
+// What a worker spec lacks: `<label>:` for each field absent or empty.
+function lintSpec(text) {
+  return SPEC_FIELDS.filter((f) => !fieldValue(text, f)).map((f) => `${f}:`);
+}
+
+// The pstack files the plan's `Playbook:` and `Nguyên tắc:` name in backticks (`bug-fix`,
+// `principle-fix-root-causes`); `skip: …` and plain words name none.
+function methodNames(text) {
+  const body = bodyOf(text);
+  const names = [];
+  for (const f of ['Playbook', 'Nguyên tắc']) {
+    const v = fieldValue(body, f) || '';
+    if (/^skip:/i.test(v)) continue;
+    for (const m of v.matchAll(/`([a-z0-9][a-z0-9-]*)`/g)) names.push(m[1]);
+  }
+  return [...new Set(names)];
+}
+
+// The pstack names ntv-autopilot method.md has a row for (`| \`<name>\` |`), or null when unreadable:
+// a backticked code name on a `Nguyên tắc:` line (`retry-count`) is no pstack file.
+function knownMethodNames(methodPath) {
+  try {
+    return new Set([...fs.readFileSync(methodPath, 'utf8').matchAll(/^\| `([a-z0-9-]+)` \|/gm)].map((m) => m[1]));
+  } catch (_) { return null; }
+}
+
+// The names among `names` the session never opened with Read: a skill read as `<name>/SKILL.md`, a
+// playbook as `playbooks/<name>.md`. [] when the transcript cannot be read (fail-open).
+function unreadMethod(names, transcriptPath) {
+  if (!names.length || !transcriptPath) return [];
+  let text;
+  try { text = fs.readFileSync(transcriptPath, 'utf8'); } catch (_) { return []; }
+  const read = new Set();
+  for (const line of text.split('\n')) {
+    if (!line.includes('"Read"')) continue;
+    let rec;
+    try { rec = JSON.parse(line); } catch (_) { continue; }
+    for (const b of rec?.message?.content || []) {
+      if (b?.type === 'tool_use' && b.name === 'Read' && b.input?.file_path) read.add(String(b.input.file_path).replace(/\\/g, '/'));
+    }
+  }
+  const opened = (n) => [...read].some((p) => p.endsWith(`/${n}/SKILL.md`) || p.endsWith(`/playbooks/${n}.md`));
+  return names.filter((n) => !opened(n));
+}
+
+module.exports = { PLAN_HEADINGS, PLAN_FIELDS, SPEC_FIELDS, fieldValue, lintPlan, lintSpec, methodNames, knownMethodNames, unreadMethod };

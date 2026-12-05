@@ -10,8 +10,23 @@ whole absence. Not this: the machine goes off → `/ntv-shutdown`.
 1. Path: `~/.claude/plans/<cwd-slug>/<yymmdd>-<topic>.md`, `<cwd-slug>` as for session notes.
 2. Front matter: `status: draft`, `session: <id>`, `cwd: <path>`.
 3. Body, only what the conversation agreed (no new scope); work already under way in the open
-   block goes in too:
+   block goes in too, under the headings of `templates/plan.md`:
    - **Goal**: one or two lines.
+   - **Method**: its reads come before you recommend a design or a fix (in answer to a question
+     too); the plan records them:
+     - `Vấn đề:` the problem in the user's terms, not in the framing of the issue or ticket that
+       brought it. A ticket that proposes a fix states a premise ("the gap is in the selection
+       layer"): write it down and run the read that would come out differently if it were false. A
+       defect: also read the history (`git log`) of the files the fix would touch; fixes on fixes there
+       mean the cause may sit in another component (`principle-fix-root-causes`,
+       `principle-attack-the-premise`), and the design goes there, its cost stated in the plan.
+     - `Playbook:` the pstack playbook for the kind of work (`method.md`), read verbatim; its steps
+       go into Actions, a step left out stays as `skip: <reason>`. A small task (the hydrogen criteria
+       of `stages/build.md` § 2) writes `skip: việc nhỏ`. A playbook `method.md` marks not adopted is
+       still read for its method and written `Playbook: \`<name>\` (chưa duyệt)`, so the user sees it.
+     - `Nguyên tắc:` each design choice with the pstack principle that decided it, only a principle
+       whose file you read in this session, at the moment you weighed the choice; a choice no
+       principle drove names none.
    - **Business impact**: who sees what change and from when, any interruption or figure off during
      the switch; the cost (money, waiting, work by hand); the risk and the way back.
    - **Actions**: one line each: what, its target (repo, branch, table, host), its tier per

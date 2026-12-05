@@ -1,6 +1,6 @@
 ---
 name: ntv-autopilot
-description: "One lifecycle for every block of work, for the coordinating session only (a worker follows its spec, never this): plan and its final gate, build (Claude itself or Orca workers), independent review, ship, report; a yes at the gate lets Claude run the whole plan alone, tier C included, whether or not the user is at the machine. Load before the first change of any block that changes a repo, data, config or automation (`CLAUDE.md` § Mutation gate), before Claude edits files in a repo, runs a data job or changes a report or document, before a manifest or the first Orca worker of a session, when the user says \"giao worker\" or \"supervised agent/worker\", before handing out the review of a PR/MR (yours or anyone's), when a user question needs reading sub-repos, or when the user types /ntv-autopilot. Not for a question or read-only work: answer it."
+description: "One lifecycle for every block of work, for the coordinating session only (a worker follows its spec, never this): plan and its final gate, build (Claude itself or Orca workers), independent review, ship, report; a yes at the gate lets Claude run the whole plan alone, tier C included, whether or not the user is at the machine. Load before you recommend a design or a fix, before the first change of any block that changes a repo, data, config or automation (`CLAUDE.md` § Mutation gate), before Claude edits files in a repo, runs a data job or changes a report or document, before a manifest or the first Orca worker of a session, when the user says \"giao worker\" or \"supervised agent/worker\", before handing out the review of a PR/MR (yours or anyone's), when a user question needs reading sub-repos, or when the user types /ntv-autopilot. Not for a question or read-only work: answer it."
 ---
 
 # /ntv-autopilot
@@ -20,11 +20,16 @@ next one starts from. An ordinary block starts at `stages/plan.md`; `stages/fram
 | Ship: merge gate, batch ship, production read-back | `stages/ship.md` | the merged SHA; what production now runs |
 | Report | `stages/report.md` | the report and its one ask |
 
+- Each artifact has its template, whose labelled fields hooks check: `templates/plan.md`,
+  `templates/spec.md`, `templates/review-brief.md`, `templates/report.md`.
+- Method (how to debug, design, refactor, test): pstack (plugin `pstack@cursor-plugins`), read verbatim; `method.md` lists
+  every playbook and principle, its path, and whether this harness uses it.
 - A bot running with no user: `modes/unattended.md`.
 - Tool facts: `adapters/orca.md`, `adapters/antigravity.md`, `adapters/models/<line>.md`.
 - Rules born from what broke, each with its mechanism: `lessons.md`; read it before the first
   manifest or spec of a session.
-- A question or read-only work opens no plan: answer it. A question about the system that needs more
+- A question or read-only work opens no plan: answer it; recommending a design or a fix in the answer
+  still takes the Method reads of `stages/plan.md` step 3 first. A question about the system that needs more
   than one read goes to an `ntv-scout` subagent (`stages/build.md` § 1).
 - A review of someone's PR/MR: `stages/review.md`, with no plan and no manifest; the reviewer is named
   `w<N>-review-w<M>`, and anything posted on the PR/MR is asked separately (`stages/build.md` § 2,

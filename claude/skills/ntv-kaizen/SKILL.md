@@ -21,11 +21,17 @@ the loop this stops.
 2. At session end (the note turned `status: done`, or Viet asks), read the session transcript
    (`.jsonl`), never memory, and list only what a hook, script, skill or reworded sentence must
    fix. Rules are text: a clear one is broken now and then, and rewording it fixes nothing.
+   First ask two yes/no questions; a no to either is no file. Did the agent or the harness take a
+   wrong step (a risk that data read the right way carried on its own, such as a secret someone else
+   pasted in a chat or mail, is no)? Can a check, hook, script or wording stop it without blocking a
+   flow that runs or the automation the team plans? A decision of Viet's (the last kind below) is
+   filed without them. Then file only:
    - a defect of the harness itself: a hook or script misfired or lacks a step it is the only
      route for, or a skill followed to the letter gave a wrong step (`## Rule đã phạm`: "lỗi của
      harness");
-   - a serious break no hook stops yet: a secret printed, a write to production or to data others
-     read, a tier-C action done wrong; its `## Hướng kaizen` is that hook, never a sentence;
+   - a serious break no hook stops yet: a secret Claude sent or wrote outside the session (a
+     message, an issue, a PR) or printed from a file or the environment, a write to production or to
+     data others read, a tier-C action done wrong; its `## Hướng kaizen` is that hook, never a sentence;
    - a rule sentence two fair readings of which lead to two different actions; the fix rewords
      that sentence, never adds one;
    - a decision of Viet's that changes the harness: a rule, skill or default now gives a step he
@@ -74,7 +80,10 @@ the loop this stops.
   no go-on asked first, since opening the session asked for the fixes; a question in that same message
   is answered first, and that turn asks nothing (`ntv-autopilot` `stages/plan.md` step 5). A file whose cause is a clear rule broken without
   serious harm is closed (deleted) with no change: a break is never fixed by adding or
-  tightening a sentence. Otherwise fix per type: the harness defect in its hook, script or skill;
+  tightening a sentence. Otherwise place each fix at the first of these that holds: a labelled
+  field of an `ntv-autopilot` template and its lint (the miss then shows in the artifact); a hook
+  on a command shape that reaches others or cannot be undone; a fact in `~/.claude/knowledge/`; a
+  sentence replaced in the stage file (its cap means adding is replacing). By type: the harness defect in its hook, script or skill;
   a serious break with the hook that stops it; an ambiguous sentence reworded within the
   `tools/rules-budget.cjs` caps; a decision file by every line a fresh `grep` of the changed concept
   prints (its `## Mọi chỗ phải sửa` is the writer's list, a lead), as decided (only its
@@ -91,4 +100,6 @@ the loop this stops.
   `tests/skills-generic.test.cjs` fails on the common marks (a home or app-data path, an Orca ID, a
   dated event, a numbered issue link, a name from the local denylist in `~/.claude/knowledge/`).
 - Check each fix at its own layer (a hook: fixtures that hit and miss), then delete that kaizen
-  file. No log of past mistakes is kept.
+  file. Only counts are kept: each incident adds one to its stage or field in `counts.md` (no story,
+  no date); a second incident on the same stage or field redesigns that stage
+  (`principle-attack-the-premise`, `ntv-autopilot` `method.md`), never a third sentence.

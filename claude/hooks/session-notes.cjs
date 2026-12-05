@@ -131,9 +131,12 @@ function kaizenReminder(files, transcript) {
     `The session note ${[].concat(files).join(', ')} is now \`status: done\`: before the final report, sum up this session's kaizen ` +
     '(skills/ntv-kaizen § Record a mistake); first tell the user in one line that this step runs and about how long it takes. Read the transcript' +
     (transcript ? ` ${transcript}` : ' (the session .jsonl)') +
-    ', not your memory, and list only what a hook, script, skill or reworded sentence must fix: a harness defect met ' +
+    ', not your memory, and first ask: did the agent or harness take a wrong step (not data read the right way that ' +
+    'carried the risk), and can a fix stop it without blocking a flow or planned automation; a no is no file (a lasting ' +
+    'decision of Viet\'s that changes the harness skips both and is filed with its decision sections). Then list only ' +
+    'what a hook, script, skill or reworded sentence must fix: a harness defect met ' +
     '(a hook or script that misfired or lacks a step it is the only route for, a skill that gave a wrong step), a serious ' +
-    'break no hook stops yet (a secret printed, a production or shared-data write, a tier-C action done wrong; its fix ' +
+    'break no hook stops yet (a secret Claude sent, wrote out or printed from a file or the environment, a production or shared-data write, a tier-C action done wrong; its fix ' +
     'is a hook, never a sentence), a rule sentence two fair readings of which lead to two different actions. ' +
     'A clear rule broken without such harm, or an intent misread, is no file. ' +
     'In a kaizen session fix them there instead (ntv-kaizen step 5). The report says how many files were written, or that the transcript held none.'

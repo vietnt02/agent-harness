@@ -12,8 +12,9 @@ tác giả chấm).
   (không phải tác giả) chạy các bước nghiệm thu; coordinator build → một worker vừa đọc diff vừa chạy
   nghiệm thu.
 - **Model theo mức, khác dòng với tác giả, theo quota lúc giao:** mặc định agy `gemini-4-hydrogen` hay
-  Codex `gpt-6.1-terra`; đường nhạy cảm (tiền, kế toán, quyền truy cập, dữ liệu riêng tư, migration, tin
-  gửi khách) agy `gemini-4-neon` hay Codex `gpt-6.2-sol`. Trong mỗi mức, model khác dòng với tác giả còn
+  Codex `gpt-6.1-terra`; đường nhạy cảm, xét theo thứ diff đổi chứ không theo mảng dữ liệu của job (cách
+  tính hay ghi tiền, quyền truy cập, dữ liệu riêng tư, migration, tin gửi khách; chỉ đổi phạm vi đọc của
+  một job tiền là mức thường) agy `gemini-4-neon` hay Codex `gpt-6.2-sol`. Trong mỗi mức, model khác dòng với tác giả còn
   quota; cả hai đều khác dòng và còn quota ngang nhau (chênh không quá 20 điểm phần trăm, hay một bên
   không đọc được) → agy. Không model nào còn quota → một Claude context mới (subagent hay worker
   Claude). Agent có cài hay không: `orca agent installed`, không theo file knowledge. Đọc quota: agy
@@ -31,11 +32,13 @@ tác giả chấm).
 - Docs: phần kể lại một sự cố hay cuộc điều tra không cần reviewer; phần nói một dự án hay code của nó
   chạy thế nào, hay cách vận hành nó, được review đối chiếu với code đó.
 
-Reviewer nhận diff, Scope, mục Nghiệm thu và hai câu hỏi cố định: lượt chạy xấu nhất (số
-item tối đa × thời gian đo trên lần chạy thật) có lọt trần thời gian của runtime không; và tiến trình
-nào khác (nút bấm, lịch, webhook) ghi hay gửi cho cùng bản ghi trong cùng khoảng thời gian. Spec reviewer đòi dán nguyên findings kèm output
+Reviewer nhận brief theo `templates/review-brief.md`: diff, Scope, mục Nghiệm thu và các câu hỏi cố
+định: lượt chạy xấu nhất (số item tối đa × thời gian đo trên lần chạy thật) có lọt trần thời gian của
+runtime không; tiến trình nào khác (nút bấm, lịch, webhook) ghi hay gửi cho cùng bản ghi trong cùng
+khoảng thời gian; và với diff sửa lỗi: hệ thống sai đầu tiên ở đâu (`file:dòng`), bản sửa có nằm đúng
+chỗ đó không, chỗ nào khác cùng lỗi (`principle-fix-root-causes`). Spec reviewer đòi dán nguyên findings kèm output
 thô và `file:dòng`; finding coordinator tự gửi worker cũng dẫn `file:dòng` cả nơi sinh lẫn nơi đọc
-giá trị, hoặc kèm một ca chạy thật. Phạm vi reviewer cố định (user chốt): diff, hai câu hỏi trên và
+giá trị, hoặc kèm một ca chạy thật. Phạm vi reviewer cố định (user chốt): diff, các câu hỏi trên và
 bằng chứng; vòng 1 là lượt duy nhất đọc cả diff và báo mọi thứ thấy, không lọc theo mức độ trừ khi user
 yêu cầu; kiểm lại lần đỏ của test mới trên code chưa sửa, đo một lượt chạy thật trên bản sao state
 (`ntv-test` § 2); vòng 2 là reviewer mới cùng mức model (`worker-start`, không gửi vào reviewer cũ: lượt
@@ -43,7 +46,7 @@ dùng lại gửi lại cả hội thoại vòng 1 và dễ xác nhận chính f
 sửa, không nhận lập luận vòng 1; bản sửa do worker viết, dưới 30 dòng, ngoài đường nhạy cảm thì coordinator
 tự kiểm vòng 2 (bản sửa coordinator viết luôn có reviewer).
 Vòng 2 chỉ đọc bản sửa (diff từ SHA vòng 1 tới SHA mới, cộng chỗ đọc hay ghi giá trị
-mà bản sửa đổi), trả lời mỗi finding đã sửa đúng chưa và bản sửa có làm sai chỗ nó chạm không (hai câu
+mà bản sửa đổi), trả lời mỗi finding đã sửa đúng chưa và bản sửa có làm sai chỗ nó chạm không (các câu
 hỏi cố định chỉ hỏi lại khi bản sửa chạm tới chúng), chỉ liệt kê lỗi chặn merge. Coordinator quyết từng
 finding và đối chiếu ít nhất một bằng chứng với nguồn thật; PASS của reviewer chỉ là đầu vào; trên việc
 coordinator tự làm, finding không sửa thì đưa user xem kèm lý do, không tự gạt. **Tiêu chí dừng:** chỉ
@@ -61,4 +64,4 @@ Sau khi thiết kế ổn định tối đa 2 vòng review; builder trượt c�
 - UI: chụp desktop và mobile cạnh màn mẫu. Data: so số dòng và tổng theo từng nhóm khoá với nguồn.
   BI: tự tính lại 2–3 con số từ nguồn bằng query riêng; bố cục đọc từ file định nghĩa.
 - Đúng logic mà lệch chuẩn là chưa xong: trả về người làm kèm bằng chứng chỗ lệch.
-- Một mục trượt trên đường nhạy cảm (tiền, gửi thư, dữ liệu người khác đọc) chặn cả khối.
+- Một mục trượt trên đường nhạy cảm (diff tính hay ghi tiền, gửi thư, ghi dữ liệu người khác đọc) chặn cả khối.

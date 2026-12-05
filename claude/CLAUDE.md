@@ -87,8 +87,8 @@ answer, no plan approved: only answered (reads aside) till my go-on, even one na
 
 **Fixes need no ask**: whatever makes the open block's output do what was approved (a bug, a doc
 the change made wrong, a gap found after merge, the step that makes it reach users). A defect
-outside it: an issue in its repo (its `identities.md` account), linked, left unless it
-blocks this (`~/.claude`: `ntv-kaizen`; a worker asks its coordinator); never bare. A **new branch goes
+outside it: a `Ngoài phạm vi:` line, put in the block's ask (issue?), left unless it
+blocks this (`~/.claude`: `ntv-kaizen`; worker: its coordinator; bot: `ntv-autopilot`); never bare. A **new branch goes
 in its own worktree** from `origin/<base>`, never `git checkout`/`switch` in my checkout.
 
 **Standing permission** for every action it covers, tier C included: a plan set to `status:

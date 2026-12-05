@@ -1,4 +1,5 @@
 # Ledger of the ntv-* merge into ntv-autopilot (vietnt02/agent-harness#105), base bf94543.
+# verified-at: 1c31390a39baa21889a723bb1048739eeea27bff
 # kind: moved = text unchanged in dest; rewritten = dest holds the new text (last column); dropped = reason (last column).
 src	kind	dest	text	new text or reason
 claude/skills/ntv-architect/SKILL.md:2	moved	claude/skills/ntv-architect/SKILL.md	name: ntv-architect	

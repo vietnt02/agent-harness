@@ -16,6 +16,8 @@
  * model) requires; `--terminal` reuses a running agy), and a claude worker whose `--model` is not a
  * bare alias (opus, sonnet, fable, haiku): a full id outside Orca's catalog drops the worker's
  * `Approve for me` permission mode (ntv-autopilot adapters/orca.md).
+ * A new spec (codex included) missing a field of ntv-autopilot templates/spec.md (`Lệnh test của repo:`,
+ * `Docs của repo phải đọc:`, `Mâu thuẫn:`) is noted back as context, never blocked (lib/artifact-lint.cjs).
  * A new spec (a dispatch's `--spec`/`--spec-file`, or a `task-create`) that never asks the worker to run
  * `orca orchestration check --peek` (a negated mention does not count) gets a nudge: before Orca 1.4.249
  * a Chat worker saw a coordinator's `send` only after its turn ended, and on another agent or version
@@ -193,7 +195,7 @@ function readsInbox(text) {
 // `--task` (that one runs a Task whose spec `task-create` already brought) nor for codex (it cannot read its inbox). Each item is the spec
 // text (a `$(cat <<TAG …)` heredoc read from the command), or null when it cannot be read here
 // (`$var`, `--spec-file -`, unreadable file, another substitution): then nothing is judged (fail-open).
-function newSpecs(command, cwd) {
+function newSpecs(command, cwd, withCodex = false) {
   const { cmd, segs, bodies } = workerStarts(command, true);
   const all = cmd.split(/[;&|\n]/).filter(createsTask);
   let base = cwd || process.cwd();
@@ -207,7 +209,7 @@ function newSpecs(command, cwd) {
     try { return fs.readFileSync(path.resolve(base, expandHome(f)), 'utf8'); } catch (_) { return null; }
   };
   return [...segs.filter((seg) => !/\s--task(?:[ =]|$)/.test(seg) && !/\s(--help|-h)\b/.test(seg) &&
-    !/--agent(?:\s+|=)['"]?codex\b/.test(seg)), ...all].map((seg) => {
+    (withCodex || !/--agent(?:\s+|=)['"]?codex\b/.test(seg))), ...all].map((seg) => {
     const file = seg.match(new RegExp(String.raw`--spec-file[ =]${PATH}`));
     if (file) return read(pick(file));
     const inline = seg.match(/--spec[ =](?:"((?:[^"\\]|\\.)*)"|'([^']*)'|(\S+))/);
@@ -426,6 +428,12 @@ process.stdin.on('end', () => {
       notes.push('the spec never asks the worker to read its inbox mid-turn, so a correction may land only after its ' +
         'turn (ntv-autopilot stages/build.md § 2, ntv-autopilot adapters/orca.md). If you need to steer it, `send` the line: "chạy `orca orchestration check --peek` ' +
         'trước mỗi commit, trước lệnh dài và sau khoảng mỗi 10 lệnh; có tin mới của coordinator thì làm theo trước".');
+    }
+    const { lintSpec } = require('./lib/artifact-lint.cjs');
+    const gaps = [...new Set(newSpecs(command, cwd, true).filter((s) => s !== null).flatMap(lintSpec))];
+    if (gaps.length) {
+      notes.push(`the spec lacks ${gaps.join(', ')} (ntv-autopilot templates/spec.md, templates/review-brief.md for a ` +
+        'reviewer): send the worker each field now; a field that does not apply says so ("không áp dụng").');
     }
     if (!starts.segs.length) say();
     if (onlyHelp(starts.segs)) say();
