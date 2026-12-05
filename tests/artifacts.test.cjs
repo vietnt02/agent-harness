@@ -139,6 +139,7 @@ test('turn-guard: report fields count at a line start, in a list item or a table
   assert.deepEqual(reportGap('**Claude đã làm:** x\nghi chú Ngoài phạm vi: không\nCHƯA kiểm: không'), ['Ngoài phạm vi'], 'mid-line is no field');
   assert.deepEqual(reportGap('**Claude đã làm:** x\n| Ngoài phạm vi: không |\n| CHƯA kiểm: không |'), []);
   assert.deepEqual(reportGap('Hook này đọc nhãn `**Claude đã làm:**` rồi tìm hai trường.'), [], 'inline code cites the label');
+  assert.deepEqual(reportGap('**Antigravity đã làm:** x'), ['Ngoài phạm vi', 'CHƯA kiểm'], 'an agy report through the bridge');
 });
 
 test('pstack map: every row has a status; a playbook or skill the plugin adds, or one it drops, is drift', () => {
