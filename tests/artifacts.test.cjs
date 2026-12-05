@@ -236,5 +236,11 @@ test('pstack map: every row has a status; a playbook or skill the plugin adds, o
     fs.writeFileSync(path.join(root, 'skills', 'new-skill', 'SKILL.md'), 'x');
     fs.rmSync(path.join(root, 'skills', 'poteto-mode', 'playbooks', 'bug-fix.md'));
     assert.deepEqual(map.drift(root, method), { unmapped: ['new-skill'], gone: ['bug-fix'] });
+    // The installed version is its cache folder's name; a text-only pstack change still bumps it.
+    const pin = (method.match(/version `(\d+\.\d+\.\d+)`/) || [])[1];
+    assert.ok(pin, 'method.md pins a version');
+    assert.equal(map.versionGap(path.join(root, pin), method), null, 'the pinned version');
+    assert.match(map.versionGap(path.join(root, '0.0.1'), method), new RegExp(`installed pstack 0\\.0\\.1, method\\.md pins ${pin.replace(/\./g, '\\.')}`));
+    assert.equal(map.versionGap(root, method), null, 'a root that is no version folder');
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
