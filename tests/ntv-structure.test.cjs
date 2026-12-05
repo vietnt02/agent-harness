@@ -3,7 +3,8 @@
  * stays navigable (vietnt02/agent-harness#105):
  * - tools/ledger/ntv-lifecycle.tsv: each line of the merged skills at the base commit is moved (the
  *   same text in its destination), rewritten (the destination holds the new text) or dropped (with a
- *   reason); with the base commit in the clone, every line of those files has its row.
+ *   reason), checked at the commit the move ended (`# verified-at:`); with the base commit in the
+ *   clone, every line of those files has its row.
  * - each file of the skill stays within its cap (tools/rules-budget.cjs SKILL_BUDGETS).
  * - every skill-relative path the skill names exists, and a `stages/<f>.md` § N names a heading of f.
  * - no tracked file outside the ledger still names the merged skills or their old reference paths.
@@ -37,11 +38,20 @@ function ledgerRows() {
   });
 }
 
-test('ledger: every row still holds in this checkout', () => {
+// The commit the ledger was verified at (its `# verified-at:` line): the move ended there, so later
+// edits of the moved text are reviewed as ordinary diffs and never have to touch the ledger.
+const VERIFIED_AT = (read(LEDGER).match(/^# verified-at: ([0-9a-f]{7,40})$/m) || [])[1];
+
+test('ledger: every row holds at the commit the move ended', (t) => {
   const rows = ledgerRows();
   assert.ok(rows.length > 700, 'the ledger is not empty');
+  let at = null;
+  if (VERIFIED_AT) {
+    try { git('cat-file', '-e', `${VERIFIED_AT}^{commit}`); at = VERIFIED_AT; } catch (_) { return t.skip(`${VERIFIED_AT} not in this clone`); }
+  }
   const cache = new Map();
-  const lines = (f) => cache.get(f) || cache.set(f, read(path.join(REPO, f)).split('\n')).get(f);
+  const load = (f) => (at ? git('show', `${at}:${f}`).replace(/\r\n/g, '\n') : read(path.join(REPO, f)));
+  const lines = (f) => cache.get(f) || cache.set(f, load(f).split('\n')).get(f);
   const broken = [];
   for (const r of rows) {
     if (r.kind === 'moved' && !lines(r.dest).includes(r.text)) broken.push(`${r.src} moved to ${r.dest}, not found there`);

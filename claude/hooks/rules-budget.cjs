@@ -9,6 +9,13 @@
  * PostToolUse(Bash): a shell write (sed -i, heredoc) is not seen before it runs, so after a Bash
  * call a note of this session written in the last 10 minutes past a cap or with a section outside
  * the four is noted back as context, once per version of the file: a nudge, never a blocking error.
+ * PreToolUse(Edit|Write|MultiEdit) on a plan (~/.claude/plans/<slug>/*.md): a heading or field of
+ * ntv-autopilot templates/plan.md missing, or a pstack file its `Playbook:`/`Nguyên tắc:` names that
+ * this session never read, is noted back as context (lib/artifact-lint.cjs): the gate comes after the
+ * write, so a note lands in time; never a blocking error.
+ * PreToolUse(Edit|Write|MultiEdit) on a file in a git work tree, outside ~/.claude and temp dirs, while
+ * no plan names this session: noted once a session (CLAUDE.md § Mutation gate: a change lives under a
+ * plan; ntv-autopilot is the one entry point, and a missed load would lose the whole process).
  */
 const fs = require('fs');
 const os = require('os');
@@ -18,6 +25,8 @@ const { expandHome, samePath } = require('./lib/platform.cjs');
 const CLAUDE_DIR = path.join(os.homedir(), '.claude');
 const NOTES_DIR = path.join(CLAUDE_DIR, 'session-notes');
 const { NOTE_SECTIONS, strayHeadings, overCaps, newOverCaps } = require('./lib/session-note-cap.cjs');
+const { lintPlan, methodNames, unreadMethod } = require('./lib/artifact-lint.cjs');
+const PLANS_DIR = path.join(CLAUDE_DIR, 'plans');
 const SECTIONS_TEXT = NOTE_SECTIONS.map((x) => `## ${x}`).join(', ');
 
 // The longest a Bash call may run (10 min): a note written anywhere in it is still "just written".
@@ -99,14 +108,63 @@ function problem(file, current, after) {
   return null;
 }
 
-module.exports = { problem, isNote };
+const isPlan = (f) => samePath(path.dirname(path.dirname(f)), PLANS_DIR) && f.endsWith('.md');
+
+// The note for a plan write: missing headings or fields, and method files never read; null when fine.
+function planProblem(file, after, transcript) {
+  if (!isPlan(file)) return null;
+  const missing = lintPlan(after);
+  const unread = unreadMethod(methodNames(after), transcript);
+  const parts = [];
+  if (missing.length) parts.push(`lacks ${missing.join(', ')} (ntv-autopilot templates/plan.md)`);
+  if (unread.length) {
+    parts.push(`names ${unread.join(', ')} in Playbook:/Nguyên tắc: without a Read of its file this session: ` +
+      'read it (path in ntv-autopilot method.md) and check the choice against it, or drop the name');
+  }
+  return parts.length ? `plan ${path.basename(file)} ${parts.join('; ')}. Fix it before the final gate.` : null;
+}
+
+// A plan file (any status) under ~/.claude/plans that names this session.
+function sessionHasPlan(sessionId) {
+  let dirs = [];
+  try { dirs = fs.readdirSync(PLANS_DIR, { withFileTypes: true }).filter((d) => d.isDirectory()); } catch (_) { return false; }
+  for (const d of dirs) {
+    let files = [];
+    try { files = fs.readdirSync(path.join(PLANS_DIR, d.name)).filter((f) => f.endsWith('.md')); } catch (_) { continue; }
+    for (const f of files) {
+      try { if (fs.readFileSync(path.join(PLANS_DIR, d.name, f), 'utf8').slice(0, 800).includes(sessionId)) return true; } catch (_) { /* skip */ }
+    }
+  }
+  return false;
+}
+
+const inside = (f, dir) => { const r = path.relative(dir, f); return !!dir && !r.startsWith('..') && !path.isAbsolute(r); };
+function inWorkTree(f) {
+  for (let d = path.dirname(f); ; d = path.dirname(d)) {
+    if (fs.existsSync(path.join(d, '.git'))) return true;
+    if (path.dirname(d) === d) return false;
+  }
+}
+
+// Once a session: the first change to a repo with no plan naming the session; null otherwise.
+function noPlanNudge(file, sessionId) {
+  if (!sessionId || isPlan(file) || isNote(file)) return null;
+  const skip = [CLAUDE_DIR, process.env.CLAUDE_CONFIG_DIR, os.tmpdir()].filter(Boolean);
+  if (skip.some((d) => inside(file, path.resolve(d))) || !inWorkTree(file) || sessionHasPlan(sessionId)) return null;
+  if (!firstTold(sessionId, '<no plan>', 'once')) return null;
+  return 'this is a change to a repo and no plan names this session (CLAUDE.md § Mutation gate: a change lives under a plan ' +
+    'the user approved). Load ntv-autopilot and write the plan (stages/plan.md) before the next change, unless the user ' +
+    'approved this change in words that name it. Said once a session.';
+}
+
+module.exports = { problem, isNote, isPlan, planProblem, noPlanNudge };
 if (require.main !== module) return;
 
 let raw = '';
 process.stdin.on('data', (c) => (raw += c));
 process.stdin.on('end', () => {
   try {
-    const { tool_name: tool, tool_input: input = {}, hook_event_name: event } = JSON.parse(raw);
+    const { tool_name: tool, tool_input: input = {}, hook_event_name: event, session_id: sid, transcript_path: transcript } = JSON.parse(raw);
     if (event === 'PostToolUse' && tool === 'Bash') {
       const sessionId = JSON.parse(raw).session_id;
       const notes = longFreshNotes(sessionId);
@@ -126,10 +184,12 @@ process.stdin.on('end', () => {
     if (!['Edit', 'Write', 'MultiEdit'].includes(tool) || !input.file_path) process.exit(0);
     const file = path.resolve(expandHome(input.file_path));
     const current = read(file);
-    const why = problem(file, current, contentAfter(current, tool, input));
-    if (why) {
+    const after = contentAfter(current, tool, input);
+    const why = problem(file, current, after);
+    const notes = [why && `${why} Rewrite the note within the cap.`, planProblem(file, after, transcript), noPlanNudge(file, sid)].filter(Boolean);
+    if (notes.length) {
       process.stdout.write(JSON.stringify({
-        hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: `rules-budget: ${why} Rewrite the note within the cap.` },
+        hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: `rules-budget: ${notes.join(' Also: ')}` },
       }));
     }
   } catch (_) { /* fail-open */ }

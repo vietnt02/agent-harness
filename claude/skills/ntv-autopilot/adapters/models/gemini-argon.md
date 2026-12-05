@@ -21,8 +21,6 @@ Làm **Coordinator** khi user mở `agy` trực tiếp (`../antigravity.md`); l�
 
 1. Khi làm worker (kèm câu lệnh bị chặn ở `../antigravity.md`):
 
-       Đọc code, gửi thiết kế (hàm, luồng, ca biên, test phải chứng minh gì) qua `ask`, chờ duyệt rồi mới sửa.
-
        Chỉ đúng chữ ký trong thiết kế đã duyệt: không bí danh, không nhận nhiều kiểu đầu vào, không `except Exception`, không thêm khoá ngoài hợp đồng. Có cổng cho từng ca biên: giá trị `None`, khoá cấu hình thiếu, lỗi ghi giữa chừng.
 
 2. Khi làm worker research:

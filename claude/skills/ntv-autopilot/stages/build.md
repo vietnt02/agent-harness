@@ -38,10 +38,10 @@ ghi Lark/n8n; nó không thấy SQL, curl hay lệnh kích job).
 
 | Chặng | Coordinator | Worker |
 |---|---|---|
-| 1. Nhận việc | Hiểu ý user, chốt phạm vi và tiêu chí nghiệm thu (thứ user sẽ thấy) trong plan (`stages/plan.md`) trước khi làm; tiêu chí kỹ thuật của issue tốn công mà không làm kết quả tốt hay an toàn hơn thì hỏi user bỏ, kèm lý lẽ. Ý chưa rõ thì hỏi user. | — |
+| 1. Nhận việc | Hiểu ý user, chốt phạm vi và tiêu chí nghiệm thu (thứ user sẽ thấy) trong plan (`stages/plan.md`) trước khi làm; tiêu chí kỹ thuật của issue: `stages/plan.md` bước 3, Open questions. Ý chưa rõ thì hỏi user. | — |
 | 2. Rà, thiết kế | Đích chưa rõ thì giao subagent rà (dưới); bản đồ nó trả về đi vào thiết kế. Coordinator thiết kế: hướng làm, hàm, luồng, ca biên, test phải chứng minh gì. Việc khó đảo ngược (schema, migration, contract công khai, dữ liệu người khác đọc): song song, một agent context mới (model theo `stages/review.md`) nhận câu của user, dữ kiện và ràng buộc, không nhận thiết kế của coordinator, rồi đề xuất; coordinator so hai bản, ghi chỗ nhận, chỗ bỏ vào plan. | — |
 | 3. Giao | Manifest là một mục của plan (`stages/plan.md`); plan duyệt xong mới viết spec (§ 2), spawn. | — |
-| 4. Đối chiếu | Trả lời mâu thuẫn worker báo: sửa đúng phần thiết kế đó hay giữ, kèm lý do; nghi chỗ nào thì tự chạy **một** lệnh đọc đúng chỗ đó. Lựa chọn đổi thứ user hay người dùng thấy mà plan chưa ghi → park, hỏi gộp sau lượt (`stages/report.md`). | Đọc đúng chỗ thiết kế nêu, query dữ liệu thật trên toàn bộ dữ liệu khi thiết kế dựa vào dữ liệu; chỗ code hay dữ liệu mâu thuẫn thiết kế thì gửi qua `ask`, kèm output thô và `file:dòng`, rồi chờ trả lời; không mâu thuẫn thì làm luôn, ghi điều đó vào báo cáo. Không lập kế hoạch lại. |
+| 4. Đối chiếu | Trả lời mâu thuẫn worker báo: sửa đúng phần thiết kế đó hay giữ, kèm lý do; nghi chỗ nào thì tự chạy **một** lệnh đọc đúng chỗ đó. Lựa chọn đổi thứ user hay người dùng thấy mà plan chưa ghi → park, hỏi gộp sau lượt (`stages/report.md`). | Làm theo yêu cầu "trước khi sửa" của spec (§ 2); `worker_done` ghi `Mâu thuẫn:` (`templates/spec.md`). Không lập kế hoạch lại. |
 | 5. Làm | Trả lời `ask` nhanh — worker đang đứng chờ. | Code, test, commit, push nhánh, mở PR/MR. Lệnh ghi production chỉ dựng lệnh và chạy `--dry-run`, báo output. |
 | 6. Review | Giao review độc lập (`stages/review.md`); quyết từng finding sửa hay bỏ. | Reviewer tìm lỗi, dán bằng chứng; người làm sửa theo finding đã quyết. |
 | 7. Cổng, chạy thật | Theo dõi CI. Đọc toàn bộ diff tới đúng SHA sẽ merge, chạy check của repo trên SHA đó, merge. Tự chạy lệnh ghi production thật, đọc lại đích. Sau deploy đọc thứ đang chạy trên production. | — |
@@ -57,8 +57,10 @@ trong context lớn của coordinator.
 
 **Worker lặp lại cùng một lỗi:** không vá từng ca. Coordinator yêu cầu worker phân tích nguyên nhân
 gốc (cơ chế sinh ra cả lớp lỗi) và xem lại phần thiết kế liên quan; hết vòng mà vẫn sai → đổi worker;
-model theo **Chọn model** (§ 2). Lỗi do skill chỉ sai bước hoặc luật mơ hồ thì ghi kaizen
-(`ntv-kaizen`); spec thiếu thì sửa spec.
+model theo **Chọn model** (§ 2). Từ vòng sửa thứ hai, spec có `Giả định:` (`templates/spec.md`):
+giả định mà các bản sửa trước cùng dựa vào, viết thành một câu, và quan sát đã kiểm nó
+(`principle-attack-the-premise`); giả định sai thì sửa thiết kế, không giao vòng vá kế. Lỗi do skill
+chỉ sai bước hoặc luật mơ hồ thì ghi kaizen (`ntv-kaizen`); spec thiếu thì sửa spec.
 
 ## 2. Giao việc
 
@@ -93,17 +95,18 @@ một dòng:
 subagent rà: `file:dòng`, bảng, cột); **thiết kế** của coordinator (hướng làm, hàm, luồng, ca biên,
 test phải chứng minh gì); khối `Scope:` (chép đúng dòng manifest của worker đó; ngoài scope thì `ask`);
 mục **Nghiệm thu** (kết quả user thấy, chuẩn đối chiếu trỏ đúng path, bằng chứng coordinator sẽ thu);
-và yêu cầu:
+các trường của `templates/spec.md`; và yêu cầu:
 
-- trước khi sửa: đọc đúng chỗ thiết kế nêu, query dữ liệu thật trên toàn bộ dữ liệu khi thiết kế dựa
-  vào dữ liệu; chỗ code hay dữ liệu mâu thuẫn thiết kế thì gửi qua `ask` (output thô, `file:dòng`) và chờ
-  trả lời, không mâu thuẫn thì làm luôn; làm đúng thiết kế, không lập kế hoạch lại;
+- trước khi sửa: đọc đúng chỗ thiết kế nêu và docs của repo spec ghi, query dữ liệu thật trên toàn bộ
+  dữ liệu khi thiết kế dựa vào dữ liệu; chỗ code, dữ liệu hay quy chuẩn của repo (`AGENTS.md`, `docs/`)
+  mâu thuẫn thiết kế thì gửi qua `ask` (output thô, `file:dòng`) và chờ trả lời, không mâu thuẫn thì làm
+  luôn; làm đúng thiết kế, không lập kế hoạch lại;
 - kiểm hộp thư giữa lượt: chạy `orca orchestration check --peek` trước mỗi commit, trước một lệnh
   dài, và sau khoảng mỗi 10 lệnh; có tin mới của coordinator thì làm theo tin đó trước, tin đã làm
   theo thì bỏ qua khi thấy lại (`--peek` không đánh dấu đã đọc; worker Chat có nhận tin `send` giữa
   lượt hay không tuỳ bản Orca, xem `adapters/orca.md`); worker Codex không có bước này: sandbox của nó
   chặn Orca CLI (`runtime_access_denied`), nên đổi hướng giữa lượt là `worker-stop` rồi giao lại;
-- lệnh nặng (build, cả bộ test, typecheck, cài deps) chạy qua `node ~/.claude/scripts/heavy.cjs --
+- lệnh nặng (build, test, typecheck, cài deps) chạy qua `node ~/.claude/scripts/heavy.cjs --
   <lệnh>` (npm, pnpm, yarn chạy như viết trên mọi hệ; lệnh ghép hay có biến môi trường: `-- sh -c
   '<lệnh>'`, cả trong Git Bash trên Windows; từ PowerShell `-- cmd /c "<lệnh>"`), chạy nền khi có thể phải
   chờ slot, để các worker chờ lượt thay

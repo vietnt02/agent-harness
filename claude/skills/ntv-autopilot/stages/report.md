@@ -6,7 +6,9 @@ detail the plan or an agreed proposal named that the run changed for a reason it
 change can be undone and changes nothing the user feels (what users see, the cost, work by hand), one
 line with its reason (a choice needing intent, one that cannot be undone or one that changes what the
 user feels was parked, never listed here), then `**Đã park:**`, each item with why and the exact command or decision
-it needs. Every listed action done → `status: done`.
+it needs, then `**Ngoài phạm vi:**` and `**CHƯA kiểm:**` (`templates/report.md`): each defect left
+outside the block goes in the ask below as its own question (open an issue in its repo, or leave it).
+Every listed action done → `status: done`.
 
 Anything parked or surfaced: in the same turn, the report as text, then one AskUserQuestion
 (recommended option first) holding every `Đã park` item and each new point, each question one line,

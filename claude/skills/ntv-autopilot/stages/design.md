@@ -6,6 +6,8 @@
   the one whose cost grows with the change, not the system; never the cheapest-today or the
   easiest to abandon (`CLAUDE.md` § Who decides what).
 - Rejected approaches appear only as one line each: "đã loại X vì …".
+- Each choice names the principle that decided it, as the plan's `## Method` asks (`stages/plan.md`
+  step 3), and the problem is restated there before any design.
 - Ask Viet only when two approaches differ in something he feels (wait, cost, manual work),
   phrased in those terms ("A: khách chờ 5–10 giây…; B: …"), then derive the solution from his
   answer.

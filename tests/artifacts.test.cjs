@@ -1,0 +1,123 @@
+/**
+ * tests/artifacts.test.cjs - the labelled fields of the ntv-autopilot templates are checked where the
+ * artifact passes a gate (vietnt02/agent-harness#105): a plan write (rules-budget hook), a worker start
+ * (dispatch-split-guard), and the pstack map stays in step with the plugin.
+ * Runs with `node --test "tests/*.test.cjs"`.
+ */
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawnSync } = require('child_process');
+
+const REPO = path.resolve(__dirname, '..');
+const HOOKS = path.join(REPO, 'claude', 'hooks');
+const lint = require('../claude/hooks/lib/artifact-lint.cjs');
+const sid = (n) => `art-${n}-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+function hook(name, payload, home) {
+  // The hook's temp dir moves under the fake home, so a repo made in the real temp dir is no temp file to it.
+  const tmp = path.join(home, 'tmp');
+  fs.mkdirSync(tmp, { recursive: true });
+  const env = { ...process.env, HOME: home, USERPROFILE: home, TMPDIR: tmp, TEMP: tmp, TMP: tmp };
+  delete env.CLAUDE_CONFIG_DIR;
+  return spawnSync(process.execPath, [path.join(HOOKS, name)], { input: JSON.stringify(payload), encoding: 'utf8', env });
+}
+const context = (r) => (r.stdout.trim() ? JSON.parse(r.stdout).hookSpecificOutput?.additionalContext || '' : '');
+
+const PLAN = (method) => ['---', 'status: draft', 'session: S', '---', '', '# t', '', '## Goal', 'g', '## Business impact', 'b',
+  '## Method', method, '## Actions', 'a', '## Files and repos', 'f', '## Done when', 'd', '## Test strategy', 't',
+  '## Prerequisites', 'p', '## Defaults', 'x', '## Không làm', 'k', '## Open questions', '(không còn)', ''].join('\n');
+const METHOD = 'Vấn đề: v\nPlaybook: `bug-fix`\nNguyên tắc: `principle-fix-root-causes` → sửa ở loader';
+const SPEC = 'Lệnh test của repo: python ci/pytest_by_change.py (CLAUDE.md:102)\nDocs của repo phải đọc: docs/testing.md\n' +
+  'Mâu thuẫn: worker_done ghi "Mâu thuẫn: không" hoặc file:dòng';
+
+test('artifact-lint: a plan or spec missing a heading or field lists it; a full one lists nothing', () => {
+  assert.deepEqual(lint.lintPlan(PLAN(METHOD)), []);
+  assert.deepEqual(lint.lintPlan(PLAN('Vấn đề: v')), ['Playbook:', 'Nguyên tắc:']);
+  assert.deepEqual(lint.lintPlan(PLAN(METHOD).replace('## Method', '## Cách làm')), ['## Method']);
+  assert.deepEqual(lint.lintPlan(PLAN(METHOD.replace('Vấn đề: v', 'Vấn đề:'))), ['Vấn đề:'], 'an empty field counts as missing');
+  assert.deepEqual(lint.lintSpec(SPEC), []);
+  assert.deepEqual(lint.lintSpec('Lệnh test của repo: x'), ['Docs của repo phải đọc:', 'Mâu thuẫn:']);
+  assert.deepEqual(lint.methodNames(PLAN(METHOD)), ['bug-fix', 'principle-fix-root-causes']);
+  assert.deepEqual(lint.methodNames(PLAN('Playbook: skip: việc nhỏ\nNguyên tắc: không: đổi một giá trị')), []);
+});
+
+test('rules-budget: a plan write is noted for a missing field and for a method file never read; a full, read one passes', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'art-home-'));
+  try {
+    const plan = path.join(home, '.claude', 'plans', 'C--x', '261205-t.md');
+    fs.mkdirSync(path.dirname(plan), { recursive: true });
+    const t = path.join(home, 't.jsonl');
+    const write = (content) => hook('rules-budget.cjs', { hook_event_name: 'PreToolUse', session_id: sid('plan'), transcript_path: t,
+      tool_name: 'Write', tool_input: { file_path: plan, content } }, home);
+    fs.writeFileSync(t, JSON.stringify({ type: 'user', message: { content: 'viết plan' } }) + '\n');
+    assert.match(context(write(PLAN('Vấn đề: v'))), /lacks Playbook:, Nguyên tắc:/);
+    assert.match(context(write(PLAN(METHOD))), /names bug-fix, principle-fix-root-causes .* without a Read/);
+    const read = (p) => JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Read', input: { file_path: p } }] } });
+    fs.appendFileSync(t, read('C:\\x\\plugins\\cache\\cursor-plugins\\pstack\\0.15.51\\skills\\poteto-mode\\playbooks\\bug-fix.md') + '\n' +
+      read('/x/plugins/cache/cursor-plugins/pstack/0.15.51/skills/principle-fix-root-causes/SKILL.md') + '\n');
+    assert.equal(context(write(PLAN(METHOD))), '', 'both files read: nothing to say');
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});
+
+test('rules-budget: the first edit to a repo with no plan naming the session is noted once; with a plan, never', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'art-home-'));
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'art-repo-'));
+  try {
+    fs.mkdirSync(path.join(repo, '.git'), { recursive: true });
+    const s = sid('noplan');
+    const edit = (sessionId) => hook('rules-budget.cjs', { hook_event_name: 'PreToolUse', session_id: sessionId,
+      tool_name: 'Write', tool_input: { file_path: path.join(repo, 'a.py'), content: 'x' } }, home);
+    assert.match(context(edit(s)), /no plan names this session/);
+    assert.equal(context(edit(s)), '', 'said once a session');
+    const s2 = sid('withplan');
+    const plan = path.join(home, '.claude', 'plans', 'C--x', '261205-p.md');
+    fs.mkdirSync(path.dirname(plan), { recursive: true });
+    fs.writeFileSync(plan, `---\nstatus: draft\nsession: ${s2}\n---\n`);
+    assert.equal(context(edit(s2)), '', 'a plan names the session');
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('dispatch-split-guard: a worker spec missing a template field is noted, codex included; a full spec is not', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'art-dsg-'));
+  try {
+    const t = path.join(dir, 't.jsonl');
+    fs.writeFileSync(t, JSON.stringify({ type: 'user', message: { content: 'giao worker đi' } }) + '\n');
+    const spec = (body) => { const f = path.join(dir, `s${Math.random().toString(36).slice(2, 6)}.md`); fs.writeFileSync(f, `${body}\nchạy orca orchestration check --peek sau mỗi 10 lệnh\n`); return f; };
+    const run = (file, agent = 'antigravity --model gemini-3.8-flash --effort high') => hook('dispatch-split-guard.cjs', {
+      session_id: sid('dsg'), transcript_path: t, cwd: dir, tool_name: 'Bash',
+      tool_input: { command: `orca orchestration worker-start --spec-file ${file} --agent ${agent}` } }, dir);
+    assert.match(context(run(spec('Rà a.py'))), /the spec lacks Lệnh test của repo:, Docs của repo phải đọc:, Mâu thuẫn:/);
+    assert.match(context(run(spec('Rà a.py'), 'codex --model gpt-6.1-terra --effort high')), /the spec lacks/, 'codex specs too');
+    assert.doesNotMatch(context(run(spec(`Rà a.py\n${SPEC}`))), /the spec lacks/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('pstack map: every row has a status; a playbook or skill the plugin adds, or one it drops, is drift', () => {
+  const map = require('../tools/pstack-map.cjs');
+  const method = fs.readFileSync(path.join(REPO, 'claude', 'skills', 'ntv-autopilot', 'method.md'), 'utf8');
+  const rows = [...method.matchAll(/^\| `([a-z0-9-]+)` \| (.*) \| (.*) \|$/gm)];
+  assert.ok(rows.length >= 80, `rows: ${rows.length}`);
+  assert.deepEqual(rows.filter((r) => !r[3].trim()).map((r) => r[1]), [], 'a row with no status');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'art-pstack-'));
+  try {
+    const playbooks = map.mapNames(method.slice(method.indexOf('## Playbooks'), method.indexOf('## Principles')));
+    for (const n of map.mapNames(method)) {
+      const p = playbooks.has(n) ? path.join(root, 'skills', 'poteto-mode', 'playbooks', `${n}.md`) : path.join(root, 'skills', n, 'SKILL.md');
+      fs.mkdirSync(path.dirname(p), { recursive: true });
+      fs.writeFileSync(p, 'x');
+    }
+    if (!fs.existsSync(path.join(root, 'skills', 'poteto-mode', 'SKILL.md'))) fs.writeFileSync(path.join(root, 'skills', 'poteto-mode', 'SKILL.md'), 'x');
+    assert.deepEqual(map.drift(root, method), { unmapped: [], gone: [] });
+    fs.mkdirSync(path.join(root, 'skills', 'new-skill'));
+    fs.writeFileSync(path.join(root, 'skills', 'new-skill', 'SKILL.md'), 'x');
+    fs.rmSync(path.join(root, 'skills', 'poteto-mode', 'playbooks', 'bug-fix.md'));
+    assert.deepEqual(map.drift(root, method), { unmapped: ['new-skill'], gone: ['bug-fix'] });
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});

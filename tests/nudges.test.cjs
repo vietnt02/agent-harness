@@ -157,7 +157,8 @@ test('dispatch-split-guard: a split hint never blocks; a missing --effort still 
     const transcript = transcriptWith(dir, 'giao worker đi');
     const run = (command) => hook('dispatch-split-guard.cjs', { session_id: sid('dsg'), transcript_path: transcript, cwd: dir,
       tool_name: 'Bash', tool_input: { command } });
-    const spec = '--spec "Rà; chạy orca orchestration check --peek sau mỗi 10 lệnh"';
+    const spec = '--spec "Rà; chạy orca orchestration check --peek sau mỗi 10 lệnh\nLệnh test của repo: không áp dụng\n' +
+      'Docs của repo phải đọc: không áp dụng\nMâu thuẫn: worker_done ghi Mâu thuẫn: không"';
     const bundled = run(`# Track: w1 ← sửa gui [gui/a.py] | sửa api [api/b.py]\norca orchestration worker-start ${spec} --agent antigravity --model gemini-3.8-flash --effort high`);
     assert.equal(bundled.status, 0, bundled.stderr);
     assert.match(context(bundled), /share no source file/);
@@ -186,25 +187,19 @@ test('dispatch-split-guard: a codex worker needs no ritual line; a full claude i
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('turn-guard: a leftover the user settled in an AskUserQuestion this turn is not sent back', () => {
-  const stop = (active, msg, transcript) => hook('turn-guard.cjs', { hook_event_name: 'Stop', stop_hook_active: active, last_assistant_message: msg, transcript_path: transcript });
-  assert.equal(stop(false, '# Xong\n\nĐã sửa.\n\n**Cần bạn:** đồng ý merge !67 không?').status, 0, 'a question in text is left to the rule');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tg-'));
-  try {
-    const t = path.join(dir, 't.jsonl');
-    const rec = (o) => JSON.stringify(o);
-    const leftover = '# Xong\n\nĐã merge !12 và deploy.\n\nDoc runbook còn lệch với lệnh deploy mới; bạn đã chọn để Claude sửa ở lượt sau.';
-    fs.writeFileSync(t, [rec({ type: 'user', message: { content: 'merge đi' } }),
-      rec({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'a', name: 'AskUserQuestion', input: {} }] } }),
-      rec({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'a', content: 'Your questions have been answered: "x"="sửa sau". You can now continue with these answers in mind.' }] } })].join('\n'));
-    assert.equal(stop(false, leftover, t).status, 0, 'the ask settled it');
-    fs.writeFileSync(t, [rec({ type: 'user', message: { content: 'merge đi' } }),
-      rec({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'a', content: 'The user answered: "x"="sửa sau". Read the answers carefully.' }] } })].join('\n'));
-    assert.equal(stop(false, leftover, t).status, 0, 'the other answer shape settles it too');
-    fs.writeFileSync(t, rec({ type: 'user', message: { content: 'merge đi' } }));
-    assert.equal(stop(false, leftover, t).status, 2, 'no ask this turn: sent back');
-    assert.equal(stop(true, leftover, t).status, 0, 'never twice in a row');
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+test('turn-guard: a report missing Ngoài phạm vi: or CHƯA kiểm: is sent back once; advice is never read (kaizen fixtures)', () => {
+  const stop = (active, msg) => hook('turn-guard.cjs', { hook_event_name: 'Stop', stop_hook_active: active, last_assistant_message: msg });
+  // Two sentences of advice the old prose check sent back as leftovers (kaizen 261204).
+  assert.equal(stop(false, '# Mục tiêu knowledge base\n\nWiki nội bộ thường chết vì không ai đọc thì cũng không ai phát hiện chỗ đã sai, và tài liệu lệch dần với thực tế.').status, 0);
+  assert.equal(stop(false, '# Đề xuất\n\nĐo theo mốc trước, phần đo tỷ lệ để sau.').status, 0);
+  const bare = '# Xong\n\n**Claude đã làm:**\n- Merge !12, deploy xanh.\n\nREADME của job X còn lệch.';
+  const sent = stop(false, bare);
+  assert.equal(sent.status, 2, 'a report without its fields is sent back');
+  assert.match(sent.stderr, /lacks `Ngoài phạm vi:` and `CHƯA kiểm:`/);
+  assert.equal(stop(true, bare).status, 0, 'never twice in a row');
+  const full = '# Xong\n\n**Claude đã làm:**\n- Merge !12, deploy xanh.\n\n**Ngoài phạm vi:**\n- README của job X còn lệch (trong câu hỏi cuối khối).\n\n**CHƯA kiểm:** không';
+  assert.equal(stop(false, full).status, 0, 'both fields: passes');
+  assert.equal(stop(false, '**Claude đã làm:** x\n- Ngoài phạm vi: không\n```\nCHƯA kiểm: không\n```').status, 2, 'a field inside a code block does not count');
 });
 
 test('answer-first: a mid-turn question is answered now and again in the last text', () => {
@@ -518,49 +513,6 @@ test('worker-stall: an agy worker run in a terminal has no transcript; the age o
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
-});
-
-test('turn-guard: a Cần bạn step a tool reaches is sent back once; a step only the user can do is not (kaizen fixtures)', () => {
-  const { doableStep } = require('../claude/hooks/turn-guard.cjs');
-  // Lines of three real reports that handed the user steps Claude then did itself in a minute.
-  assert.equal(doableStep('# Xong\n\n**Cần bạn:** mở POS shop 1942354734 và huỷ đơn 088f8m-0i-#1452 nếu chưa huỷ. Sau đó đóng issue [#486](https://github.com/o/r/issues/486).'), 'đóng issue');
-  assert.equal(doableStep('**Cần bạn:** trả lời Tân về mục 4: !920 đã merge.'), 'trả lời Tân');
-  assert.match(doableStep('**Cần bạn:**\n- comment lên mine_chapter#466 kết quả kiểm.'), /^comment lên mine_chapter#4/);
-  assert.equal(doableStep('**Cần bạn:** kiểm đơn #1452 trên POS đã huỷ chưa.'), 'kiểm');
-  // Steps no tool of the session reaches, and lines that are not a handoff.
-  assert.equal(doableStep('**Cần bạn:** bấm huỷ đơn trên giao diện POS (không có API ghi).'), null);
-  assert.equal(doableStep('**Cần bạn:** đăng nhập lại Lark bằng tài khoản công ty.'), null);
-  assert.equal(doableStep('**Cần bạn:** báo lỗi cho bộ phận kho khi họ gửi lại file.'), null, 'no named person');
-  assert.equal(doableStep('**Cần bạn:** đồng ý merge !67 không?'), null, 'a question in text is left to the rule');
-  assert.equal(doableStep('**Claude đã làm:** đóng issue #486 và báo Tân.'), null);
-  assert.equal(doableStep('**Cần bạn:** chọn người nhận, rồi Claude đóng issue `#486`.'), null, 'inline code cites');
-  assert.equal(doableStep('**Cần bạn:** đăng nhập lại Lark bằng tài khoản công ty, rồi báo Claude.'), null, 'reporting back to Claude');
-  assert.equal(doableStep('**Cần bạn:**\n- báo Claude khi xong'), null);
-  assert.equal(doableStep('**Cần bạn:** trả lời AskUserQuestion bên dưới.'), null, 'the ask box is no person');
-  assert.equal(doableStep('**Cần bạn:** gửi tin Zalo cho anh Dũng (Claude không có Zalo).'), null, 'a channel the session lacks');
-  assert.equal(doableStep('**Cần bạn:** mở app trên điện thoại, kiểm thông báo đã tới chưa.'), null, 'a check on a device');
-  assert.equal(doableStep('**Cần bạn:** quét mã QR trên điện thoại; xem màn hình có báo thành công.'), null);
-  assert.equal(doableStep('**Cần bạn:** xem xét đề xuất và chọn A hoặc B.'), null, 'a decision, not a read');
-  assert.equal(doableStep('**Cần bạn:** merge production branch trên giao diện Vercel (Claude không có quyền).'), null, '"pr" inside a word');
-  assert.equal(doableStep('**Cần bạn:** báo anh Dũng rằng !920 đã merge.'), 'báo anh Dũng');
-  const stop = (active, msg) => hook('turn-guard.cjs', { hook_event_name: 'Stop', stop_hook_active: active, last_assistant_message: msg });
-  const sent = stop(false, '# Xong\n\nĐã review 3 PR.\n\n**Cần bạn:** đóng issue #486.');
-  assert.equal(sent.status, 2);
-  assert.match(sent.stderr, /step a tool of yours reaches \("đóng issue"\).*AskUserQuestion/);
-  assert.equal(stop(true, '# Xong\n\n**Cần bạn:** đóng issue #486.').status, 0, 'once: the second stop goes through');
-});
-
-test('turn-guard: a step Claude says it takes is no leftover; one put off still is (kaizen fixtures)', () => {
-  const { parkedProblem } = require('../claude/hooks/turn-guard.cjs');
-  assert.equal(parkedProblem('Claude đã nhắn w11 và w12 dừng việc và gửi báo cáo phần đã làm được. Khi cả hai báo xong, ' +
-    'hoặc hết 6 phút, Claude sẽ dừng hẳn hai worker, tắt server còn sót, gỡ các worktree sạch rồi gửi báo cáo cuối.'), null);
-  assert.equal(parkedProblem('- Sẽ gỡ worktree còn sót sau khi worker release.'), null);
-  assert.ok(parkedProblem('Còn sót 2 file chưa sửa.'));
-  assert.ok(parkedProblem('Claude sẽ để phần còn sót cho phiên sau.'));
-  assert.ok(parkedProblem('Bạn sẽ thấy còn sót 2 file.'), 'only Claude\'s own step is skipped');
-  assert.ok(parkedProblem('Claude sẽ merge PR, còn sót 2 test lỗi chưa sửa.'), 'a leftover in its own clause');
-  assert.ok(parkedProblem('Claude sẽ sửa phần còn sót ở PR sau.'), 'put off to a later PR');
-  assert.ok(parkedProblem('Claude sẽ sửa phần còn sót vào ngày mai.'), 'put off to tomorrow');
 });
 
 test('watch-guard: a watcher reports at the sooner of its deadline and checkpoint, so a short deadline needs no long timeout (kaizen fixture)', () => {

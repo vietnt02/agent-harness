@@ -29,13 +29,9 @@ Builder chỉ khi user duyệt ở manifest (`stages/build.md` § 2); reviewer �
 
       Khi port logic từ view/query có sẵn, liệt kê từng điều kiện lọc và join của bản gốc trong báo cáo, kèm dòng tương ứng ở bản port.
 
-      Nếu spec hoặc câu trả lời của coordinator trái với quy tắc trong `docs/`/`AGENTS.md` của repo, báo lại một lần kèm file:dòng trước khi làm theo.
-
       Commit message phải có phần thân giải thích vì sao, kèm số liệu thật nếu quyết định dựa trên dữ liệu; tiêu đề trống ruột là chưa xong việc.
 
       Báo cáo phiên ghi vào `plans/reports/`, không vào `docs/`; runbook, smoke và test không gắn cứng mốc thời gian hay số liệu của ngày chạy — tính tại lúc chạy.
-
-      Đọc code, gửi thiết kế (hàm, luồng, ca biên, test phải chứng minh gì) qua `ask`, chờ duyệt rồi mới sửa.
 
 ## Review gì
 
