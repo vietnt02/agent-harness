@@ -9,7 +9,7 @@
  *   steps. The model never sees the permission mode itself.
  * - Stop: a final reply written in English (2026-10-12, two reports after a compaction)
  *   is sent back to be rewritten in Vietnamese (communication-style.md § Language).
- * - Stop: a report turn (`**Claude đã làm:**`) missing the report fields `Ngoài phạm vi:` or
+ * - Stop: a report turn (`**Claude đã làm:**`, or agy's `**Antigravity đã làm:**` through the bridge) missing the report fields `Ngoài phạm vi:` or
  *   `CHƯA kiểm:` (ntv-autopilot templates/report.md) is sent back once to add them. It reads fixed
  *   labels, never prose: the earlier checks that guessed a leftover, a guess or a handed-over step
  *   from Vietnamese wording sent back advice and plans, and were the most patched code here.
@@ -41,7 +41,7 @@ function isEnglishReply(text) {
 }
 
 
-// A report turn (the reply hands work back under `**Claude đã làm:**`) carries the report fields of
+// A report turn (the reply hands work back under `**Claude đã làm:**`, or `**Antigravity đã làm:**` for agy) carries the report fields of
 // ntv-autopilot templates/report.md: `Ngoài phạm vi:` (each defect left outside the block, one line, or
 // "không") and `CHƯA kiểm:` (each claim not checked, or "không"). Returns the labels missing, [] when
 // the reply is no report or carries both. Read from fixed labels at a line start, never from prose:
@@ -54,7 +54,7 @@ function reportGap(text) {
   const prose = String(text || '').replace(/```[\s\S]*?```/g, ' ').replace(/`[^`\n]*`/g, ' ');
   if (!REPORT.test(prose)) return [];
   // A field may open a list item or a table cell.
-  const lines = prose.split('\n').map((l) => l.replace(/^\s*(?:\|\s*)?(?:[-*]\s+|\d+[.)]\s+)?/, ''));
+  const lines = prose.split('\n').map((l) => l.replace(/^\s*(?:>\s*)*(?:\|\s*)?(?:[-*]\s+|\d+[.)]\s+)?/, ''));
   return FIELDS.filter((f) => !lines.some((l) => l.startsWith(`**${f}:**`) || l.startsWith(`**${f}**:`) || l.startsWith(`${f}:`)));
 }
 
