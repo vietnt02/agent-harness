@@ -105,6 +105,11 @@ test('rules-budget: the first edit to a repo with no plan naming the session is 
     fs.writeFileSync(wt, JSON.stringify({ type: 'user', message: { content: 'You are working inside Orca, a multi-agent IDE. You are a dispatched worker. Scope: x' } }) + '\n');
     assert.equal(context(hook('rules-budget.cjs', { hook_event_name: 'PreToolUse', session_id: sid('worker'), transcript_path: wt,
       tool_name: 'Write', tool_input: { file_path: path.join(repo, 'a.py'), content: 'x' } }, home)), '', 'an Orca worker');
+    const bt = path.join(home, 'b.jsonl');
+    fs.writeFileSync(bt, JSON.stringify({ type: 'user', message: { content: 'You are a worker started by Orca, the multi-agent IDE ' +
+      'you are running in. Get your task from Orca by running `orca orchestration brief --dispatch ctx_9cd36a147272`, then follow it.' } }) + '\n');
+    assert.equal(context(hook('rules-budget.cjs', { hook_event_name: 'PreToolUse', session_id: sid('brief'), transcript_path: bt,
+      tool_name: 'Write', tool_input: { file_path: path.join(repo, 'a.py'), content: 'x' } }, home)), '', 'an Orca worker started by a brief line');
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
     fs.rmSync(repo, { recursive: true, force: true });
@@ -159,6 +164,15 @@ test('agy bridge Stop: an agy coordinator report lacking fields is noted once a 
     assert.doesNotMatch(stop('sửa lỗi a.py giúp', 3, report), /report lacks/, 'once a session, not on every reply');
     const pointer = 'The full prompt was saved to "C:\\Users\\x\\AppData\\Local\\Temp\\orca-antigravity-prompts\\prompt-1796380501469-2d85c4aafd09.md". Read it.';
     assert.doesNotMatch(stop(pointer, 1, report), /report lacks/, 'a worker whose spec Orca saved to a file');
+    // Newer Orca starts a worker with one line pointing to its brief (seen on a live probe worker).
+    const brief = '<USER_REQUEST>\nYou are a worker started by Orca, the multi-agent IDE you are running in. Get your task from Orca by ' +
+      'running `orca orchestration brief --dispatch ctx_9cd36a147272`, then follow it.\n</USER_REQUEST>';
+    assert.doesNotMatch(stop(brief, 1, report), /report lacks/, 'a worker started by a brief command');
+    const dev = brief.replace('`orca ', '`orca-dev ').replace('ctx_9cd36a147272', 'ctx_Ab-9_x');
+    assert.doesNotMatch(stop(dev, 1, report), /report lacks/, 'a dev-build CLI and any Orca dispatch ID');
+    // A coordinator asking about a worker quotes the command, not Orca's opening line.
+    assert.match(stop('worker kẹt sau `orca orchestration brief --dispatch ctx_9cd36a147272`, xem giúp', 1, report),
+      /report lacks/, 'the command alone is no worker');
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
 

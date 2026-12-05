@@ -2119,6 +2119,10 @@ test('tier-c-guard: a docker write over ssh is a production write; a subagent an
     const wrapped = run([user('Please carry out this task from my Orca coordinator.\n\n<pasted_content id="d4a5">\n' +
       'You are working inside Orca, a multi-agent IDE. You are a dispatched worker.\nTask: đọc cấu hình\n</pasted_content>')]);
     assert.equal(wrapped.status, 2, 'the preamble inside a pasted block (Claude workers) is still a worker');
+    const brief = run([user('You are a worker started by Orca, the multi-agent IDE you are running in. Get your task from Orca by ' +
+      'running `orca orchestration brief --dispatch ctx_9cd36a147272`, then follow it.')]);
+    assert.equal(brief.status, 2, 'a worker Orca starts with a brief line never writes production');
+    assert.match(brief.stderr, /worker/);
     assert.equal(run([user('làm đi')]).status, 0, 'the main session after an instruction goes on');
     assert.equal(run([user('xoá image chưa?')]).status, 2, 'after a question it is asked');
     const home = path.join(tmp, 'home');
