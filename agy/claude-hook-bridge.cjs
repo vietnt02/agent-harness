@@ -231,7 +231,8 @@ function ancestorHasWorkerPreamble() {
     for (let depth = 0; depth < 8 && pid > 1; depth++) {
       const p = procs.get(pid);
       if (!p) break;
-      if (/(?:^|[/\\])agy(?:\.exe)?(?:\s|$)/i.test(p.args)) return hasWorkerPreamble(p.args);
+      // Windows prints the program path in quotes: `"C:\…\agy.exe" --model … "<first prompt>"`.
+      if (/(?:^|[/\\])agy(?:\.exe)?(?:["\s]|$)/i.test(p.args)) return hasWorkerPreamble(p.args);
       pid = p.ppid;
     }
   } catch (_) {}
