@@ -67,6 +67,14 @@ test('rules-budget: a plan write is noted for a missing field and for a method f
     fs.appendFileSync(t, read('/x/notes/principle-attack-the-premise.txt') + '\n');
     assert.deepEqual(lint.unreadMethod(['principle-attack-the-premise'], t), ['principle-attack-the-premise'], 'a file that only names it is no read');
     assert.deepEqual(lint.lintPlan(PLAN(METHOD.replace('Vấn đề: v', '**Vấn đề**: v'))), [], 'a bold label before its colon counts');
+    // Installed, the hook checks only the names method.md lists: a code name is none, an unread principle still is.
+    const map = path.join(home, '.claude', 'skills', 'ntv-autopilot', 'method.md');
+    fs.mkdirSync(path.dirname(map), { recursive: true });
+    fs.copyFileSync(path.join(REPO, 'claude', 'skills', 'ntv-autopilot', 'method.md'), map);
+    const named = (n) => PLAN(`Vấn đề: v\nPlaybook: skip: việc nhỏ\nNguyên tắc: \`${n}\` → sửa \`retry-count\``);
+    assert.match(context(write(named('principle-subtract-before-you-add'))), /names principle-subtract-before-you-add in/);
+    assert.doesNotMatch(context(write(named('principle-subtract-before-you-add'))), /retry-count/, 'a code name is no pstack file');
+    assert.equal(context(write(named('principle-fix-root-causes'))), '', 'read before: nothing to say');
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
 

@@ -23,7 +23,7 @@ all of them:
 - Cursor's `/loop` and a polling watcher: `~/.claude/scripts/watch.sh`.
 - A choice put to the user (a tradeoffs table, options) becomes one recommendation with its reason
   (`CLAUDE.md` § Who decides what); a step that runs `arena`, `swarm` or `interrogate` runs it only
-  when the user named it.
+  when the user named it, except the arena steps of `eval` (its row).
 - Opening a PR and its body: the repo's own PR/MR template; force push only as tier C.
 
 ## Playbooks (`skills/poteto-mode/playbooks/<name>.md`)
@@ -36,7 +36,7 @@ all of them:
 | `autopilot-stack` | autopilot-full without the merge. build and verify prs for the operator to review and land, stacking a pr only on a pr it builds on. | không dùng: `stages/ship.md` (ship theo đợt) |
 | `babysit` | drive a pr or a stack to merge-ready: conflicts, review threads, ci. | không dùng: `stages/ship.md` |
 | `bug-fix` | reproduce a defect, root-cause it, and fix with runtime evidence. | dùng kèm ghi đè: subagent viết code → worker Orca (`stages/build.md` § 2); `/loop` → `watch.sh`; driver/`deslop` không có → `skip:`; "Opening a PR" → template PR/MR của repo |
-| `eval` | test how a skill or prompt change affects agent behavior, blinded. | dùng kèm ghi đè: chi phí chạy nằm trong trần của plan (`CLAUDE.md` § Verification) |
+| `eval` | test how a skill or prompt change affects agent behavior, blinded. | dùng kèm ghi đè: các bước `arena` của eval (Phase B, C) chạy khi plan có eval, trong trần chi phí của plan (`CLAUDE.md` § Verification); ngoài eval, arena chỉ khi user gọi |
 | `feature` | new or changed behavior, built from a named data shape. | dùng kèm ghi đè: arena chỉ khi user gọi; subagent viết code → worker Orca; không force push nhánh đã mở PR |
 | `hillclimb` | sustained, scientific improvement of one metric against a target, looping hypotheses with before/after measurement and one commit per accepted win. | dùng kèm ghi đè: như perf-issue |
 | `investigation` | a read-only question. how does x work, why was y built this way, are we sure. | dùng |

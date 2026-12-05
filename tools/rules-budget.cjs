@@ -51,7 +51,7 @@ const SKILL_BUDGETS = {
   'stages/report.md': 1600,
   'modes/unattended.md': 900,
   'lessons.md': 3800,
-  'method.md': 20100,
+  'method.md': 20300,
   'templates/plan.md': 1100,
   'templates/spec.md': 1100,
   'templates/review-brief.md': 1100,
