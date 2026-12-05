@@ -2,8 +2,8 @@
 /**
  * pstack-map.cjs - keeps claude/skills/ntv-autopilot/method.md in step with the pstack plugin: lists
  * every playbook or skill the plugin has and method.md does not (a pstack update added it), and every
- * row method.md has that the plugin lacks (removed or renamed), and installed text other than the
- * text method.md pins a digest of. Run in each Claude Code config after installing or updating
+ * row method.md has that the plugin lacks (removed or renamed), and installed files other than the
+ * ones method.md pins a digest of. Run in each Claude Code config after installing or updating
  * (ntv-autopilot adapters/pstack.md).
  *
  *   node tools/pstack-map.cjs [<plugin root>]   default: the install of this config; exit 1 on drift
@@ -38,26 +38,28 @@ function drift(root, methodText = fs.readFileSync(METHOD, 'utf8')) {
   };
 }
 
-// A digest of the text agents read: every .md under <root>/skills, by path, line ends normalised so a
-// CRLF checkout matches an LF one. pstack does not bump its version on every change, so the version
-// is no key for "the text method.md was reviewed against".
+// Files the OS or Claude Code may add inside an install; not pstack's.
+const NOT_PSTACK = new Set(['.in_use', '.DS_Store', 'Thumbs.db', 'desktop.ini']);
+
+// A digest of every file of the plugin (skills, playbooks, their scripts, docs/harness/claude-code.md,
+// agents, manifests), by path, CRLF read as LF so a Windows checkout matches a macOS one. pstack does
+// not bump its version on every change, so the version is no key for "what method.md was reviewed against".
 function contentDigest(root) {
-  const base = path.join(root, 'skills');
   const files = [];
   const walk = (dir) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const p = path.join(dir, e.name);
       if (e.isDirectory()) walk(p);
-      else if (e.name.endsWith('.md')) files.push(path.relative(base, p).split(path.sep).join('/'));
+      else if (!NOT_PSTACK.has(e.name)) files.push(path.relative(root, p).split(path.sep).join('/'));
     }
   };
-  walk(base);
+  walk(root);
   const h = crypto.createHash('sha256');
-  for (const f of files.sort()) h.update(`${f}\0${fs.readFileSync(path.join(base, f), 'utf8').replace(/\r\n/g, '\n')}\0`);
+  for (const f of files.sort()) h.update(`${f}\0${fs.readFileSync(path.join(root, f), 'latin1').replace(/\r\n/g, '\n')}\0`, 'latin1');
   return h.digest('hex').slice(0, 12);
 }
 
-// The installed text against the digest method.md pins (`content \`<12 hex>\``); null when they match.
+// The installed plugin against the digest method.md pins (`content \`<12 hex>\``); null when they match.
 function contentGap(root, methodText = fs.readFileSync(METHOD, 'utf8')) {
   const pin = (String(methodText).match(/content `([0-9a-f]{12})`/) || [])[1];
   const have = contentDigest(root);

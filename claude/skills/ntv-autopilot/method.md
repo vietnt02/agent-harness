@@ -1,6 +1,6 @@
 # Method: pstack map
 
-Every playbook, principle and skill of pstack (plugin `pstack@cursor-plugins`, version `0.15.51`, commit `a19705b`, content `cd1c9a036c6a`), with
+Every playbook, principle and skill of pstack (plugin `pstack@cursor-plugins`, version `0.15.51`, commit `a19705b`, content `bbd3b86aadfe`), with
 whether this harness uses it. Read the file itself, verbatim, at the moment it applies: the paths are
 inside the plugin, whose install folder `node ~/.claude/scripts/pstack-path.cjs` prints. Almost every
 pstack skill cannot be invoked as a skill (`disable-model-invocation`): open it with Read. A playbook or

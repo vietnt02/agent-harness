@@ -245,7 +245,19 @@ test('pstack map: every row has a status; a playbook or skill the plugin adds, o
     assert.equal(map.contentGap(root, pinned), null, 'the pinned text');
     fs.writeFileSync(why, 'line one\r\nline two\r\n');
     assert.equal(map.contentGap(root, pinned), null, 'a CRLF checkout of the same text');
+    fs.writeFileSync(path.join(root, '.DS_Store'), 'os');
+    assert.equal(map.contentGap(root, pinned), null, 'a file the OS adds');
     fs.writeFileSync(why, 'line one\nline two, reworded\n');
     assert.match(map.contentGap(root, pinned), /installed pstack text [0-9a-f]{12} .*, method\.md pins [0-9a-f]{12}/, 'a text-only change');
+    fs.writeFileSync(why, 'line one\nline two\n');
+    fs.mkdirSync(path.join(root, 'docs', 'harness'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'docs', 'harness', 'claude-code.md'), 'Task -> Agent\n');
+    assert.match(map.contentGap(root, pinned) || '', /installed pstack/, 'a change outside skills/ (the Claude Code adapter)');
+    // The CLI reads only the config it runs in: one with no install fails, naming it.
+    const empty = path.join(root, 'empty-config');
+    fs.mkdirSync(empty);
+    const cli = spawnSync(process.execPath, [path.join(REPO, 'tools', 'pstack-map.cjs')], { encoding: 'utf8', env: { ...process.env, CLAUDE_CONFIG_DIR: empty } });
+    assert.equal(cli.status, 1);
+    assert.match(cli.stderr, /no pstack@cursor-plugins in .*empty-config/);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
