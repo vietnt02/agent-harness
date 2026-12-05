@@ -596,16 +596,21 @@ test('11. install warns when ~/.claude lacks pstack or has it disabled, and is s
   const none = runInstall(home);
   assert.strictEqual(none.status, 0, none.stderr);
   assert.deepStrictEqual(warning(none.stdout).length, 1, none.stdout);
-  assert.match(warning(none.stdout)[0], /chưa cài: claude plugin marketplace add cursor\/plugins, rồi claude plugin install pstack@cursor-plugins/);
+  assert.match(warning(none.stdout)[0], /chưa cài: claude plugin marketplace add cursor\/plugins, rồi claude plugin install pstack@cursor-plugins --scope user/);
+  // An Orca session points CLAUDE_CONFIG_DIR at its profile, whose changes never reach ~/.claude.
+  assert.match(warning(none.stdout)[0], /không đặt CLAUDE_CONFIG_DIR \(bash: env -u CLAUDE_CONFIG_DIR <lệnh>\)/);
 
   // The record Claude Code writes on install (shape of a real installed_plugins.json).
   const plugins = path.join(home, '.claude', 'plugins');
   fs.mkdirSync(plugins, { recursive: true });
-  fs.writeFileSync(path.join(plugins, 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: {
-    'pstack@cursor-plugins': [{ scope: 'user', installPath: path.join(plugins, 'cache', 'cursor-plugins', 'pstack', '0.15.51'), version: '0.15.51' }],
+  const record = (scope) => fs.writeFileSync(path.join(plugins, 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: {
+    'pstack@cursor-plugins': [{ scope, installPath: path.join(plugins, 'cache', 'cursor-plugins', 'pstack', '0.15.51'), version: '0.15.51' }],
   } }));
+  record('project');
+  assert.match(warning(runInstall(home).stdout)[0] || '', /chưa cài/, 'a project-scope install is not the user\'s');
+  record('user');
   const off = runInstall(home);
-  assert.match(warning(off.stdout)[0] || '', /chưa bật: claude plugin enable pstack@cursor-plugins/, off.stdout);
+  assert.match(warning(off.stdout)[0] || '', /chưa bật: claude plugin enable pstack@cursor-plugins --scope user/, off.stdout);
 
   const settingsPath = path.join(home, '.claude', 'settings.json');
   const settings = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
