@@ -193,13 +193,17 @@ test('agy bridge: an agy parent process whose arguments carry the brief line mar
     const brief = 'You are a worker started by Orca, the multi-agent IDE you are running in. Get your task from Orca by running ' +
       '`orca orchestration brief --dispatch ctx_9cd36a147272`, then follow it.';
     // The fake agy runs the bridge as its child, the way agy runs a hook; the brief line sits in agy's own arguments.
-    const child = "const r=require('child_process').spawnSync(process.execPath,[process.argv[1],'Stop'],{input:process.env.BRIDGE_INPUT,encoding:'utf8'});process.stdout.write(r.stdout||'')";
+    const child = "const r=require('child_process').spawnSync(process.execPath,[process.argv[1],'Stop'],{input:process.env.BRIDGE_INPUT,encoding:'utf8'});" +
+      "process.stdout.write(r.stdout||'');process.stderr.write(r.stderr||String(r.error||''));process.exitCode=r.status===null?1:r.status";
+    const cid = `p-${Math.random().toString(36).slice(2, 8)}`;
     const r = spawnSync(agy, ['-e', child, path.join(REPO, 'agy', 'claude-hook-bridge.cjs'), brief], {
       encoding: 'utf8', timeout: 60000,
       env: { ...process.env, HOME: home, USERPROFILE: home, TMPDIR: tmp, TEMP: tmp, TMP: tmp,
-        BRIDGE_INPUT: JSON.stringify({ transcriptPath: t, conversationId: `p-${Math.random().toString(36).slice(2, 8)}`, terminationReason: 'NO_TOOL_CALL' }) } });
+        BRIDGE_INPUT: JSON.stringify({ transcriptPath: t, conversationId: cid, terminationReason: 'NO_TOOL_CALL' }) } });
     assert.equal(r.status, 0, r.stderr);
     assert.doesNotMatch(r.stdout, /report lacks/, 'a worker by its agy process');
+    const state = JSON.parse(fs.readFileSync(path.join(tmp, `agy-hook-state-${cid}.json`), 'utf8'));
+    assert.equal(state.mode, 'worker', 'the bridge ran and saved the session as a worker');
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
 
