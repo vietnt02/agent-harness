@@ -10,12 +10,12 @@ source: 2 phiên (2 worker rà chỉ-đọc dữ liệu; 1 worker dựng, so cù
 
 # gemini-carbon
 
-Không còn là mặc định: chỉ làm **worker** khi user chỉ định (`SKILL.md` § 2).
+Không còn là mặc định: chỉ làm **worker** khi user chỉ định (`stages/build.md` § 2).
 
 ## Giao gì / Không giao gì
 
 - **Giao:** Task user chỉ định.
-- **Không giao / Điểm yếu:** Cùng spec với hydrogen: chậm hơn mà PR còn lỗi làm sập mọi lượt chạy thật, ba lỗi chặn merge, phải đóng PR. Không giao chặng rà chỉ-đọc (việc của subagent rà, `SKILL.md` § 1): không có kế hoạch duyệt trước thì dò rộng ra ngoài đích spec nêu, mỗi lượt nghĩ lâu, viết lại nhiều lần lệnh `python3 -c` hỏng dấu nháy. Không làm reviewer, trừ khi user chỉ định (`SKILL.md` § 2).
+- **Không giao / Điểm yếu:** Cùng spec với hydrogen: chậm hơn mà PR còn lỗi làm sập mọi lượt chạy thật, ba lỗi chặn merge, phải đóng PR. Không giao chặng rà chỉ-đọc (việc của subagent rà, `stages/build.md` § 1): không có kế hoạch duyệt trước thì dò rộng ra ngoài đích spec nêu, mỗi lượt nghĩ lâu, viết lại nhiều lần lệnh `python3 -c` hỏng dấu nháy. Không làm reviewer, trừ khi user chỉ định (`stages/build.md` § 2).
 
 ## Phải nói rõ trong spec — câu chèn sẵn vào `--spec`
 

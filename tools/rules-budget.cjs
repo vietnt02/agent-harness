@@ -5,6 +5,8 @@
  * line cap only made sentences denser; an ambiguous rule is reworded, never added to (ntv-kaizen).
  * CI checks the tracked copy (tests/hooks.test.cjs), so an over-budget file never merges. The
  * user's own ~/.claude/rules/mine/*.md hold no budget.
+ * The files of the ntv-autopilot lifecycle skill are loaded one stage at a time, so each has its own
+ * cap (SKILL_BUDGETS): set at its size when the skill was split, so a sentence added is one replaced.
  *
  *   node tools/rules-budget.cjs [<repo>/claude]   prints each file over budget, exits 1 if any
  */
@@ -37,7 +39,46 @@ function overBudget(claudeDir) {
   return out;
 }
 
-module.exports = { overBudget, BUDGETS, NEW_FILE_CHARS, TOTAL_CHARS };
+const SKILL_DIR = 'skills/ntv-autopilot';
+const SKILL_BUDGETS = {
+  'SKILL.md': 4000,
+  'stages/frame.md': 1800,
+  'stages/design.md': 1500,
+  'stages/plan.md': 9300,
+  'stages/build.md': 21800,
+  'stages/review.md': 5600,
+  'stages/ship.md': 2300,
+  'stages/report.md': 1400,
+  'modes/unattended.md': 400,
+  'lessons.md': 3400,
+  'adapters/orca.md': 5400,
+  'adapters/antigravity.md': 5700,
+  'adapters/models/gemini-argon.md': 2300,
+  'adapters/models/gemini-carbon.md': 1300,
+  'adapters/models/gemini-hydrogen.md': 2000,
+  'adapters/models/gemini-neon.md': 1900,
+  'adapters/models/gpt-luna.md': 1900,
+  'adapters/models/gpt-sol.md': 2200,
+  'adapters/models/gpt-terra.md': 1900,
+};
+const NEW_SKILL_FILE_CHARS = 6000;
+
+// "<path> n/budget" for each .md file of the lifecycle skill over its cap; [] when all fit.
+function overSkillBudget(claudeDir) {
+  const root = path.join(claudeDir, ...SKILL_DIR.split('/'));
+  const walk = (d) => {
+    let ents = [];
+    try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch (_) { return []; }
+    return ents.flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : e.name.endsWith('.md') ? [path.join(d, e.name)] : []));
+  };
+  return walk(root).map((f) => {
+    const rel = path.relative(root, f).split(path.sep).join('/');
+    return { rel, n: fs.readFileSync(f, 'utf8').length, budget: SKILL_BUDGETS[rel] ?? NEW_SKILL_FILE_CHARS };
+  }).filter((x) => x.n > x.budget).map((x) => `${SKILL_DIR}/${x.rel} ${x.n}/${x.budget}`).sort();
+}
+
+module.exports = { overBudget, overSkillBudget, BUDGETS, NEW_FILE_CHARS, TOTAL_CHARS, SKILL_BUDGETS, NEW_SKILL_FILE_CHARS };
 if (require.main !== module) return;
-const over = overBudget(process.argv[2] || path.join(__dirname, '..', 'claude'));
+const claudeDir = process.argv[2] || path.join(__dirname, '..', 'claude');
+const over = [...overBudget(claudeDir), ...overSkillBudget(claudeDir)];
 if (over.length) { process.stdout.write(`over budget: ${over.join(', ')}\n`); process.exit(1); }

@@ -11,13 +11,13 @@ source: 1 phiên (2 worker, 5 commit) + kinh nghiệm user
 
 # gpt-sol
 
-Builder chỉ khi user duyệt ở manifest (`SKILL.md` § 2); reviewer đường nhạy cảm khi chọn Codex (`SKILL.md` § 4). Spawn: `--agent codex --model <slug> --effort high` (`~/.codex/models_cache.json`).
+Builder chỉ khi user duyệt ở manifest (`stages/build.md` § 2); reviewer đường nhạy cảm khi chọn Codex (`stages/review.md`). Spawn: `--agent codex --model <slug> --effort high` (`~/.codex/models_cache.json`).
 
 ## Giao gì / Không giao gì
 
 - **Giao:** Backend, pipeline, SQL, dbt vừa–lớn; phản biện spec, bắt PII, sửa nhanh.
 - **Chưa đo:** có tự dừng trước khi hết checklist như terra không.
-- **Không giao:** UI/UX; task dài (context 272K, chia worker, `SKILL.md` § 2).
+- **Không giao:** UI/UX; task dài (context 272K, chia worker, `stages/build.md` § 2).
 
 ## Phải nói rõ trong spec
 
@@ -39,4 +39,4 @@ Builder chỉ khi user duyệt ở manifest (`SKILL.md` § 2); reviewer đườn
 
 ## Review gì
 
-Reviewer độc lập (`SKILL.md` § 4); soát input, PII, DDL lock, backfill, LATERAL, pagination, watermark, mốc giờ.
+Reviewer độc lập (`stages/review.md`); soát input, PII, DDL lock, backfill, LATERAL, pagination, watermark, mốc giờ.

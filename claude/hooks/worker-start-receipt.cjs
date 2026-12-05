@@ -4,8 +4,8 @@
  * worker-start`, read the new dispatch back from Orca (`worker-show`), whatever the command filtered
  * out of its own output. Registered on both events: a call that exits non-zero (`ok:false`, a
  * `jq -e` check) fires PostToolUseFailure, with the output in `error`.
- * - failed or a lastError: print it with the lines of ~/.claude/skills/ntv-orca/ that mention it, so
- *   the guide is read before any guess or `**Cần bạn:**` (ntv-orca references/orca.md, Khi có sự cố).
+ * - failed or a lastError: print it with the lines of ~/.claude/skills/ntv-autopilot/ that mention it, so
+ *   the guide is read before any guess or `**Cần bạn:**` (ntv-autopilot adapters/orca.md, Khi có sự cố).
  * - otherwise: remind that a receipt is a claim; the worker's terminal shows whether it took the spec.
  * - no dispatch id, or Orca unreachable: say so, and how to read the run instead.
  * - an antigravity worker: every running Orca agy chat server (`agy_acp_server`) must find
@@ -23,7 +23,7 @@
  * never an ask to the user. A send to a worker whose terminal is released does not fail: Orca reopens
  * it as a new dispatch on the same worktree (`delivery=reopened`, its id in `dispatchId=`) launched
  * without `--model` or `--effort`, so the reminder, read from the send's own output, says to stop that
- * dispatch and start the task again with its model (ntv-orca references/orca.md). Output with no delivery (filtered)
+ * dispatch and start the task again with its model (ntv-autopilot adapters/orca.md). Output with no delivery (filtered)
  * falls back to the addressed worker's state; a finished one whose terminal went to a follow-up shows no
  * release, so a dispatch now active on its worktree in another terminal (`worker-list`) is the reopened one.
  * The new dispatch is `.result.dispatchId` of the receipt: other ids in the output (a dispatch the
@@ -35,7 +35,7 @@ const path = require('path');
 const os = require('os');
 const { orcaDataDir, samePath, toSlash } = require('./lib/platform.cjs');
 
-const GUIDE = path.join(os.homedir(), '.claude', 'skills', 'ntv-orca');
+const GUIDE = path.join(os.homedir(), '.claude', 'skills', 'ntv-autopilot');
 // A dispatch the command really runs (not the words inside a quoted string or a heredoc): the
 // parser dispatch-split-guard judges with.
 const { workerStarts } = require('./dispatch-split-guard.cjs');
@@ -64,7 +64,7 @@ function guideLines(error) {
   for (const key of [...pieces.map((p) => p.slice(0, 40)), error.slice(0, 20)]) {
     let out = '';
     try { out = run('grep', ['-rnF', '--include=*.md', '-e', key, GUIDE]); } catch (_) { continue; }
-    const lines = out.split('\n').filter(Boolean).map((l) => l.replace(GUIDE + '/', 'ntv-orca/').replace(GUIDE + '\\', 'ntv-orca/'));
+    const lines = out.split('\n').filter(Boolean).map((l) => l.replace(GUIDE + '/', 'ntv-autopilot/').replace(GUIDE + '\\', 'ntv-autopilot/'));
     const row = (l) => /^[^:]+:\d+:\|/.test(l);
     if (lines.length) return [...lines.filter(row), ...lines.filter((l) => !row(l))].slice(0, 3).map((l) => l.slice(0, 260));
   }
@@ -81,7 +81,7 @@ function describe(dispatch) {
   }
   const head = `${dispatch}: state=${w.state}, stage=${w.stage}, lastError="${w.lastError || ''}". ` +
     `Trước hết đọc ${read} (agent đã nhận spec? đang chạy?).`;
-  if (!w.lastError) return `${head} Không có lastError: đọc ${read} và bảng Khi có sự cố trong references/orca.md của ntv-orca trước khi kết luận.`;
+  if (!w.lastError) return `${head} Không có lastError: đọc ${read} và bảng Khi có sự cố trong adapters/orca.md của ntv-autopilot trước khi kết luận.`;
   const refs = guideLines(w.lastError);
   return refs.length
     ? `${head} Guide nhắc tới lỗi này, đọc các dòng sau trước mọi bước khác (kể cả trước khi hỏi user):\n${refs.map((r) => `    ${r}`).join('\n')}`
@@ -260,7 +260,7 @@ function worktreeArg(id) {
 }
 
 const restart = (worktree) => 'rồi giao lại bằng `worker-start --spec-file` (spec cũ, nội dung tin, câu kiểm hộp thư) kèm ' +
-  `${worktreeArg(worktree)}, \`--agent\`, \`--model\`, \`--effort\` chọn theo ntv-orca § 2, vì launch của dispatch mở lại là null (ntv-orca references/orca.md).`;
+  `${worktreeArg(worktree)}, \`--agent\`, \`--model\`, \`--effort\` chọn theo ntv-autopilot stages/build.md § 2, vì launch của dispatch mở lại là null (ntv-autopilot adapters/orca.md).`;
 
 // The reminders for a send: one per dispatch its output says Orca reopened; then one per addressed worker
 // (`show` reads its state): released while the output shows no delivery at all (filtered), or not finished.
@@ -346,7 +346,7 @@ function watchLines(ids, launch = '') {
     return `Theo dõi treo cho ${d}: \`~/.claude/scripts/watch.sh --once --check "${w}" --ok done --wait running\`, rồi ` +
       'cùng lệnh bỏ `--once`, thêm `--deadline <thời lượng tới giờ đã hẹn user + biên, vd 2h30m> --every 120 --checkpoint 3000 --why-wait ' +
       '"worker đang làm, coordinator không làm thay"`, chạy background với `timeout: 3300000` (mặc định 30 phút ngắn hơn checkpoint 50 phút). `stale` là tín hiệu để đọc `worker-read` ' +
-      'hai lần cách vài phút, không phải để dừng hay chạy lại worker (ntv-orca § 3).';
+      'hai lần cách vài phút, không phải để dừng hay chạy lại worker (ntv-autopilot stages/build.md § 3).';
   });
 }
 

@@ -6,27 +6,27 @@
  * its description, or in visible text of this turn) listing each task with the files it touches,
  * `Track: w17 ← sửa chốt [gui/chot.py, giao_dien.py] | tắt backend [app.py]`, whose tasks share no
  * source file, or whose one task spans ≥3 top-level roots: separate tracks for separate workers next
- * time (skills/ntv-orca/SKILL.md § 2, Song song). Test, doc, plan and fixture files never link
+ * time (skills/ntv-autopilot/stages/build.md § 2, Song song). Test, doc, plan and fixture files never link
  * tasks. `(serial: <lý do>)` on the line silences it when one of the user's last 10 prompts asks for
  * serial work ("chạy serial", "làm tuần tự"; not a complaint, a negation, a question or "serial
- * number"); memory pressure is no reason (ntv-orca § 2: serial only when the user says). No
+ * number"); memory pressure is no reason (ntv-autopilot stages/build.md § 2: serial only when the user says). No
  * `Track:` line, or a command whose every worker-start is `--retry-of`: nothing said.
  * Said once (lib/block-once.cjs; the same command run again passes): an antigravity worker started
- * without `--effort` (`--retry-of` included: agy then runs Medium, not the High ntv-orca § 2 (Chọn
+ * without `--effort` (`--retry-of` included: agy then runs Medium, not the High ntv-autopilot stages/build.md § 2 (Chọn
  * model) requires; `--terminal` reuses a running agy), and a claude worker whose `--model` is not a
  * bare alias (opus, sonnet, fable, haiku): a full id outside Orca's catalog drops the worker's
- * `Approve for me` permission mode (ntv-orca references/orca.md).
+ * `Approve for me` permission mode (ntv-autopilot adapters/orca.md).
  * A new spec (a dispatch's `--spec`/`--spec-file`, or a `task-create`) that never asks the worker to run
  * `orca orchestration check --peek` (a negated mention does not count) gets a nudge: before Orca 1.4.249
  * a Chat worker saw a coordinator's `send` only after its turn ended, and on another agent or version
  * it may still, so the spec's inbox check is what makes a correction land mid-turn everywhere. A `--task` dispatch brings a Task whose
  * spec `task-create` brought; a `--agent codex` worker is not judged (its sandbox refuses the Orca CLI,
- * ntv-orca § 2); a spec this hook cannot read (`$var` path, stdin) is not judged.
+ * ntv-autopilot stages/build.md § 2); a spec this hook cannot read (`$var` path, stdin) is not judged.
  * Only a simple command that runs `worker-start` is a dispatch, not the words inside a quoted string.
  * `worker-start --help` is not a dispatch.
  * A spec or message the coordinator hands a worker (`worker-start`, `task-create`, `send`, `reply`,
  * `dispatch`) that holds a Lark or n8n production write is blocked: a worker only scouts, builds the
- * command and dry-runs it; the coordinator runs it (ntv-orca § 1). A write is a
+ * command and dry-runs it; the coordinator runs it (ntv-autopilot stages/build.md § 1). A write is a
  * `lark-cli <domain> +<shortcut>` whose name holds no read verb (get, list, search…), a bare
  * `+<object>-<write verb>`, `lark-cli api POST|PUT|PATCH|DELETE`, or an n8n tool that changes or
  * runs a workflow (`n8n_create_*`, `n8n_update_*`, `n8n_delete_*`, `n8n_test_*`, `n8n_autofix_*`).
@@ -115,7 +115,7 @@ function userAskedSerial(lines) {
     return /^(serial|tuần tự)$/.test(clause) || /(chạy|làm|giao|dispatch|để)\s+(\S+\s+){0,3}(serial|tuần tự)/.test(clause);
   }));
 }
-// `(serial: …)` on the line, backed by the user's request (ntv-orca § 2: serial only when the user says).
+// `(serial: …)` on the line, backed by the user's request (ntv-autopilot stages/build.md § 2: serial only when the user says).
 const serialOk = (line, ctx) => /\(serial:\s*\S/.test(line) && ctx.serial();
 
 // The command with heredoc bodies and comment lines dropped (they are not commands), and its
@@ -371,7 +371,7 @@ function verdict(lines, input, ctx, { advisory = false } = {}) {
     if (roots) {
       return `\`${line.trim()}\` gives a task files under ${roots.join(', ')}: name each file group as its own ` +
         'task (`| task [files]`), so unrelated groups go to separate workers, each on its own branch; the ' +
-        'coordinator merges them into an integration branch and runs the shared tests there (ntv-orca § 2, Song song). ' +
+        'coordinator merges them into an integration branch and runs the shared tests there (ntv-autopilot stages/build.md § 2, Song song). ' +
         'Groups that truly edit one shared source file list that file in each group, and stay one track. ' +
         'A shared test, doc, plan or fixture file does not link groups. The worker starts as given; split the next ' +
         'dispatch if the groups are truly independent.';
@@ -379,7 +379,7 @@ function verdict(lines, input, ctx, { advisory = false } = {}) {
     const split = unrelatedTasks(line, ctx);
     if (split.length) {
       return `\`${line.trim()}\` bundles tasks that share no source file (${split.join(', ')}): give each its own ` +
-        'worker, dispatched now (ntv-orca § 2, Song song); shared test, doc, plan or fixture files do not count. Only the ' +
+        'worker, dispatched now (ntv-autopilot stages/build.md § 2, Song song); shared test, doc, plan or fixture files do not count. Only the ' +
         'user\'s request for serial work keeps them together, written on the line as ' +
         '`(serial: <lý do>)`. The worker starts as given; this is a hint for the next split.' + serialNote;
     }
@@ -417,14 +417,14 @@ process.stdin.on('end', () => {
     if (writes.length && !workerSession(head) && !prodWriteAllowed(command, lines)) {
       process.stderr.write(`dispatch-split-guard: this hands a worker a production write (\`${writes[0].slice(0, 160)}\`). ` +
         'A worker only scouts, builds the command and runs it with `--dry-run`, then reports the output; the coordinator ' +
-        'runs it for real and reads it back (ntv-orca § 1). Mark each such line `--dry-run`, or say the ' +
+        'runs it for real and reads it back (ntv-autopilot stages/build.md § 1). Mark each such line `--dry-run`, or say the ' +
         'worker must not run it. The user asked for this worker to write: add a `# Prod-write: "<their sentence>"` line.\n');
       process.exit(2);
     }
     const starts = workerStarts(command);
     if (newSpecs(command, cwd).some((spec) => spec !== null && !readsInbox(spec))) {
       notes.push('the spec never asks the worker to read its inbox mid-turn, so a correction may land only after its ' +
-        'turn (ntv-orca § 2, references/orca.md). If you need to steer it, `send` the line: "chạy `orca orchestration check --peek` ' +
+        'turn (ntv-autopilot stages/build.md § 2, ntv-autopilot adapters/orca.md). If you need to steer it, `send` the line: "chạy `orca orchestration check --peek` ' +
         'trước mỗi commit, trước lệnh dài và sau khoảng mỗi 10 lệnh; có tin mới của coordinator thì làm theo trước".');
     }
     if (!starts.segs.length) say();
@@ -433,13 +433,13 @@ process.stdin.on('end', () => {
     const model = unpinnedClaudeModel(command, starts);
     if (model && firstTime(sessionId, 'dispatch-split-guard-model', command)) {
       process.stderr.write(`dispatch-split-guard: a claude worker takes a bare alias (\`--model opus\`, sonnet, ` +
-        `fable, haiku), not \`${model}\` (ntv-orca references/orca.md): an id outside Orca's catalog drops the worker's ` +
+        `fable, haiku), not \`${model}\` (ntv-autopilot adapters/orca.md): an id outside Orca's catalog drops the worker's ` +
         `\`Approve for me\` mode.${again(sessionId)}\n`);
       process.exit(2);
     }
     if (missingEffort(starts) && firstTime(sessionId, 'dispatch-split-guard-effort', command)) {
       process.stderr.write('dispatch-split-guard: an antigravity worker needs a bare slug plus `--effort`, ' +
-        'its `agy models` row minus the `-low|-medium|-high|-xhigh` suffix (ntv-orca references/orca.md); without it agy ' +
+        'its `agy models` row minus the `-low|-medium|-high|-xhigh` suffix (ntv-autopilot adapters/orca.md); without it agy ' +
         `runs Medium. A model with one level gets exactly that level (\`agy models\`).${again(sessionId)}\n`);
       process.exit(2);
     }

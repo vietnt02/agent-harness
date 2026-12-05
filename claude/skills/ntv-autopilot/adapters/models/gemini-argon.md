@@ -10,12 +10,12 @@ source: 2 phiên (3 PR repo Python, worker và reviewer cùng model; 4 lượt r
 
 # gemini-argon
 
-Làm **Coordinator** khi user mở `agy` trực tiếp (`../antigravity.md`); làm worker hay reviewer chỉ khi user chỉ định. Builder chọn theo `SKILL.md` § 2, reviewer khi chọn agy (`SKILL.md` § 4) là `gemini-hydrogen`, đường nhạy cảm `gemini-neon`.
+Làm **Coordinator** khi user mở `agy` trực tiếp (`../antigravity.md`); làm worker hay reviewer chỉ khi user chỉ định. Builder chọn theo `stages/build.md` § 2, reviewer khi chọn agy (`stages/review.md`) là `gemini-hydrogen`, đường nhạy cảm `gemini-neon`.
 
 ## Giao gì / Không giao gì
 
-- **Giao (khi user chỉ định):** Review diff theo Scope và Nghiệm thu (`SKILL.md` § 4); research cần context lớn (tài liệu ngoài, nhiều nguồn); task backend cần đọc kỹ plan, bắt lỗi plan qua `ask` và sửa gọn trong một vòng.
-- **Không giao / Điểm yếu:** Làm worker hay viết thừa (bí danh, nhận nhiều kiểu đầu vào, nhánh dự phòng chết, `except Exception` nuốt lỗi), lọt ca biên (`None`, thiếu config, lỗi ghi đĩa) và thêm khoá ngoài hợp đồng. Làm reviewer dễ dãi (PASS sớm, sót lỗi chặn merge) và có thể bịa dòng log hoặc đường dẫn file; khi spec giữ đúng phạm vi reviewer (`SKILL.md` § 4) thì mọi lượt đều bắt lỗi chặn merge thật, kèm `file:dòng` và số đo.
+- **Giao (khi user chỉ định):** Review diff theo Scope và Nghiệm thu (`stages/review.md`); research cần context lớn (tài liệu ngoài, nhiều nguồn); task backend cần đọc kỹ plan, bắt lỗi plan qua `ask` và sửa gọn trong một vòng.
+- **Không giao / Điểm yếu:** Làm worker hay viết thừa (bí danh, nhận nhiều kiểu đầu vào, nhánh dự phòng chết, `except Exception` nuốt lỗi), lọt ca biên (`None`, thiếu config, lỗi ghi đĩa) và thêm khoá ngoài hợp đồng. Làm reviewer dễ dãi (PASS sớm, sót lỗi chặn merge) và có thể bịa dòng log hoặc đường dẫn file; khi spec giữ đúng phạm vi reviewer (`stages/review.md`) thì mọi lượt đều bắt lỗi chặn merge thật, kèm `file:dòng` và số đo.
 
 ## Phải nói rõ trong spec — câu chèn sẵn vào `--spec`
 
@@ -32,4 +32,4 @@ Làm **Coordinator** khi user mở `agy` trực tiếp (`../antigravity.md`); l�
 ## Review gì
 
 - **Khi làm worker:** cắt nhánh dự phòng thừa, `except Exception` nuốt lỗi, khoá ngoài hợp đồng; kiểm test cho từng ca biên.
-- **Khi làm reviewer:** spec reviewer bắt dán nguyên findings kèm output thô (`tail` log) và `file:dòng`. Coordinator tự đọc diff tới SHA sẽ merge và đối chiếu ít nhất một bằng chứng với nguồn thật (`SKILL.md` § 4).
+- **Khi làm reviewer:** spec reviewer bắt dán nguyên findings kèm output thô (`tail` log) và `file:dòng`. Coordinator tự đọc diff tới SHA sẽ merge và đối chiếu ít nhất một bằng chứng với nguồn thật (`stages/review.md`).
