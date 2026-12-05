@@ -14,7 +14,7 @@ Không dùng ở vai nào (user chốt: không đủ năng lực), kể cả rev
 
 ## Giao gì / Không giao gì
 
-- **Giao:** Backend, pipeline, SQL, schema gọn một lượt (lọc báo cáo, sửa text, pagination, chống race); giữ kỷ luật tầng C. Task nhạy cảm (thư, hoá đơn, công nợ) cần thiết kế của coordinator và hai reviewer (`stages/build.md` § 1, `stages/review.md`).
+- **Giao:** Backend, pipeline, SQL, schema gọn một lượt (lọc báo cáo, sửa text, pagination, chống race); giữ kỷ luật tầng C. Đường nhạy cảm xét theo thứ diff đổi và review theo `stages/review.md`.
 - **Không giao:** UI/UX; task dài (chia ≤ 30 phút, `stages/build.md` § 2); việc chưa kiểm dữ liệu thật (không tự phản biện spec).
 
 ## Phải nói rõ trong spec

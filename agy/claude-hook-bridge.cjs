@@ -193,9 +193,13 @@ function readJsonLines(file, maxBytes = 512 * 1024, fromStart = false) {
   }
 }
 
+// A long Orca spec reaches agy as a pointer to the file Orca saved it in ("The full prompt was saved to
+// …\orca-antigravity-prompts\prompt-<id>.md"), so the preamble is not in the first input: the folder
+// name marks a dispatched worker too.
 function hasWorkerPreamble(text) {
   return (
     text.includes('You are working inside Orca, a multi-agent IDE. You are a dispatched worker.') ||
+    /orca-antigravity-prompts[\\/]+prompt-[\w-]+\.md/.test(text) ||
     (/\bScope:\s*\S/.test(text) && /\b(task_[0-9a-f]+|ctx_[0-9a-f]+|worker_done)\b/.test(text))
   );
 }
@@ -880,8 +884,11 @@ function handleStop(payload) {
         'the reply you just ended the turn with is in English. Send it again in Vietnamese, labels included (AGENTS.md § 6); technical terms and code stay as they are.'
       );
     }
-    const gap = reportGap(reply);
+    // Said once a session: a Stop hook here has no stop_hook_active, so a note agy ignores would
+    // otherwise cost a full turn on every later reply.
+    const gap = state.reportNudged ? [] : reportGap(reply);
     if (gap.length) {
+      state.reportNudged = true;
       notes.push(
         `the report lacks ${gap.map((f) => `\`${f}:\``).join(' and ')}: add \`Ngoài phạm vi:\` (each defect left outside the work, ` +
           'one line, or "không") and `CHƯA kiểm:` (each claim not checked, or "không").'

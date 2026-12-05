@@ -134,11 +134,41 @@ test('agy bridge: every turn-guard export it destructures exists', () => {
   assert.deepEqual(m[1].split(',').map((s) => s.trim()).filter((n) => typeof exported[n] !== 'function'), []);
 });
 
+test('agy bridge Stop: an agy coordinator report lacking fields is noted once a session; a dispatched worker never', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'art-agy-'));
+  try {
+    fs.cpSync(HOOKS, path.join(home, '.claude', 'hooks'), { recursive: true });
+    // The bridge keeps its state in the temp dir, keyed by conversation: both move under the fake home.
+    const tmp = path.join(home, 'tmp');
+    fs.mkdirSync(tmp, { recursive: true });
+    const run = Math.random().toString(36).slice(2, 8);
+    const stop = (first, step, reply) => {
+      const dir = path.join(home, `conv-${first.length}`);
+      fs.mkdirSync(dir, { recursive: true });
+      const t = path.join(dir, 'transcript.jsonl');
+      const recs = [{ type: 'USER_INPUT', step_index: 0, content: first }];
+      for (let i = 1; i <= step; i += 2) recs.push({ type: 'PLANNER_RESPONSE', step_index: i, content: reply });
+      fs.writeFileSync(t, recs.map((r) => JSON.stringify(r)).join('\n') + '\n');
+      const r = spawnSync(process.execPath, [path.join(REPO, 'agy', 'claude-hook-bridge.cjs'), 'Stop'], {
+        input: JSON.stringify({ transcriptPath: t, conversationId: `c${first.length}-${run}`, terminationReason: 'NO_TOOL_CALL' }),
+        encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home, TMPDIR: tmp, TEMP: tmp, TMP: tmp } });
+      return r.stdout;
+    };
+    const report = '# Xong\n\n**Antigravity đã làm:** sửa a.py, test xanh.';
+    assert.match(stop('sửa lỗi a.py giúp', 1, report), /report lacks `Ngoài phạm vi:` and `CHƯA kiểm:`/);
+    assert.doesNotMatch(stop('sửa lỗi a.py giúp', 3, report), /report lacks/, 'once a session, not on every reply');
+    const pointer = 'The full prompt was saved to "C:\\Users\\x\\AppData\\Local\\Temp\\orca-antigravity-prompts\\prompt-1796380501469-2d85c4aafd09.md". Read it.';
+    assert.doesNotMatch(stop(pointer, 1, report), /report lacks/, 'a worker whose spec Orca saved to a file');
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});
+
 test('turn-guard: report fields count at a line start, in a list item or a table cell; a cited label is no report', () => {
   const { reportGap } = require('../claude/hooks/turn-guard.cjs');
   assert.deepEqual(reportGap('**Claude đã làm:** x\nghi chú Ngoài phạm vi: không\nCHƯA kiểm: không'), ['Ngoài phạm vi'], 'mid-line is no field');
   assert.deepEqual(reportGap('**Claude đã làm:** x\n| Ngoài phạm vi: không |\n| CHƯA kiểm: không |'), []);
   assert.deepEqual(reportGap('Hook này đọc nhãn `**Claude đã làm:**` rồi tìm hai trường.'), [], 'inline code cites the label');
+  assert.deepEqual(reportGap('**Antigravity đã làm:** x'), ['Ngoài phạm vi', 'CHƯA kiểm'], 'an agy report through the bridge');
+  assert.deepEqual(reportGap('> **Claude đã làm:** x\n> **Ngoài phạm vi:** không\n> **CHƯA kiểm:** không'), [], 'a quoted report');
 });
 
 test('pstack map: every row has a status; a playbook or skill the plugin adds, or one it drops, is drift', () => {
