@@ -2,14 +2,16 @@
 /**
  * pstack-map.cjs - keeps claude/skills/ntv-autopilot/method.md in step with the pstack plugin: lists
  * every playbook or skill the plugin has and method.md does not (a pstack update added it), and every
- * row method.md has that the plugin lacks (removed or renamed), and an installed version other than
- * the one method.md pins (pstack bumps its version on every change, so a text change shows too). Run
- * after installing or updating (ntv-autopilot adapters/pstack.md).
+ * row method.md has that the plugin lacks (removed or renamed), and installed text other than the
+ * text method.md pins a digest of. Run in each Claude Code config after installing or updating
+ * (ntv-autopilot adapters/pstack.md).
  *
- *   node tools/pstack-map.cjs [<plugin root>]   default: claude/scripts/pstack-path.cjs; exit 1 on drift
+ *   node tools/pstack-map.cjs [<plugin root>]   default: the install of this config; exit 1 on drift
  */
 'use strict';
+const crypto = require('crypto');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
 const METHOD = path.join(__dirname, '..', 'claude', 'skills', 'ntv-autopilot', 'method.md');
@@ -36,21 +38,41 @@ function drift(root, methodText = fs.readFileSync(METHOD, 'utf8')) {
   };
 }
 
-// The installed version (the name of its cache folder, <config>/plugins/cache/cursor-plugins/pstack/<version>)
-// against the one method.md pins (`version \`x.y.z\``); null when they match or the root is no version folder.
-function versionGap(root, methodText = fs.readFileSync(METHOD, 'utf8')) {
-  const installed = path.basename(root);
-  const pin = (String(methodText).match(/version `(\d+\.\d+\.\d+)`/) || [])[1];
-  if (!/^\d+\.\d+\.\d+$/.test(installed) || installed === pin) return null;
-  return `installed pstack ${installed}, method.md pins ${pin || 'no version'}: see adapters/pstack.md, Cập nhật`;
+// A digest of the text agents read: every .md under <root>/skills, by path, line ends normalised so a
+// CRLF checkout matches an LF one. pstack does not bump its version on every change, so the version
+// is no key for "the text method.md was reviewed against".
+function contentDigest(root) {
+  const base = path.join(root, 'skills');
+  const files = [];
+  const walk = (dir) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (e.name.endsWith('.md')) files.push(path.relative(base, p).split(path.sep).join('/'));
+    }
+  };
+  walk(base);
+  const h = crypto.createHash('sha256');
+  for (const f of files.sort()) h.update(`${f}\0${fs.readFileSync(path.join(base, f), 'utf8').replace(/\r\n/g, '\n')}\0`);
+  return h.digest('hex').slice(0, 12);
 }
 
-module.exports = { mapNames, pluginNames, drift, versionGap };
+// The installed text against the digest method.md pins (`content \`<12 hex>\``); null when they match.
+function contentGap(root, methodText = fs.readFileSync(METHOD, 'utf8')) {
+  const pin = (String(methodText).match(/content `([0-9a-f]{12})`/) || [])[1];
+  const have = contentDigest(root);
+  if (have === pin) return null;
+  return `installed pstack text ${have} (${path.basename(root)}), method.md pins ${pin || 'none'}: see adapters/pstack.md, Cập nhật`;
+}
+
+module.exports = { mapNames, pluginNames, drift, contentDigest, contentGap };
 if (require.main === module) {
-  const root = process.argv[2] || require('../claude/scripts/pstack-path.cjs').pstackRoot();
-  if (!root) { process.stderr.write('pstack-map: no plugin root (pass one, or install pstack@cursor-plugins)\n'); process.exit(1); }
+  // Only the config this shell runs (CLAUDE_CONFIG_DIR, else ~/.claude): no fallback to another config's install.
+  const home = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
+  const root = process.argv[2] || require('../claude/scripts/pstack-path.cjs').pstackRoot([home]);
+  if (!root) { process.stderr.write(`pstack-map: no pstack@cursor-plugins in ${home} (pass a root, or install it there)\n`); process.exit(1); }
   const { unmapped, gone } = drift(root);
-  const gap = versionGap(root);
+  const gap = contentGap(root);
   if (gap) process.stdout.write(`${gap}\n`);
   if (unmapped.length) process.stdout.write(`in pstack, no row in method.md: ${unmapped.join(', ')}\n`);
   if (gone.length) process.stdout.write(`row in method.md, not in pstack: ${gone.join(', ')}\n`);

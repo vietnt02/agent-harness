@@ -236,11 +236,16 @@ test('pstack map: every row has a status; a playbook or skill the plugin adds, o
     fs.writeFileSync(path.join(root, 'skills', 'new-skill', 'SKILL.md'), 'x');
     fs.rmSync(path.join(root, 'skills', 'poteto-mode', 'playbooks', 'bug-fix.md'));
     assert.deepEqual(map.drift(root, method), { unmapped: ['new-skill'], gone: ['bug-fix'] });
-    // The installed version is its cache folder's name; a text-only pstack change still bumps it.
-    const pin = (method.match(/version `(\d+\.\d+\.\d+)`/) || [])[1];
-    assert.ok(pin, 'method.md pins a version');
-    assert.equal(map.versionGap(path.join(root, pin), method), null, 'the pinned version');
-    assert.match(map.versionGap(path.join(root, '0.0.1'), method), new RegExp(`installed pstack 0\\.0\\.1, method\\.md pins ${pin.replace(/\./g, '\\.')}`));
-    assert.equal(map.versionGap(root, method), null, 'a root that is no version folder');
+    // The installed text against the digest method.md pins: line ends do not count, a text change does.
+    assert.match(method, /content `[0-9a-f]{12}`/, 'method.md pins a content digest');
+    const why = path.join(root, 'skills', 'why', 'SKILL.md');
+    fs.mkdirSync(path.dirname(why), { recursive: true });
+    fs.writeFileSync(why, 'line one\nline two\n');
+    const pinned = method.replace(/content `[0-9a-f]{12}`/, `content \`${map.contentDigest(root)}\``);
+    assert.equal(map.contentGap(root, pinned), null, 'the pinned text');
+    fs.writeFileSync(why, 'line one\r\nline two\r\n');
+    assert.equal(map.contentGap(root, pinned), null, 'a CRLF checkout of the same text');
+    fs.writeFileSync(why, 'line one\nline two, reworded\n');
+    assert.match(map.contentGap(root, pinned), /installed pstack text [0-9a-f]{12} .*, method\.md pins [0-9a-f]{12}/, 'a text-only change');
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
