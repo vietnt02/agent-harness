@@ -326,6 +326,33 @@ function main() {
   if (mergeRes.status !== 0) {
     process.exit(mergeRes.status || 1);
   }
+
+  // 6. pstack, the method layer of ntv-autopilot: only reported, never installed here (installing a plugin
+  //    changes the machine's config; claude/skills/ntv-autopilot/adapters/pstack.md). ~/.claude is the source:
+  //    Orca links its folders (plugins included) into each Claude profile and copies a settings.json key to a
+  //    profile when it changes in ~/.claude, never the other way. So the fix runs against ~/.claude: inside an
+  //    Orca session CLAUDE_CONFIG_DIR points at the profile, and a change there never reaches ~/.claude.
+  const pstack = pstackStatus(path.join(homeDir, '.claude'));
+  if (!pstack.installed || !pstack.enabled) {
+    const how = pstack.installed
+      ? 'chưa bật: claude plugin enable pstack@cursor-plugins --scope user'
+      : 'chưa cài: claude plugin marketplace add cursor/plugins, rồi claude plugin install pstack@cursor-plugins --scope user';
+    console.log(`Cảnh báo: pstack ${how}, chạy khi không đặt CLAUDE_CONFIG_DIR (bash: env -u CLAUDE_CONFIG_DIR <lệnh>) ` +
+      '(xem claude/skills/ntv-autopilot/adapters/pstack.md).');
+  }
+}
+
+// Whether pstack@cursor-plugins is installed at user scope (Claude Code counts a user or managed entry of a
+// config's installed_plugins.json) and enabled in its settings.json.
+function pstackStatus(configDir) {
+  const read = (...p) => { try { return JSON.parse(fs.readFileSync(path.join(configDir, ...p), 'utf8')); } catch (_) { return null; } };
+  const record = read('plugins', 'installed_plugins.json');
+  const settings = read('settings.json');
+  const entries = record && record.plugins && record.plugins['pstack@cursor-plugins'];
+  return {
+    installed: Array.isArray(entries) && entries.some((e) => e && (e.scope === 'user' || e.scope === 'managed')),
+    enabled: Boolean(settings && settings.enabledPlugins && settings.enabledPlugins['pstack@cursor-plugins'] === true),
+  };
 }
 
 if (require.main === module) {
@@ -340,6 +367,7 @@ module.exports = {
   installFileSymlink,
   installSkillSymlink,
   installSkills,
+  pstackStatus,
   collectFiles,
   parseArgs,
 };
