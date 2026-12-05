@@ -103,9 +103,13 @@ function userTexts(transcript, maxBytes = Infinity) {
 // inside a pasted block after a line of its own ("Please carry out this task from my Orca
 // coordinator…"), so its first user prompt holds it. Reads only the head of the transcript.
 const WORKER_PREAMBLE = /You are working inside Orca, a multi-agent IDE\.\s+You are a dispatched worker\./;
+// Orca on a Windows terminal starts a worker with one line instead, naming the command that fetches
+// its brief; the CLI is `orca`, `orca-dev` (dev build) or `orca-ide` (WSL). The agy bridge reads it too.
+const BRIEF_POINTER = new RegExp('You are a worker started by Orca, the multi-agent IDE you are running in\\. Get your task ' +
+  'from Orca by running `?orca(?:-dev|-ide)?\\s+orchestration\\s+brief\\s+--dispatch\\s+ctx_[A-Za-z0-9_-]+');
 function dispatchedWorker(transcript) {
   const first = userTexts(transcript, 256 * 1024)[0];
-  return Boolean(first && WORKER_PREAMBLE.test(first));
+  return Boolean(first && (WORKER_PREAMBLE.test(first) || BRIEF_POINTER.test(first)));
 }
 
-module.exports = { DECISION_RE, isQuestion, promptText, userTexts, ORCA_MESSAGE, dispatchedWorker };
+module.exports = { DECISION_RE, isQuestion, promptText, userTexts, ORCA_MESSAGE, BRIEF_POINTER, dispatchedWorker };
