@@ -27,7 +27,8 @@ plugin) nằm ở `~/.claude/knowledge/pstack.md` của máy đó, nếu có.
    (trong phiên: `/plugin marketplace add cursor/plugins`, `/plugin install pstack@cursor-plugins`). Chỉ cài
    pstack, không cài plugin khác của marketplace đó. Cấu hình Claude Code nào có thư mục `plugins` riêng (mỗi
    `CLAUDE_CONFIG_DIR`, vd profile của Orca) thì cài lại trong cấu hình đó: `plugin enable` không cài.
-2. Ở từng cấu hình (đặt `CLAUDE_CONFIG_DIR` của nó; `~/.claude` thì để trống): `claude plugin list` thấy
+2. Ở từng cấu hình (đặt `CLAUDE_CONFIG_DIR` của nó; `~/.claude` thì bỏ biến, `env -u CLAUDE_CONFIG_DIR`, không để
+   trống: Claude Code đọc biến rỗng là một cấu hình khác): `claude plugin list` thấy
    `pstack@cursor-plugins` enabled, và trong `agent-harness` `node tools/pstack-map.cjs` thoát 0. Thoát 1 thì làm
    theo dòng nó in: file của bản đã cài khác bản `method.md` ghim (dấu `content`), hay tên playbook, skill lệch với
    `method.md` (mục Cập nhật).

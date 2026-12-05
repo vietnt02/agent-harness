@@ -38,8 +38,10 @@ function drift(root, methodText = fs.readFileSync(METHOD, 'utf8')) {
   };
 }
 
-// Files the OS or Claude Code may add inside an install; not pstack's.
-const NOT_PSTACK = new Set(['.in_use', '.DS_Store', 'Thumbs.db', 'desktop.ini']);
+// What the OS or Claude Code adds inside an install, not pstack's: Claude Code's markers (`.in_use/<pid>`
+// while a session runs, `.orphaned_at`, `.gcs-sha`, …) and the OS's files all start with a dot, and
+// pstack's only dot entry is `.claude-plugin`.
+const notPstack = (name) => (name.startsWith('.') && name !== '.claude-plugin') || name === 'Thumbs.db' || name === 'desktop.ini';
 
 // A digest of every file of the plugin (skills, playbooks, their scripts, docs/harness/claude-code.md,
 // agents, manifests), by path, CRLF read as LF so a Windows checkout matches a macOS one. pstack does
@@ -49,8 +51,9 @@ function contentDigest(root) {
   const walk = (dir) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const p = path.join(dir, e.name);
+      if (notPstack(e.name)) continue;
       if (e.isDirectory()) walk(p);
-      else if (!NOT_PSTACK.has(e.name)) files.push(path.relative(root, p).split(path.sep).join('/'));
+      else files.push(path.relative(root, p).split(path.sep).join('/'));
     }
   };
   walk(root);

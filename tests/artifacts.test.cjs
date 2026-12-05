@@ -246,7 +246,10 @@ test('pstack map: every row has a status; a playbook or skill the plugin adds, o
     fs.writeFileSync(why, 'line one\r\nline two\r\n');
     assert.equal(map.contentGap(root, pinned), null, 'a CRLF checkout of the same text');
     fs.writeFileSync(path.join(root, '.DS_Store'), 'os');
-    assert.equal(map.contentGap(root, pinned), null, 'a file the OS adds');
+    fs.mkdirSync(path.join(root, '.in_use'));
+    fs.writeFileSync(path.join(root, '.in_use', '15452'), '{"pid":15452}');
+    fs.writeFileSync(path.join(root, '.orphaned_at'), '1');
+    assert.equal(map.contentGap(root, pinned), null, 'what the OS or a running Claude Code session adds');
     fs.writeFileSync(why, 'line one\nline two, reworded\n');
     assert.match(map.contentGap(root, pinned), /installed pstack text [0-9a-f]{12} .*, method\.md pins [0-9a-f]{12}/, 'a text-only change');
     fs.writeFileSync(why, 'line one\nline two\n');
