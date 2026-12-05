@@ -12,7 +12,7 @@ guards and by the production breaks it let through (escape rate), never by its s
 test document (`AGENTS.md`, `docs/testing.md`) names its test surface, its reality checks and its
 examples, and wins over this skill where the two differ. A worker task that writes tests, changes logic
 or touches those systems quotes §§ 1–2 in its spec; the worker does both before review and its PR/MR
-carries the results; the coordinator checks them at the gate (`ntv-autopilot` `stages/review.md`).
+carries the results; the coordinator checks them at the gate (`ntv-autopilot` `stages/ship.md`).
 
 ## 1. Admit a test
 

@@ -49,6 +49,18 @@ test('ledger: every row still holds in this checkout', () => {
     else if (r.kind === 'dropped' && !(r.note || '').trim()) broken.push(`${r.src} dropped with no reason`);
     else if (!['moved', 'rewritten', 'dropped'].includes(r.kind)) broken.push(`${r.src}: unknown kind ${r.kind}`);
   }
+  // A line repeated in the source (a heading, a table head) must still be there as many times as rows
+  // say it moved to that file: one copy left would hide the loss of the other.
+  const want = new Map();
+  for (const r of rows.filter((x) => x.kind === 'moved')) {
+    const k = `${r.dest}\u0000${r.text}`;
+    want.set(k, (want.get(k) || 0) + 1);
+  }
+  for (const [k, n] of want) {
+    const [dest, text] = k.split('\u0000');
+    const have = lines(dest).filter((l) => l === text).length;
+    if (have < n) broken.push(`${dest}: "${text.slice(0, 60)}" moved there ${n} times, found ${have}`);
+  }
   assert.deepEqual(broken, []);
 });
 
@@ -86,7 +98,9 @@ test('skill caps: each file of ntv-autopilot fits; over its cap, or a new file o
 
 test('references: every path the skill names exists, and every `stages/<f>.md` § N is a heading of f', () => {
   const bad = [];
-  for (const f of walk(SKILL).filter((p) => p.endsWith('.md'))) {
+  // The skill's own files, and the /ntv-architect stub that opens its stage files.
+  const files = [...walk(SKILL).filter((p) => p.endsWith('.md')), path.join(REPO, 'claude', 'skills', 'ntv-architect', 'SKILL.md')];
+  for (const f of files) {
     const rel = path.relative(SKILL, f).split(path.sep).join('/');
     const text = read(f);
     for (const m of text.matchAll(/`((?:stages|adapters|modes)\/[^`\s]+\.md|lessons\.md)`/g)) {

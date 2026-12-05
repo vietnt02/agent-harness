@@ -112,7 +112,7 @@ và yêu cầu:
 - mọi path, con số, phản hồi giả lập của API ngoài trỏ được tới nguồn đã đọc, không có thì ghi
   "giả định" tại chỗ; fixture không chứa đường dẫn máy, stack trace hay thời điểm chạy;
 - task viết/sửa test, đổi logic, hay chạm hệ thống ngoài, dữ liệu thật, lịch, quyền: trích `ntv-test`
-  § 1–2; worker chứng minh test mới đỏ trên code chưa sửa và kiểm thực tế trước review, PR ghi lệnh và output; coordinator soát ở bước 7.
+  § 1–2; worker chứng minh test mới đỏ trên code chưa sửa và kiểm thực tế trước review, PR ghi lệnh và output; coordinator soát ở bước 7 (Cổng) của bảng § 1.
   Test chặn mặc định side effect ra ngoài (thông báo OS, gửi tin, ghi API); lượt kiểm thật chạy
   trên bản sao state, không bao giờ trên state bản live đọc (`ntv-test` § 2);
 - việc dời, tách, gộp hay bỏ phần đang chạy, cả vòng sửa của nó: liệt kê thứ phải giữ nguyên (bộ lọc,
