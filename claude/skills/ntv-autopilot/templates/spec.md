@@ -1,7 +1,8 @@
 # Worker spec template
 
-The spec carries everything in `stages/build.md` § 2 **Spec**; these labelled fields are required and
-`dispatch-split-guard` notes back a spec missing one. A field that does not apply says so.
+The spec carries everything in `stages/build.md` § 2 **Spec** and these labelled fields;
+`dispatch-split-guard` notes back a spec missing `Lệnh test của repo:`, `Docs của repo phải đọc:` or
+`Mâu thuẫn:`. A field that does not apply says so.
 
 ```
 Lệnh test của repo: <the command the repo's AGENTS.md/docs/ give for tests the change reaches, with file:line; the whole suite only when the repo names no such command>

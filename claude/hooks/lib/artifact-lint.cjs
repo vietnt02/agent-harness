@@ -18,7 +18,7 @@ const bodyOf = (text) => String(text || '').replace(/\r\n/g, '\n').replace(/^---
 
 // The value after `<label>:` at a line start (bullet and bold allowed), or null when the label is absent.
 function fieldValue(text, label) {
-  const m = String(text || '').match(new RegExp(String.raw`^[ \t]*(?:[-*][ \t]+)?(?:\*\*)?${esc(label)}:(?:\*\*)?[ \t]*(.*)$`, 'm'));
+  const m = String(text || '').match(new RegExp(String.raw`^[ \t]*(?:[-*][ \t]+)?(?:\*\*)?${esc(label)}(?:\*\*)?:(?:\*\*)?[ \t]*(.*)$`, 'm'));
   return m ? m[1].trim() : null;
 }
 
@@ -49,6 +49,14 @@ function methodNames(text) {
   return [...new Set(names)];
 }
 
+// The pstack names ntv-autopilot method.md has a row for (`| \`<name>\` |`), or null when unreadable:
+// a backticked code name on a `Nguyên tắc:` line (`retry-count`) is no pstack file.
+function knownMethodNames(methodPath) {
+  try {
+    return new Set([...fs.readFileSync(methodPath, 'utf8').matchAll(/^\| `([a-z0-9-]+)` \|/gm)].map((m) => m[1]));
+  } catch (_) { return null; }
+}
+
 // The names among `names` the session never opened with Read: a skill read as `<name>/SKILL.md`, a
 // playbook as `playbooks/<name>.md`. [] when the transcript cannot be read (fail-open).
 function unreadMethod(names, transcriptPath) {
@@ -68,4 +76,4 @@ function unreadMethod(names, transcriptPath) {
   return names.filter((n) => !opened(n));
 }
 
-module.exports = { PLAN_HEADINGS, PLAN_FIELDS, SPEC_FIELDS, fieldValue, lintPlan, lintSpec, methodNames, unreadMethod };
+module.exports = { PLAN_HEADINGS, PLAN_FIELDS, SPEC_FIELDS, fieldValue, lintPlan, lintSpec, methodNames, knownMethodNames, unreadMethod };

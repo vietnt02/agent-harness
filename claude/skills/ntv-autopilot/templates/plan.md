@@ -23,6 +23,7 @@ Nguyên tắc: `<pstack principle>` → <the choice it decided>; … | không: <
 ## Done when
 ## Test strategy
 ## Prerequisites
+## Tried first         (only when a step's success no read can show)
 ## Manifest            (only when workers or a review step)
 ## Defaults
 ## Không làm

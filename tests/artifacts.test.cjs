@@ -60,6 +60,13 @@ test('rules-budget: a plan write is noted for a missing field and for a method f
     fs.appendFileSync(t, read('C:\\x\\plugins\\cache\\cursor-plugins\\pstack\\0.15.51\\skills\\poteto-mode\\playbooks\\bug-fix.md') + '\n' +
       read('/x/plugins/cache/cursor-plugins/pstack/0.15.51/skills/principle-fix-root-causes/SKILL.md') + '\n');
     assert.equal(context(write(PLAN(METHOD))), '', 'both files read: nothing to say');
+    const noted = write(PLAN('Vấn đề: v'));
+    assert.equal(noted.status, 0, 'a note, never a block');
+    assert.doesNotMatch(noted.stdout, /permissionDecision/, 'a note, never a block');
+    assert.deepEqual(lint.unreadMethod(['principle-attack-the-premise'], t), ['principle-attack-the-premise']);
+    fs.appendFileSync(t, read('/x/notes/principle-attack-the-premise.txt') + '\n');
+    assert.deepEqual(lint.unreadMethod(['principle-attack-the-premise'], t), ['principle-attack-the-premise'], 'a file that only names it is no read');
+    assert.deepEqual(lint.lintPlan(PLAN(METHOD.replace('Vấn đề: v', '**Vấn đề**: v'))), [], 'a bold label before its colon counts');
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
 
@@ -78,6 +85,18 @@ test('rules-budget: the first edit to a repo with no plan naming the session is 
     fs.mkdirSync(path.dirname(plan), { recursive: true });
     fs.writeFileSync(plan, `---\nstatus: draft\nsession: ${s2}\n---\n`);
     assert.equal(context(edit(s2)), '', 'a plan names the session');
+    // Not in a git work tree; a subagent; an Orca worker: never.
+    const loose = fs.mkdtempSync(path.join(os.tmpdir(), 'art-loose-'));
+    try {
+      assert.equal(context(hook('rules-budget.cjs', { hook_event_name: 'PreToolUse', session_id: sid('loose'), tool_name: 'Write',
+        tool_input: { file_path: path.join(loose, 'a.py'), content: 'x' } }, home)), '', 'no git work tree');
+    } finally { fs.rmSync(loose, { recursive: true, force: true }); }
+    assert.equal(context(hook('rules-budget.cjs', { hook_event_name: 'PreToolUse', session_id: sid('sub'), agent_id: 'a1',
+      tool_name: 'Write', tool_input: { file_path: path.join(repo, 'a.py'), content: 'x' } }, home)), '', 'a subagent');
+    const wt = path.join(home, 'w.jsonl');
+    fs.writeFileSync(wt, JSON.stringify({ type: 'user', message: { content: 'You are working inside Orca, a multi-agent IDE. You are a dispatched worker. Scope: x' } }) + '\n');
+    assert.equal(context(hook('rules-budget.cjs', { hook_event_name: 'PreToolUse', session_id: sid('worker'), transcript_path: wt,
+      tool_name: 'Write', tool_input: { file_path: path.join(repo, 'a.py'), content: 'x' } }, home)), '', 'an Orca worker');
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
     fs.rmSync(repo, { recursive: true, force: true });
@@ -97,6 +116,21 @@ test('dispatch-split-guard: a worker spec missing a template field is noted, cod
     assert.match(context(run(spec('Rà a.py'), 'codex --model gpt-6.1-terra --effort high')), /the spec lacks/, 'codex specs too');
     assert.doesNotMatch(context(run(spec(`Rà a.py\n${SPEC}`))), /the spec lacks/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('agy bridge: every turn-guard export it destructures exists', () => {
+  const bridge = fs.readFileSync(path.join(REPO, 'agy', 'claude-hook-bridge.cjs'), 'utf8');
+  const m = bridge.match(/const \{([^}]+)\} = require\(path\.join\(HOOKS_DIR, 'turn-guard\.cjs'\)\)/);
+  assert.ok(m, 'the bridge reads turn-guard');
+  const exported = require('../claude/hooks/turn-guard.cjs');
+  assert.deepEqual(m[1].split(',').map((s) => s.trim()).filter((n) => typeof exported[n] !== 'function'), []);
+});
+
+test('turn-guard: report fields count at a line start, in a list item or a table cell; a cited label is no report', () => {
+  const { reportGap } = require('../claude/hooks/turn-guard.cjs');
+  assert.deepEqual(reportGap('**Claude đã làm:** x\nghi chú Ngoài phạm vi: không\nCHƯA kiểm: không'), ['Ngoài phạm vi'], 'mid-line is no field');
+  assert.deepEqual(reportGap('**Claude đã làm:** x\n| Ngoài phạm vi: không |\n| CHƯA kiểm: không |'), []);
+  assert.deepEqual(reportGap('Hook này đọc nhãn `**Claude đã làm:**` rồi tìm hai trường.'), [], 'inline code cites the label');
 });
 
 test('pstack map: every row has a status; a playbook or skill the plugin adds, or one it drops, is drift', () => {

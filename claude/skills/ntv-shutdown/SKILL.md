@@ -26,4 +26,5 @@ switch off; then do every step below that does not touch it; it finishes → tak
    for it when the block allows.
 3. Close terminals and worktrees you opened.
 4. Report what is left: `**Claude đã làm:**`, then each unfinished item with where it
-   stopped and the one thing needed to resume.
+   stopped and the one thing needed to resume, then `**Ngoài phạm vi:**` and `**CHƯA kiểm:**`
+   (`ntv-autopilot` `templates/report.md`).

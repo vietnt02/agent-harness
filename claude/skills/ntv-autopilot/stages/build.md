@@ -194,8 +194,8 @@ vậy thành một PR/MR để pipeline chạy một lần: gộp nhánh, không
   đọc `check`), vì worker lặp lỗi API hay đứng im thì Orca không đánh thức.
 - **Trả lời `ask` ngay.** Worker hỏi vì thiếu quyền hay credential → trả lời bằng đường đã ghi trong
   `AGENTS.md`/`docs/` của repo, không chạy hộ. Ngoại lệ: lệnh ghi production là việc của coordinator.
-  Worker báo lỗi ngoài việc → coordinator chỉ cách gỡ nếu nó chặn việc, và mở issue ở repo của lỗi
-  (theo luật issue của repo đó) khi lỗi còn để lại; báo cáo dẫn link issue.
+  Worker báo lỗi ngoài việc → coordinator chỉ cách gỡ nếu nó chặn việc; lỗi còn để lại thành một dòng
+  `Ngoài phạm vi:` của báo cáo, user chọn mở issue hay bỏ trong ask của khối (`templates/report.md`).
 - **Session worker là tài sản** (~30–60k token nạp). Việc kế tiếp cụ thể cần đúng context của worker
   đó và tới trong TTL cache (codex 30 phút, Claude 1 giờ) → giao tiếp cho chính worker đó; builder của
   việc sẽ qua review luôn có việc kế tiếp (vòng sửa) → `worker-keep-open` ngay khi nhận `worker_done`

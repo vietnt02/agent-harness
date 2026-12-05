@@ -35,7 +35,7 @@
  * - PostToolUse:
  *   - Captures `worktree-after-release` and `worker-start-receipt` (after `worker-start` and `send`) reminders.
  * - Stop:
- *   - Enforces the full `turn-guard` trio (`isEnglishReply`, `parkedProblem`, `handedGuess`).
+ *   - Enforces `turn-guard`'s Stop checks (`isEnglishReply`, `reportGap`).
  *
  * Empty stdout on PreToolUse / Stop leaves the decision to other hooks (orca-status).
  * Fails open on any unexpected error.
@@ -874,24 +874,17 @@ function handleStop(payload) {
   const notes = [];
 
   try {
-    const { isEnglishReply, parkedProblem, handedGuess } = require(path.join(HOOKS_DIR, 'turn-guard.cjs'));
+    const { isEnglishReply, reportGap } = require(path.join(HOOKS_DIR, 'turn-guard.cjs'));
     if (isEnglishReply(reply)) {
       notes.push(
         'the reply you just ended the turn with is in English. Send it again in Vietnamese, labels included (AGENTS.md § 6); technical terms and code stay as they are.'
       );
     }
-    const parked = parkedProblem(reply);
-    if (parked) {
+    const gap = reportGap(reply);
+    if (gap.length) {
       notes.push(
-        `the reply names a problem it leaves ("${parked}") with no PR/MR/Issue ref on that line and no **Cần bạn:** line. ` +
-          'Re-check it; if it is real, fix it now in its own PR and report the link, or ask one **Cần bạn:** question.'
-      );
-    }
-    const guess = handedGuess(reply);
-    if (guess) {
-      notes.push(
-        `the reply voices a guess ("${guess}") and hands the user a check. Run every read you can that confirms or refutes it first, ` +
-          'then answer with the cause and its evidence (AGENTS.md § 2). Only a check no tool of yours can reach goes to the user, saying why.'
+        `the report lacks ${gap.map((f) => `\`${f}:\``).join(' and ')}: add \`Ngoài phạm vi:\` (each defect left outside the work, ` +
+          'one line, or "không") and `CHƯA kiểm:` (each claim not checked, or "không").'
       );
     }
   } catch (_) {}

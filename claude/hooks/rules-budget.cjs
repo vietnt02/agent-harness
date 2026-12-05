@@ -25,7 +25,9 @@ const { expandHome, samePath } = require('./lib/platform.cjs');
 const CLAUDE_DIR = path.join(os.homedir(), '.claude');
 const NOTES_DIR = path.join(CLAUDE_DIR, 'session-notes');
 const { NOTE_SECTIONS, strayHeadings, overCaps, newOverCaps } = require('./lib/session-note-cap.cjs');
-const { lintPlan, methodNames, unreadMethod } = require('./lib/artifact-lint.cjs');
+const { lintPlan, methodNames, knownMethodNames, unreadMethod } = require('./lib/artifact-lint.cjs');
+const METHOD_MAP = path.join(CLAUDE_DIR, 'skills', 'ntv-autopilot', 'method.md');
+const { dispatchedWorker } = require('./lib/user-intent.cjs');
 const PLANS_DIR = path.join(CLAUDE_DIR, 'plans');
 const SECTIONS_TEXT = NOTE_SECTIONS.map((x) => `## ${x}`).join(', ');
 
@@ -114,7 +116,8 @@ const isPlan = (f) => samePath(path.dirname(path.dirname(f)), PLANS_DIR) && f.en
 function planProblem(file, after, transcript) {
   if (!isPlan(file)) return null;
   const missing = lintPlan(after);
-  const unread = unreadMethod(methodNames(after), transcript);
+  const known = knownMethodNames(METHOD_MAP);
+  const unread = unreadMethod(methodNames(after).filter((n) => !known || known.has(n)), transcript);
   const parts = [];
   if (missing.length) parts.push(`lacks ${missing.join(', ')} (ntv-autopilot templates/plan.md)`);
   if (unread.length) {
@@ -146,11 +149,19 @@ function inWorkTree(f) {
   }
 }
 
-// Once a session: the first change to a repo with no plan naming the session; null otherwise.
-function noPlanNudge(file, sessionId) {
-  if (!sessionId || isPlan(file) || isNote(file)) return null;
+// True when this session was already told `key` (firstTold's memory), without recording anything.
+function alreadyTold(sessionId, key) {
+  const seen = path.join(os.tmpdir(), 'claude-rules-budget', `${String(sessionId).replace(/[^\w-]/g, '_')}.json`);
+  try { return JSON.parse(fs.readFileSync(seen, 'utf8'))[key] === 'once'; } catch { return false; }
+}
+
+// Once a session: the first change to a repo with no plan naming the session; null otherwise. Never
+// for a subagent or an Orca worker: they follow their brief or spec, and ntv-autopilot is not theirs.
+function noPlanNudge(file, sessionId, transcript, agentId) {
+  if (!sessionId || agentId || isPlan(file) || isNote(file) || alreadyTold(sessionId, '<no plan>')) return null;
   const skip = [CLAUDE_DIR, process.env.CLAUDE_CONFIG_DIR, os.tmpdir()].filter(Boolean);
-  if (skip.some((d) => inside(file, path.resolve(d))) || !inWorkTree(file) || sessionHasPlan(sessionId)) return null;
+  if (skip.some((d) => inside(file, path.resolve(d))) || !inWorkTree(file)) return null;
+  if ((transcript && dispatchedWorker(transcript)) || sessionHasPlan(sessionId)) return null;
   if (!firstTold(sessionId, '<no plan>', 'once')) return null;
   return 'this is a change to a repo and no plan names this session (CLAUDE.md § Mutation gate: a change lives under a plan ' +
     'the user approved). Load ntv-autopilot and write the plan (stages/plan.md) before the next change, unless the user ' +
@@ -164,7 +175,7 @@ let raw = '';
 process.stdin.on('data', (c) => (raw += c));
 process.stdin.on('end', () => {
   try {
-    const { tool_name: tool, tool_input: input = {}, hook_event_name: event, session_id: sid, transcript_path: transcript } = JSON.parse(raw);
+    const { tool_name: tool, tool_input: input = {}, hook_event_name: event, session_id: sid, transcript_path: transcript, agent_id: agentId } = JSON.parse(raw);
     if (event === 'PostToolUse' && tool === 'Bash') {
       const sessionId = JSON.parse(raw).session_id;
       const notes = longFreshNotes(sessionId);
@@ -186,7 +197,7 @@ process.stdin.on('end', () => {
     const current = read(file);
     const after = contentAfter(current, tool, input);
     const why = problem(file, current, after);
-    const notes = [why && `${why} Rewrite the note within the cap.`, planProblem(file, after, transcript), noPlanNudge(file, sid)].filter(Boolean);
+    const notes = [why && `${why} Rewrite the note within the cap.`, planProblem(file, after, transcript), noPlanNudge(file, sid, transcript, agentId)].filter(Boolean);
     if (notes.length) {
       process.stdout.write(JSON.stringify({
         hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: `rules-budget: ${notes.join(' Also: ')}` },

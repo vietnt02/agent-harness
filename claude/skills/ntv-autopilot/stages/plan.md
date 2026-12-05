@@ -12,7 +12,8 @@ whole absence. Not this: the machine goes off → `/ntv-shutdown`.
 3. Body, only what the conversation agreed (no new scope); work already under way in the open
    block goes in too, under the headings of `templates/plan.md`:
    - **Goal**: one or two lines.
-   - **Method**, written before any design is offered to the user:
+   - **Method**: its reads come before you recommend a design or a fix (in answer to a question
+     too); the plan records them:
      - `Vấn đề:` the problem in the user's terms, not in the framing of the issue or ticket that
        brought it. A ticket that proposes a fix states a premise ("the gap is in the selection
        layer"): write it down and run the read that would come out differently if it were false. A

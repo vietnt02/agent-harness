@@ -21,10 +21,11 @@ the loop this stops.
 2. At session end (the note turned `status: done`, or Viet asks), read the session transcript
    (`.jsonl`), never memory, and list only what a hook, script, skill or reworded sentence must
    fix. Rules are text: a clear one is broken now and then, and rewording it fixes nothing.
-   First ask two questions; a no to either is no file. Is it an incident: did the agent or the
-   harness take a wrong step, or did data read the right way carry the risk (a secret someone else
-   pasted in a chat or mail)? Can it be fixed: a check, hook, script or wording that stops it
-   without blocking a flow that runs or the automation the team plans? Then file only:
+   First ask two yes/no questions; a no to either is no file. Did the agent or the harness take a
+   wrong step (a risk that data read the right way carried on its own, such as a secret someone else
+   pasted in a chat or mail, is no)? Can a check, hook, script or wording stop it without blocking a
+   flow that runs or the automation the team plans? A decision of Viet's (the last kind below) is
+   filed without them. Then file only:
    - a defect of the harness itself: a hook or script misfired or lacks a step it is the only
      route for, or a skill followed to the letter gave a wrong step (`## Rule đã phạm`: "lỗi của
      harness");

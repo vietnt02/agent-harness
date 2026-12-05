@@ -432,8 +432,8 @@ process.stdin.on('end', () => {
     const { lintSpec } = require('./lib/artifact-lint.cjs');
     const gaps = [...new Set(newSpecs(command, cwd, true).filter((s) => s !== null).flatMap(lintSpec))];
     if (gaps.length) {
-      notes.push(`the spec lacks ${gaps.join(', ')} (ntv-autopilot templates/spec.md): send the worker each field now; ` +
-        'a field that does not apply says so (a reviewer has no test command to run: "không áp dụng").');
+      notes.push(`the spec lacks ${gaps.join(', ')} (ntv-autopilot templates/spec.md, templates/review-brief.md for a ` +
+        'reviewer): send the worker each field now; a field that does not apply says so ("không áp dụng").');
     }
     if (!starts.segs.length) say();
     if (onlyHelp(starts.segs)) say();

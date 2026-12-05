@@ -49,9 +49,11 @@ function isEnglishReply(text) {
 const REPORT = /\*\*Claude đã làm:?\*\*:?/;
 const FIELDS = ['Ngoài phạm vi', 'CHƯA kiểm'];
 function reportGap(text) {
-  const prose = String(text || '').replace(/```[\s\S]*?```/g, ' ');
+  // Code blocks and inline code cite a label, they do not use it (a reply explaining this hook).
+  const prose = String(text || '').replace(/```[\s\S]*?```/g, ' ').replace(/`[^`\n]*`/g, ' ');
   if (!REPORT.test(prose)) return [];
-  const lines = prose.split('\n').map((l) => l.replace(/^\s*(?:[-*]\s+|\d+[.)]\s+)?/, ''));
+  // A field may open a list item or a table cell.
+  const lines = prose.split('\n').map((l) => l.replace(/^\s*(?:\|\s*)?(?:[-*]\s+|\d+[.)]\s+)?/, ''));
   return FIELDS.filter((f) => !lines.some((l) => l.startsWith(`**${f}:**`) || l.startsWith(`**${f}**:`) || l.startsWith(`${f}:`)));
 }
 

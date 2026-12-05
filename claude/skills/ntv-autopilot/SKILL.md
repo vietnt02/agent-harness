@@ -28,7 +28,8 @@ next one starts from. An ordinary block starts at `stages/plan.md`; `stages/fram
 - Tool facts: `adapters/orca.md`, `adapters/antigravity.md`, `adapters/models/<line>.md`.
 - Rules born from what broke, each with its mechanism: `lessons.md`; read it before the first
   manifest or spec of a session.
-- A question or read-only work opens no plan: answer it. A question about the system that needs more
+- A question or read-only work opens no plan: answer it; recommending a design or a fix in the answer
+  still takes the Method reads of `stages/plan.md` step 3 first. A question about the system that needs more
   than one read goes to an `ntv-scout` subagent (`stages/build.md` § 1).
 - A review of someone's PR/MR: `stages/review.md`, with no plan and no manifest; the reviewer is named
   `w<N>-review-w<M>`, and anything posted on the PR/MR is asked separately (`stages/build.md` § 2,

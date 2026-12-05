@@ -2,11 +2,29 @@
 
 Every playbook, principle and skill of pstack (plugin `pstack@cursor-plugins`, commit `a19705b`), with
 whether this harness uses it. Read the file itself, verbatim, at the moment it applies: the paths are
-inside the plugin, whose install folder `node ~/.claude/scripts/pstack-path.cjs` prints. pstack skills
-cannot be invoked as skills (`disable-model-invocation`): open them with Read. A playbook or skill marked
-not used is still read for its method when the work needs it; the plan then says so (`stages/plan.md`).
-Where a used file conflicts with `CLAUDE.md` or this skill, the override in its row wins; when
-`node tools/pstack-map.cjs` lists a file with no row (a pstack update), a kaizen session adds it.
+inside the plugin, whose install folder `node ~/.claude/scripts/pstack-path.cjs` prints. Almost every
+pstack skill cannot be invoked as a skill (`disable-model-invocation`): open it with Read. A playbook or
+skill marked not used is still read for its method when the work needs it; the plan then says so
+(`stages/plan.md`). When `node tools/pstack-map.cjs` lists a file with no row (a pstack update), a
+kaizen session adds it.
+
+## Overrides for every pstack file
+
+Where a file conflicts with `CLAUDE.md` or this skill, the override in its row wins, and these hold for
+all of them:
+
+- A pointer into `poteto-mode/SKILL.md` ("the Subagents section", "see Autonomy", "Non-negotiables",
+  "Models") is answered here, never by loading that file: who writes code and with which model,
+  `stages/build.md` § 2 (code goes to an Orca worker; a subagent only reads); what runs without asking,
+  `CLAUDE.md` § Mutation gate and tier C (a bot: `modes/unattended.md`); a driver or control skill the
+  session lacks, the repo's own run and verify path, or `skip: <reason>`.
+- A step that delegates code-writing to a subagent on a named model gives it to an Orca worker
+  (`stages/build.md` § 2); a review step follows `stages/review.md`.
+- Cursor's `/loop` and a polling watcher: `~/.claude/scripts/watch.sh`.
+- A choice put to the user (a tradeoffs table, options) becomes one recommendation with its reason
+  (`CLAUDE.md` § Who decides what); a step that runs `arena`, `swarm` or `interrogate` runs it only
+  when the user named it.
+- Opening a PR and its body: the repo's own PR/MR template; force push only as tier C.
 
 ## Playbooks (`skills/poteto-mode/playbooks/<name>.md`)
 
@@ -85,7 +103,7 @@ Where a used file conflicts with `CLAUDE.md` or this skill, the override in its 
 | `ketchup-video` | Catch the user up like /ketchup, with a short subtitled video of slides for what happened and the waiting calls as text under it. Use for /ketchup-video. | không dùng: đọc lịch sử chat Cursor |
 | `maintain-formal-verification-skill` | Bring a project's formal verification back in line with the code after the code changes: find the commits that touched verified code, update the model, harness, or properties to describe the code as it is now, rerun, and say whether each failure is drift in the verification or a bug in the code. Use for /maintain-formal-verification-skill, "is the model still true to the code", or after merges and refactors that touched verified code without rechecking it. | dùng |
 | `maintain-verification-skill` | Periodic pass that keeps a project's verification skill and feature map honest: parallel source readers per feature, one live session driving every feature, at most one PR of proven corrections. Use for /maintain-verification-skill or "audit the verify skill". | dùng |
-| `make-bot-ui` | >- | không dùng |
+| `make-bot-ui` | Use when building a custom UI (page, dashboard, buttons) that should wake a Grok Bot over a webhook, when the user must provide a webhook sender key, or when exposing that UI on Tailscale. | không dùng |
 | `no-comments` | Spawn Comment Sicko, fix accepted findings, and offer encodings for claimed constraints. | dùng |
 | `no-prose` | Audit unstructured agent-facing prose, replace enforceable rules with code, types, lints, and tests, and prune remaining text by blinded ablation. Use for /no-prose. | dùng trong phiên kaizen (`ntv-kaizen`) |
 | `poteto-help` | Guides users through pstack setup, /poteto-mode, and picking the skill, playbook, or principle for a task. Type /poteto-help with a question. | không dùng: `method.md` thay |

@@ -64,4 +64,4 @@ Sau khi thiết kế ổn định tối đa 2 vòng review; builder trượt c�
 - UI: chụp desktop và mobile cạnh màn mẫu. Data: so số dòng và tổng theo từng nhóm khoá với nguồn.
   BI: tự tính lại 2–3 con số từ nguồn bằng query riêng; bố cục đọc từ file định nghĩa.
 - Đúng logic mà lệch chuẩn là chưa xong: trả về người làm kèm bằng chứng chỗ lệch.
-- Một mục trượt trên đường nhạy cảm (tiền, gửi thư, dữ liệu người khác đọc) chặn cả khối.
+- Một mục trượt trên đường nhạy cảm (diff tính hay ghi tiền, gửi thư, ghi dữ liệu người khác đọc) chặn cả khối.
