@@ -15,7 +15,8 @@
  * without `--effort` (`--retry-of` included: agy then runs Medium, not the High ntv-autopilot stages/build.md § 2 (Chọn
  * model) requires; `--terminal` reuses a running agy), and a claude worker whose `--model` is not a
  * bare alias (opus, sonnet, fable, haiku): a full id outside Orca's catalog drops the worker's
- * `Approve for me` permission mode (ntv-autopilot adapters/orca.md).
+ * `Approve for me` permission mode (ntv-autopilot adapters/orca.md); a claude worker none of the user's
+ * last prompts asks for, outside the harness (lib/user-intent.cjs `claudeUnasked`).
  * A new spec (codex included) missing a field of ntv-autopilot templates/spec.md (`Lệnh test của repo:`,
  * `Docs của repo phải đọc:`, `Mâu thuẫn:`) is noted back as context, never blocked (lib/artifact-lint.cjs).
  * A new spec (a dispatch's `--spec`/`--spec-file`, or a `task-create`) that never asks the worker to run
@@ -443,6 +444,12 @@ process.stdin.on('end', () => {
       process.stderr.write(`dispatch-split-guard: a claude worker takes a bare alias (\`--model opus\`, sonnet, ` +
         `fable, haiku), not \`${model}\` (ntv-autopilot adapters/orca.md): an id outside Orca's catalog drops the worker's ` +
         `\`Approve for me\` mode.${again(sessionId)}\n`);
+      process.exit(2);
+    }
+    const claude = starts.segs.some((seg) => /--agent(?:\s+|=)['"]?claude\b/.test(seg) && !/\s--retry-of\b/.test(seg));
+    const unasked = claude && require('./lib/user-intent.cjs').claudeUnasked(transcript, cwd);
+    if (unasked && firstTime(sessionId, 'dispatch-split-guard-claude', command)) {
+      process.stderr.write(`dispatch-split-guard: ${unasked}${again(sessionId)}\n`);
       process.exit(2);
     }
     if (missingEffort(starts) && firstTime(sessionId, 'dispatch-split-guard-effort', command)) {

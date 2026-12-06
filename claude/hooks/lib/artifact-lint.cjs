@@ -57,19 +57,29 @@ function knownMethodNames(methodPath) {
   } catch (_) { return null; }
 }
 
-// The names among `names` the session never opened with Read: a skill read as `<name>/SKILL.md`, a
-// playbook as `playbooks/<name>.md`. [] when the transcript cannot be read (fail-open).
+// The names among `names` the session never opened: a skill read as `<name>/SKILL.md`, a playbook as
+// `playbooks/<name>.md`, with Read or with a shell read (`cat`, `sed -n`, `head` through Bash or
+// PowerShell, which auto mode allows). [] when the transcript cannot be read (fail-open).
+const READER = /^\s*(?:\w+=\S*\s+)*(?:cat|sed|head|tail|less|more|bat|awk|nl|Get-Content|gc|type)\b/i;
 function unreadMethod(names, transcriptPath) {
   if (!names.length || !transcriptPath) return [];
   let text;
   try { text = fs.readFileSync(transcriptPath, 'utf8'); } catch (_) { return []; }
   const read = new Set();
   for (const line of text.split('\n')) {
-    if (!line.includes('"Read"')) continue;
+    if (!/"(?:Read|Bash|PowerShell)"/.test(line)) continue;
     let rec;
     try { rec = JSON.parse(line); } catch (_) { continue; }
     for (const b of rec?.message?.content || []) {
-      if (b?.type === 'tool_use' && b.name === 'Read' && b.input?.file_path) read.add(String(b.input.file_path).replace(/\\/g, '/'));
+      if (b?.type !== 'tool_use') continue;
+      if (b.name === 'Read' && b.input?.file_path) read.add(String(b.input.file_path).replace(/\\/g, '/'));
+      if ((b.name === 'Bash' || b.name === 'PowerShell') && b.input?.command) {
+        // A reader's file (cat, sed, head, Get-Content …), quotes dropped; `ls`, `wc` or `grep` on it is no read.
+        for (const part of String(b.input.command).replace(/\\/g, '/').split(/[;|&\n]+/)) {
+          if (!READER.test(part)) continue;
+          for (const w of part.split(/[\s'"`()<>]+/)) if (w.endsWith('.md')) read.add(w);
+        }
+      }
     }
   }
   const opened = (n) => [...read].some((p) => p.endsWith(`/${n}/SKILL.md`) || p.endsWith(`/playbooks/${n}.md`));

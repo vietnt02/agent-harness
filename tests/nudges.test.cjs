@@ -173,7 +173,7 @@ test('dispatch-split-guard: a split hint never blocks; a missing --effort still 
 test('dispatch-split-guard: a codex worker needs no ritual line; a full claude id is said once', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-dsg-'));
   try {
-    const transcript = transcriptWith(dir, 'giao worker đi');
+    const transcript = transcriptWith(dir, 'giao worker, kể cả một con Claude opus');
     const session = sid('dsg-once');
     const run = (command) => hook('dispatch-split-guard.cjs', { session_id: session, transcript_path: transcript, cwd: dir,
       tool_name: 'Bash', tool_input: { command } });

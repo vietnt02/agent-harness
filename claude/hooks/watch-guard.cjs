@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * watch-guard.cjs - PreToolUse(Bash). Commands are read with lib/shell-words.cjs, so a loop inside a
+ * watch-guard.cjs - PreToolUse(Bash, which Claude Code also runs for Monitor). Commands are read with lib/shell-words.cjs, so a loop inside a
  * quoted script (`ssh host 'for …'`), a heredoc for another program or an argument string is text,
  * not a loop of this shell.
  * - Always blocks what locks the session while the user cannot type: an explicit foreground
@@ -28,6 +28,7 @@ const { commands, program, innerScript, pipedInto } = require('./lib/shell-words
 const EXEMPT = /#\s*watch-exempt:\s*\S/;
 const BG_TIMEOUT_MS = 1800000;
 const MAX_TIMEOUT_MS = 7200000;
+const MONITOR_MAX_MS = 1800000;
 const FG_TIMEOUT_MS = 120000;
 const WATCH_PATH = path.join(os.homedir(), '.claude', 'scripts', 'watch.sh');
 
@@ -180,7 +181,11 @@ process.stdin.on('end', () => {
     const { tool_name: tool, tool_input: input = {}, cwd, session_id: sessionId } = JSON.parse(raw);
     const command = input.command || '';
     if (tool !== 'Bash') process.exit(0);
-    const bg = !!input.run_in_background;
+    // Claude Code runs Bash-matcher hooks for the Monitor tool too, with tool_name `Bash`; only Monitor's
+    // input has `timeout_ms`. A Monitor always runs in the background and is killed at `timeout_ms`, so it
+    // is a background command with a deadline: none of the foreground rules apply to it.
+    const monitor = input.timeout_ms !== undefined;
+    const bg = !!input.run_in_background || monitor;
     const { firstTime, again } = require('./lib/block-once.cjs');
     const once = (msg) => {
       if (!firstTime(sessionId, 'watch-guard', command)) process.exit(0);
@@ -201,7 +206,8 @@ process.stdin.on('end', () => {
         notes.push('watch-guard: a pipe after watch.sh (`| tail`) hides its exit code: REFUSED, TIMEOUT or CHECKPOINT ' +
           'then reads as exit 0, as if the wait were done. Drop the pipe (its report is short) or put `set -o pipefail;` first.');
       }
-      const limit = Number(input.timeout) || BG_TIMEOUT_MS;
+      // A Monitor's deadline is capped at 1800000 ms whatever timeout_ms asks.
+      const limit = monitor ? Math.min(Number(input.timeout_ms) || 300000, MONITOR_MAX_MS) : Number(input.timeout) || BG_TIMEOUT_MS;
       // A watcher reports at the sooner of its --deadline (TIMEOUT) and its --checkpoint (default 600 s).
       const secs = (d) => {
         const m = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/.exec(d || '');
@@ -217,7 +223,7 @@ process.stdin.on('end', () => {
       if (bg && wake * 1000 + 60000 > limit && want > limit) {
         notes.push(`watch-guard: the watcher first reports after ${wake} s (the sooner of --deadline and --checkpoint), ` +
           `past this call's timeout (${limit} ms): the harness would stop it before it reports. ` +
-          `Pass \`timeout: ${want}\` with run_in_background.`);
+          (monitor ? (wake * 1000 + 60000 <= MONITOR_MAX_MS ? `Pass \`timeout_ms: ${Math.min(want, MONITOR_MAX_MS)}\` (Monitor).` : `A Monitor stops by ${MONITOR_MAX_MS} ms: bring --checkpoint and --deadline under it, or run it with Bash, run_in_background and \`timeout: ${want}\`.`) : `Pass \`timeout: ${want}\` with run_in_background.`));
       }
       if (notes.length) once(notes.join(' Also: '));
       // A `while/until … sleep` loop around a watch.sh run (`until watch.sh --once …; do sleep 30; done`)
@@ -237,6 +243,8 @@ process.stdin.on('end', () => {
         'Make the remote reads one call (one query, one API list, one ssh with the loop inside), or run it in the background. ' +
         'A `for` over up to 5 items written out, with no `sleep`, passes.');
     }
+    // A Monitor's loop is its event stream, ended by `timeout_ms`: it needs no watch.sh.
+    if (monitor) process.exit(0);
     // In the background, a loop waits when it sleeps or calls out each round; `while read` over input does not.
     if (!shapes.some((x) => (bg ? x.poll || x.waitRemote || x.waitSleeps : x.poll))) process.exit(0);
     once(

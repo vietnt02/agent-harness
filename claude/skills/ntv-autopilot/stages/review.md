@@ -16,8 +16,7 @@ tác giả chấm).
   tính hay ghi tiền, quyền truy cập, dữ liệu riêng tư, migration, tin gửi khách; chỉ đổi phạm vi đọc của
   một job tiền là mức thường) agy `gemini-4-neon` hay Codex `gpt-6.2-sol`. Trong mỗi mức, model khác dòng với tác giả còn
   quota; cả hai đều khác dòng và còn quota ngang nhau (chênh không quá 20 điểm phần trăm, hay một bên
-  không đọc được) → agy. Không model nào còn quota → một Claude context mới (subagent hay worker
-  Claude). Agent có cài hay không: `orca agent installed`, không theo file knowledge. Đọc quota: agy
+  không đọc được) → agy. Không model nào còn quota → hỏi user (`stages/build.md` § 2). Agent có cài hay không: `orca agent installed`, không theo file knowledge. Đọc quota: agy
   `MSYS_NO_PATHCONV=1 agy -p "/usage"` (dòng `Gemini Models`; biến này giữ `/usage` khỏi bị Git Bash đổi
   thành đường dẫn); Codex `rate_limits` (`primary` 5 giờ và `secondary` tuần: `used_percent`, `resets_at`)
   ở log phiên mới nhất dưới `~/.codex/sessions/` (log không ghi số lượt reset tài khoản còn lại: mỗi cửa sổ

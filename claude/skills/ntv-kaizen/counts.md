@@ -11,3 +11,10 @@ when it applies a file. A row at 2 means that stage is redesigned, not given ano
 | spec `Lệnh test của repo:` | 1 |
 | spec `Mâu thuẫn:` (repo docs against the design) | 1 |
 | `ntv-kaizen` step 2 (what counts as an incident) | 1 |
+| `watch-guard` (Monitor read as a foreground poll) | 1 |
+| `artifact-lint` `unreadMethod` (reads through the shell) | 1 |
+| build § 3 (a turn a worker wakes) | 1 |
+| build § 2 (a shell command on a paired host) | 1 |
+| `communication-style` (when an ask is sent) | 1 |
+| plan § Approve (what approves a plan) | 1 |
+| build § 2 Chọn model (Claude unasked, quota before a dispatch) | 2 |
