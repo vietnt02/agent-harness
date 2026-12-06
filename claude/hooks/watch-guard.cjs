@@ -4,7 +4,9 @@
  * quoted script (`ssh host 'for …'`), a heredoc for another program or an argument string is text,
  * not a loop of this shell.
  * - Always blocks what locks the session while the user cannot type: an explicit foreground
- *   `timeout` over 120000 ms, or the watch.sh loop in the foreground (only --once/--help run there).
+ *   `timeout` over 120000 ms, or the watch.sh loop in the foreground (only --once/--help run there) in a
+ *   call that carries `timeout` or `run_in_background`. A call with only `command` and `description` may
+ *   be a Monitor (Claude Code hands it to Bash hooks that way), so there the watch.sh loop is said once.
  * - Blocks once with a reminder (lib/block-once.cjs; the same command run again passes): a
  *   foreground loop of this shell around remote calls (ssh, docker exec, gh/glab api, airflow)
  *   unless it is a `for` over up to 5 items written out with no `sleep`, a foreground
@@ -200,10 +202,16 @@ process.stdin.on('end', () => {
     const runs = watchRuns(command, cwd || process.cwd());
     if (runs.length) {
       // The loop blocks the session while the user waits: only --once (or --help) runs in the foreground.
-      // Said once, not a hard block: a Monitor running watch.sh looks just like this call.
+      // A Monitor carries only `command` and `description`: a call with `timeout` or `run_in_background`
+      // is surely Bash and stays a hard block; one that may be a Monitor is said once.
       if (!bg && runs.some((args) => !/(?:^|\s)--(?:once|help)\b/.test(args))) {
-        once(note('the watch.sh loop runs with run_in_background, never in the foreground: report what is ' +
-          'ready first, then wait in the background. Foreground is only for --once.'));
+        const why = 'the watch.sh loop runs with run_in_background, never in the foreground: report what is ' +
+          'ready first, then wait in the background. Foreground is only for --once.';
+        if (input.timeout !== undefined || 'run_in_background' in input) {
+          process.stderr.write(`watch-guard: ${why}\n`);
+          process.exit(2);
+        }
+        once(note(why));
       }
       // Both reminders go in one `once`: a second one would never be said when the command comes back unchanged.
       const notes = [];

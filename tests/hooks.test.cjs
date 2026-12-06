@@ -2009,7 +2009,13 @@ test('watch-guard: a Monitor reaches the hook as a Bash call (command and descri
   assert.equal(run(W).status, 0, 'and its rerun passes, no longer a hard block');
   const bgRun = spawnSync(process.execPath, [path.join(HOOKS_DIR, 'watch-guard.cjs')], { encoding: 'utf8',
     input: JSON.stringify({ tool_name: 'Bash', session_id: `${s}-bg`, cwd: os.tmpdir(), tool_input: { command: loop, run_in_background: true } }) });
+  assert.equal(bgRun.status, 2, 'the background reminder still fires');
   assert.doesNotMatch(bgRun.stderr, /Monitor call/, 'a background reminder has no Monitor note');
+  const sure = { command: W, description: 'd', timeout: 600000 };
+  const bash = () => spawnSync(process.execPath, [path.join(HOOKS_DIR, 'watch-guard.cjs')], { encoding: 'utf8',
+    input: JSON.stringify({ tool_name: 'Bash', session_id: `${s}-t`, cwd: os.tmpdir(), tool_input: sure }) });
+  assert.equal(bash().status, 2, 'a call with timeout is surely Bash: a hard block');
+  assert.equal(bash().status, 2, 'its rerun is still blocked');
 });
 
 test('watch-guard: no timeout advice when the call already has the longest timeout', () => {
