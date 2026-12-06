@@ -76,6 +76,7 @@ test('rules-budget: a plan set to approved is noted unless its quote answers an 
     fs.writeFileSync(t, ask('a1', `Chạy plan ${plan} theo autopilot?`) + answer('a1', 'Chạy (Recommended)'));
     const S2 = sid('appr2');
     assert.equal(context(edit(S2, approved(S2, 'Chạy (Recommended)'))), '');
+    assert.match(context(edit(S2, approved(S2, 'Chạy plan'))), /is set to status: approved/, 'a quote from the gate\'s question text');
     // The design gate is asked before the plan exists: an answer in any ask box counts.
     fs.writeFileSync(t, ask('d1', 'Chốt thiết kế này?') + answer('d1', 'Chốt (Recommended)'));
     const S3 = sid('appr3');
@@ -84,7 +85,7 @@ test('rules-budget: a plan set to approved is noted unless its quote answers an 
     fs.writeFileSync(t, ask('m1', 'Lùi Reel sang 7/12?') + answer('m1', 'tôi chờ được, cứ làm đi') + ask('m2', 'Lineup tuần này?') + answer('m2', 'Giữ'));
     const S7 = sid('appr7');
     assert.match(context(edit(S7, approved(S7, 'tôi chờ được, cứ làm đi'))), /is set to status: approved/, 'an older, unrelated ask');
-    assert.match(context(edit(S7, approved(S7, 'Lùi Reel'))), /is set to status: approved/, 'a quote from the question text');
+    assert.match(context(edit(S7, approved(S7, 'Lineup tuần'))), /is set to status: approved/, 'a quote from the last ask\'s question text');
     // A plain message counts only after an ask naming the plan.
     fs.appendFileSync(t, said('ok chốt plan, chạy đi'));
     const S4 = sid('appr4');
