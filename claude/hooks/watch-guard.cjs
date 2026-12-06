@@ -30,7 +30,8 @@ const BG_TIMEOUT_MS = 1800000;
 const MAX_TIMEOUT_MS = 7200000;
 const MONITOR_MAX_MS = 1800000;
 // Said first in a foreground reminder: the call may be a Monitor, which this hook cannot tell from Bash.
-const MONITOR_NOTE = 'A Monitor call (background, ended by its timeout_ms) is fine as it is: run it again unchanged. Otherwise: ';
+const MONITOR_NOTE = 'a Monitor call (background, ended by its timeout_ms) is fine as it is. Otherwise: ';
+const note = (text) => `watch-guard: ${MONITOR_NOTE}${text}`;
 const FG_TIMEOUT_MS = 120000;
 const WATCH_PATH = path.join(os.homedir(), '.claude', 'scripts', 'watch.sh');
 
@@ -184,9 +185,9 @@ process.stdin.on('end', () => {
     const command = input.command || '';
     if (tool !== 'Bash') process.exit(0);
     // Claude Code runs Bash-matcher hooks for the Monitor tool too, as tool_name `Bash` with only `command`
-    // and `description` (seen 07/12): nothing in the input, nor the transcript (the call is written about 3 s
-    // later), tells it from a Bash call. The foreground reminders say so, and block-once lets the same
-    // command through when it is run again. An input that does carry `timeout_ms` is read as a Monitor:
+    // and `description` (seen 2026-12-07): nothing in the input, nor the transcript (the call is written about 3 s
+    // later), tells it from a Bash call. The foreground reminders, the watch.sh one included, say so and are
+    // said once: the same command run again passes. An input that does carry `timeout_ms` is read as a Monitor:
     // always in the background, killed at its deadline, so none of the foreground rules apply.
     const monitor = input.timeout_ms !== undefined;
     const bg = !!input.run_in_background || monitor;
@@ -199,10 +200,10 @@ process.stdin.on('end', () => {
     const runs = watchRuns(command, cwd || process.cwd());
     if (runs.length) {
       // The loop blocks the session while the user waits: only --once (or --help) runs in the foreground.
+      // Said once, not a hard block: a Monitor running watch.sh looks just like this call.
       if (!bg && runs.some((args) => !/(?:^|\s)--(?:once|help)\b/.test(args))) {
-        process.stderr.write('watch-guard: the watch.sh loop runs with run_in_background, never in the ' +
-          'foreground: report what is ready first, then wait in the background. Foreground is only for --once.\n');
-        process.exit(2);
+        once(note('the watch.sh loop runs with run_in_background, never in the foreground: report what is ' +
+          'ready first, then wait in the background. Foreground is only for --once.'));
       }
       // Both reminders go in one `once`: a second one would never be said when the command comes back unchanged.
       const notes = [];
@@ -243,7 +244,7 @@ process.stdin.on('end', () => {
     }
     const shapes = sources.map((x) => shape(x));
     if (!bg && shapes.some((x) => x.longRemote)) {
-      once(MONITOR_NOTE + 'watch-guard: this foreground loop makes remote calls one after another and can hold the session. ' +
+      once(note('this foreground loop makes remote calls one after another and can hold the session. ') +
         'Make the remote reads one call (one query, one API list, one ssh with the loop inside), or run it in the background. ' +
         'A `for` over up to 5 items written out, with no `sleep`, passes.');
     }
@@ -253,7 +254,7 @@ process.stdin.on('end', () => {
     if (!shapes.some((x) => (bg ? x.poll || x.waitRemote || x.waitSleeps : x.poll))) process.exit(0);
     once(
       (bg ? 'watch-guard: background loops go through ~/.claude/scripts/watch.sh (see --help): '
-        : MONITOR_NOTE + 'watch-guard: a foreground `while/until … sleep` poll has no deadline of its own. ' +
+        : note('a foreground `while/until … sleep` poll has no deadline of its own. ') +
           'Bound it (`for i in $(seq 1 N)`) or go through ~/.claude/scripts/watch.sh (see --help): ') +
       'run it with --once in the foreground, then the same command in the background. ' +
       'A loop that is not waiting on external state: add `# watch-exempt: <reason>`. ' +
