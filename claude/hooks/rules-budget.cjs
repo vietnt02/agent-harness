@@ -13,9 +13,9 @@
  * ntv-autopilot templates/plan.md missing, or a pstack file its `Playbook:`/`Nguyên tắc:` names that
  * this session never read, is noted back as context (lib/artifact-lint.cjs): the gate comes after the
  * write, so a note lands in time; never a blocking error.
- * A plan of this session set to `status: approved` with no AskUserQuestion naming it before, or whose
- * `approved:` quote is no answer the user gave after one, is noted back once per version (Edit/Write
- * before it runs, a shell write after the Bash call): only a yes to the final gate, or the user's own
+ * A plan of this session set to `status: approved` whose `approved:` quote is neither the user's answer
+ * in an AskUserQuestion nor their message after an ask naming the plan is noted back once per approval
+ * (Edit/Write before it runs, a shell write after the Bash call): only a yes to the final gate, or the user's own
  * words to run it, approve a plan (ntv-autopilot stages/plan.md § Approve); a reply to another point
  * of the same message is none.
  * PreToolUse(Edit|Write|MultiEdit) on a file in a git work tree, outside ~/.claude and temp dirs, while
@@ -39,7 +39,7 @@ const SECTIONS_TEXT = NOTE_SECTIONS.map((x) => `## ${x}`).join(', ');
 // The longest a Bash call may run (10 min): a note written anywhere in it is still "just written".
 const NOTE_FRESH_MS = 10 * 60 * 1000;
 
-// True the first time this session is told about this version (mtime) of a file; remembers it.
+// True the first time this session is told about this version (mtime, or another mark) of a file; remembers it.
 function firstTold(sessionId, file, mtime) {
   const seen = path.join(os.tmpdir(), 'claude-rules-budget', `${String(sessionId).replace(/[^\w-]/g, '_')}.json`);
   let told = {};
@@ -48,7 +48,10 @@ function firstTold(sessionId, file, mtime) {
   told[file] = mtime;
   try {
     fs.mkdirSync(path.dirname(seen), { recursive: true });
-    fs.writeFileSync(seen, JSON.stringify(told));
+    // Temp file + rename: a hook on a parallel call never reads a half-written file.
+    const tmp = `${seen}.${process.pid}.${Math.random().toString(36).slice(2, 8)}`;
+    fs.writeFileSync(tmp, JSON.stringify(told));
+    fs.renameSync(tmp, seen);
   } catch { /* told again next time: still only a note */ }
   return true;
 }
@@ -132,14 +135,17 @@ function planProblem(file, after, transcript) {
   return parts.length ? `plan ${path.basename(file)} ${parts.join('; ')}. Fix it before the final gate.` : null;
 }
 
-// True when the transcript holds an AskUserQuestion whose text names `planBase` and, when `quote` is
-// given, the quote is in its answer or in a user message after it. Unreadable: true (fail-open).
+// True when the quote (the `approved:` reply) is the user's answer to an AskUserQuestion, or a message of
+// theirs after an AskUserQuestion naming `planBase`; with no quote, when an ask naming the plan was
+// answered. The design gate (stages/design.md) is asked before the plan file exists, so an answer in any
+// ask box counts. Unreadable: true (fail-open).
 function gateAnswered(transcript, planBase, quote) {
   let text;
   try { text = fs.readFileSync(transcript, 'utf8'); } catch { return true; }
   const norm = (x) => String(x).replace(/\s+/g, ' ').trim().toLowerCase();
   const q = quote ? norm(quote) : '';
   const asks = new Set();
+  const anyAsk = new Set();
   for (const line of text.split('\n')) {
     let rec;
     try { rec = JSON.parse(line); } catch { continue; }
@@ -149,8 +155,12 @@ function gateAnswered(transcript, planBase, quote) {
       continue;
     }
     for (const b of Array.isArray(content) ? content : []) {
-      if (b?.type === 'tool_use' && b.name === 'AskUserQuestion' && JSON.stringify(b.input || {}).includes(planBase)) asks.add(b.id);
-      const said = b?.type === 'tool_result' ? (asks.has(b.tool_use_id) ? b.content : null) : (rec?.type === 'user' && b?.type === 'text' && asks.size ? b.text : null);
+      if (b?.type === 'tool_use' && b.name === 'AskUserQuestion') {
+        anyAsk.add(b.id);
+        if (JSON.stringify(b.input || {}).includes(planBase)) asks.add(b.id);
+      }
+      const answer = b?.type === 'tool_result' && (asks.has(b.tool_use_id) || (q && anyAsk.has(b.tool_use_id)));
+      const said = answer ? b.content : (rec?.type === 'user' && b?.type === 'text' && asks.size ? b.text : null);
       if (said != null && (!q || norm(typeof said === 'string' ? said : JSON.stringify(said)).includes(q))) return true;
     }
   }
@@ -160,14 +170,18 @@ function gateAnswered(transcript, planBase, quote) {
 const isApproved = (text) => /^status:\s*approved\s*$/m.test(String(text || '').split(/\n---\s*\n/)[0]);
 
 // The note for a plan this session approved without its gate; null otherwise.
-function approvalProblem(file, before, after, transcript) {
+// Each approval (its `approved:` line) is judged once a session, whichever write set it: later progress
+// edits to the plan are not judged again, nor read through the transcript again.
+function approvalProblem(file, before, after, transcript, sessionId) {
   if (!isPlan(file) || !transcript || !isApproved(after) || isApproved(before)) return null;
   const quote = (/^approved:\s*"([^"]*)"/m.exec(after) || [])[1];
+  const mark = (/^approved:.*$/m.exec(after) || ['(no approved line)'])[0];
+  if (sessionId && !firstTold(sessionId, `approve:${path.resolve(file)}`, mark)) return null;
   if (gateAnswered(transcript, path.basename(file), quote)) return null;
   return `plan ${path.basename(file)} is set to status: approved, but no AskUserQuestion naming it ` +
     (quote ? `was answered with "${quote}" ` : 'was answered ') +
     'before. Only a yes to its final gate, or the user\'s own words to run this plan, approve it (ntv-autopilot stages/plan.md § Approve); ' +
-    'a reply to another point of a message is none. Put it back to status: draft and ask the final gate, unless it was approved.';
+    'a reply to another point of a message is none. Unless the user did approve it, put it back to status: draft and ask the final gate.';
 }
 
 // This session's plans written in the last NOTE_FRESH_MS that are approved without their gate, each
@@ -184,8 +198,8 @@ function freshApprovals(sessionId, transcript, now = Date.now()) {
       let st, text;
       try { st = fs.statSync(file); text = fs.readFileSync(file, 'utf8'); } catch { continue; }
       if (now - st.mtimeMs > NOTE_FRESH_MS || !text.slice(0, 600).includes(sessionId)) continue;
-      const why = approvalProblem(file, '', text, transcript);
-      if (why && firstTold(sessionId, `approve:${file}`, st.mtimeMs)) out.push(why);
+      const why = approvalProblem(file, '', text, transcript, sessionId);
+      if (why) out.push(why);
     }
   }
   return out;
@@ -262,7 +276,7 @@ process.stdin.on('end', () => {
     const current = read(file);
     const after = contentAfter(current, tool, input);
     const why = problem(file, current, after);
-    const notes = [why && `${why} Rewrite the note within the cap.`, planProblem(file, after, transcript), approvalProblem(file, current, after, transcript), noPlanNudge(file, sid, transcript, agentId)].filter(Boolean);
+    const notes = [why && `${why} Rewrite the note within the cap.`, planProblem(file, after, transcript), approvalProblem(file, current, after, transcript, sid), noPlanNudge(file, sid, transcript, agentId)].filter(Boolean);
     if (notes.length) {
       process.stdout.write(JSON.stringify({
         hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: `rules-budget: ${notes.join(' Also: ')}` },

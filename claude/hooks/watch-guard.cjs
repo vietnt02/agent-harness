@@ -28,6 +28,7 @@ const { commands, program, innerScript, pipedInto } = require('./lib/shell-words
 const EXEMPT = /#\s*watch-exempt:\s*\S/;
 const BG_TIMEOUT_MS = 1800000;
 const MAX_TIMEOUT_MS = 7200000;
+const MONITOR_MAX_MS = 1800000;
 const FG_TIMEOUT_MS = 120000;
 const WATCH_PATH = path.join(os.homedir(), '.claude', 'scripts', 'watch.sh');
 
@@ -205,7 +206,8 @@ process.stdin.on('end', () => {
         notes.push('watch-guard: a pipe after watch.sh (`| tail`) hides its exit code: REFUSED, TIMEOUT or CHECKPOINT ' +
           'then reads as exit 0, as if the wait were done. Drop the pipe (its report is short) or put `set -o pipefail;` first.');
       }
-      const limit = Number(input.timeout) || BG_TIMEOUT_MS;
+      // A Monitor's deadline is capped at 1800000 ms whatever timeout_ms asks.
+      const limit = monitor ? Math.min(Number(input.timeout_ms) || 300000, MONITOR_MAX_MS) : Number(input.timeout) || BG_TIMEOUT_MS;
       // A watcher reports at the sooner of its --deadline (TIMEOUT) and its --checkpoint (default 600 s).
       const secs = (d) => {
         const m = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/.exec(d || '');
@@ -221,7 +223,7 @@ process.stdin.on('end', () => {
       if (bg && wake * 1000 + 60000 > limit && want > limit) {
         notes.push(`watch-guard: the watcher first reports after ${wake} s (the sooner of --deadline and --checkpoint), ` +
           `past this call's timeout (${limit} ms): the harness would stop it before it reports. ` +
-          `Pass \`timeout: ${want}\` with run_in_background.`);
+          (monitor ? (want <= MONITOR_MAX_MS ? `Pass \`timeout_ms: ${want}\` (Monitor).` : `A Monitor stops by ${MONITOR_MAX_MS} ms: bring --checkpoint and --deadline under it, or run it with Bash, run_in_background and \`timeout: ${want}\`.`) : `Pass \`timeout: ${want}\` with run_in_background.`));
       }
       if (notes.length) once(notes.join(' Also: '));
       // A `while/until … sleep` loop around a watch.sh run (`until watch.sh --once …; do sleep 30; done`)

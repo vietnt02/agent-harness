@@ -45,44 +45,57 @@ test('artifact-lint: a plan or spec missing a heading or field lists it; a full 
   assert.deepEqual(lint.methodNames(PLAN('Playbook: skip: việc nhỏ\nNguyên tắc: không: đổi một giá trị')), []);
 });
 
-test('rules-budget: a plan set to approved without an answered final gate naming it is noted; a gate answered with the quote passes', () => {
+test('rules-budget: a plan set to approved is noted unless its quote answers an ask (or follows one naming the plan); each approval is judged once', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'art-appr-'));
   const M0 = 'Vấn đề: v\nPlaybook: skip: việc nhỏ\nNguyên tắc: không: một giá trị';
   try {
     const plan = path.join(home, '.claude', 'plans', 'C--x', '261205-reels.md');
     fs.mkdirSync(path.dirname(plan), { recursive: true });
     const t = path.join(home, 't.jsonl');
-    const S = sid('approve');
-    const approved = (quote) => PLAN(M0).replace('status: draft', `status: approved\napproved: "${quote}" 2026-12-05 23:14 UTC+7`).replace('session: S', `session: ${S}`);
-    fs.writeFileSync(plan, PLAN(M0));
-    const edit = (content) => hook('rules-budget.cjs', { hook_event_name: 'PreToolUse', session_id: S, transcript_path: t,
-      tool_name: 'Write', tool_input: { file_path: plan, content } }, home);
     const line = (rec) => JSON.stringify(rec) + '\n';
+    const ask = (id, q) => line({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name: 'AskUserQuestion', input: { questions: [{ question: q }] } }] } });
+    const answer = (id, a) => line({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: `"…"="${a}"` }] } });
+    const said = (text) => line({ type: 'user', message: { content: text } });
+    const approved = (S, quote) => PLAN(M0).replace('status: draft', `status: approved\napproved: "${quote}" 2026-12-05 23:14 UTC+7`).replace('session: S', `session: ${S}`);
+    const edit = (S, content) => hook('rules-budget.cjs', { hook_event_name: 'PreToolUse', session_id: S, transcript_path: t,
+      tool_name: 'Write', tool_input: { file_path: plan, content } }, home);
+    const draft = () => fs.writeFileSync(plan, PLAN(M0));
+
     // A reply to another point of a multi-topic message ("don't delay the Reel") is no approval.
+    draft();
     fs.writeFileSync(t, line({ type: 'assistant', message: { content: [{ type: 'text', text: 'Đề xuất lùi Reel sang 7/12, lịch tuần, lineup.' }] } }) +
-      line({ type: 'user', message: { content: 'tôi chờ được, cứ làm đi' } }));
-    assert.match(context(edit(approved('tôi chờ được, cứ làm đi'))), /no AskUserQuestion naming it was answered/);
-    // A gate naming another plan does not count either.
-    fs.appendFileSync(t, line({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'a0', name: 'AskUserQuestion', input: { questions: [{ question: 'Chạy plan ~/.claude/plans/C--x/other.md?' }] } }] } }) +
-      line({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'a0', content: '"Chạy plan …"="Chạy (Recommended)"' }] } }));
-    assert.match(context(edit(approved('Chạy (Recommended)'))), /no AskUserQuestion naming it/);
-    fs.appendFileSync(t, line({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'a1', name: 'AskUserQuestion', input: { questions: [{ question: `Chạy plan ${plan} theo autopilot?` }] } }] } }) +
-      line({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'a1', content: '"Chạy plan …"="Chạy (Recommended)"' }] } }));
-    assert.equal(context(edit(approved('Chạy (Recommended)'))), '', 'the gate naming this plan, answered with the quote');
-    assert.match(context(edit(approved('tôi chờ được'))), /was answered with "tôi chờ được"/, 'a quote that is no answer after the gate');
-    fs.appendFileSync(t, line({ type: 'user', message: { content: 'ok chốt plan, chạy đi' } }));
-    assert.equal(context(edit(approved('ok chốt plan, chạy đi'))), '', 'the user\'s own words after the gate');
-    fs.writeFileSync(plan, approved('Chạy (Recommended)'));
-    fs.writeFileSync(t, '');
-    assert.equal(context(edit(approved('Chạy (Recommended)'))), '', 'a plan already approved is not judged again');
-    // A shell write is read after the Bash call, once per version.
-    fs.writeFileSync(plan, PLAN(M0).replace('session: S', `session: ${S}`));
-    fs.writeFileSync(t, line({ type: 'user', message: { content: 'tôi chờ được, cứ làm đi' } }));
-    fs.writeFileSync(plan, approved('tôi chờ được, cứ làm đi'));
-    const bash = () => hook('rules-budget.cjs', { hook_event_name: 'PostToolUse', session_id: S, transcript_path: t,
+      said('tôi chờ được, cứ làm đi'));
+    const S1 = sid('appr1');
+    assert.match(context(edit(S1, approved(S1, 'tôi chờ được, cứ làm đi'))), /was answered with "tôi chờ được, cứ làm đi"/);
+    assert.equal(context(edit(S1, approved(S1, 'tôi chờ được, cứ làm đi'))), '', 'the same approval is judged once');
+
+    // The final gate naming the plan, answered in its box.
+    fs.writeFileSync(t, ask('a1', `Chạy plan ${plan} theo autopilot?`) + answer('a1', 'Chạy (Recommended)'));
+    const S2 = sid('appr2');
+    assert.equal(context(edit(S2, approved(S2, 'Chạy (Recommended)'))), '');
+    // The design gate is asked before the plan exists: an answer in any ask box counts.
+    fs.writeFileSync(t, ask('d1', 'Chốt thiết kế này?') + answer('d1', 'Chốt (Recommended)'));
+    const S3 = sid('appr3');
+    assert.equal(context(edit(S3, approved(S3, 'Chốt (Recommended)'))), '', 'the design gate');
+    // A plain message counts only after an ask naming the plan.
+    fs.appendFileSync(t, said('ok chốt plan, chạy đi'));
+    const S4 = sid('appr4');
+    assert.match(context(edit(S4, approved(S4, 'ok chốt plan, chạy đi'))), /is set to status: approved/, 'no ask named the plan before');
+    fs.writeFileSync(t, ask('a2', `Chạy plan ${plan}?`) + answer('a2', 'Chưa chạy') + said('ok chốt plan, chạy đi'));
+    const S5 = sid('appr5');
+    assert.equal(context(edit(S5, approved(S5, 'ok chốt plan, chạy đi'))), '', 'the user\'s own words after the gate');
+    fs.writeFileSync(plan, approved(S5, 'ok chốt plan, chạy đi'));
+    assert.equal(context(edit(S5, approved(S5, 'ok chốt plan, chạy đi') + '\nprogress')), '', 'a plan already approved is not judged again');
+
+    // A shell write is read after the Bash call: judged once, progress edits after it are not.
+    const S6 = sid('appr6');
+    fs.writeFileSync(t, said('tôi chờ được, cứ làm đi'));
+    fs.writeFileSync(plan, approved(S6, 'tôi chờ được, cứ làm đi'));
+    const bash = () => hook('rules-budget.cjs', { hook_event_name: 'PostToolUse', session_id: S6, transcript_path: t,
       tool_name: 'Bash', tool_input: { command: 'python3 approve.py' } }, home);
     assert.match(context(bash()), /is set to status: approved/);
-    assert.equal(context(bash()), '', 'told once per version');
+    fs.appendFileSync(plan, '\n- bước 1 xong');
+    assert.equal(context(bash()), '', 'a progress edit is not judged again');
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
 
@@ -114,6 +127,8 @@ test('rules-budget: a plan write is noted for a missing field and for a method f
     assert.deepEqual(lint.unreadMethod(['prototype'], t), [], 'a playbook read through PowerShell is read');
     fs.appendFileSync(t, shell('Bash', 'grep -rn principle-boundary-discipline /x/notes/principle-boundary-discipline-notes.md') + '\n');
     assert.deepEqual(lint.unreadMethod(['principle-boundary-discipline'], t), ['principle-boundary-discipline'], 'a command that only names it is no read');
+    fs.appendFileSync(t, shell('Bash', 'wc -l /x/pstack/skills/principle-model-the-domain/SKILL.md; ls /x/pstack/skills/principle-model-the-domain/SKILL.md') + '\n');
+    assert.deepEqual(lint.unreadMethod(['principle-model-the-domain'], t), ['principle-model-the-domain'], 'wc or ls on it is no read');
     assert.deepEqual(lint.lintPlan(PLAN(METHOD.replace('Vấn đề: v', '**Vấn đề**: v'))), [], 'a bold label before its colon counts');
     // Installed, the hook checks only the names method.md lists: a code name is none, an unread principle still is.
     const map = path.join(home, '.claude', 'skills', 'ntv-autopilot', 'method.md');

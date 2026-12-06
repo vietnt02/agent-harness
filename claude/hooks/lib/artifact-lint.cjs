@@ -60,6 +60,7 @@ function knownMethodNames(methodPath) {
 // The names among `names` the session never opened: a skill read as `<name>/SKILL.md`, a playbook as
 // `playbooks/<name>.md`, with Read or with a shell read (`cat`, `sed -n`, `head` through Bash or
 // PowerShell, which auto mode allows). [] when the transcript cannot be read (fail-open).
+const READER = /^\s*(?:\w+=\S*\s+)*(?:cat|sed|head|tail|less|more|bat|awk|nl|Get-Content|gc|type)\b/i;
 function unreadMethod(names, transcriptPath) {
   if (!names.length || !transcriptPath) return [];
   let text;
@@ -73,8 +74,11 @@ function unreadMethod(names, transcriptPath) {
       if (b?.type !== 'tool_use') continue;
       if (b.name === 'Read' && b.input?.file_path) read.add(String(b.input.file_path).replace(/\\/g, '/'));
       if ((b.name === 'Bash' || b.name === 'PowerShell') && b.input?.command) {
-        // Each path-like word of the command, quotes dropped; a name only counts as a whole path end.
-        for (const w of String(b.input.command).replace(/\\/g, '/').split(/[\s'"`;|&()<>]+/)) if (w.endsWith('.md')) read.add(w);
+        // A reader's file (cat, sed, head, Get-Content …), quotes dropped; `ls`, `wc` or `grep` on it is no read.
+        for (const part of String(b.input.command).replace(/\\/g, '/').split(/[;|&\n]+/)) {
+          if (!READER.test(part)) continue;
+          for (const w of part.split(/[\s'"`()<>]+/)) if (w.endsWith('.md')) read.add(w);
+        }
       }
     }
   }

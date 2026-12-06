@@ -115,14 +115,15 @@ function dispatchedWorker(transcript) {
 // Claude does work as a worker, a subagent (`ntv-scout` and the tool stand-ins aside) or kongming only when
 // the user asked for it in this block (ntv-autopilot stages/build.md § 2), or on the harness itself. A reminder that
 // must land before the spawn, said once (lib/block-once.cjs); null when it need not be said.
-const CLAUDE_ASKED = /\b(?:claude|opus|sonnet|fable|haiku|kongming|subagent)\b/i;
+// A word, not a `.claude` path or CLAUDE.md.
+const CLAUDE_ASKED = /(?<![\w./-])(?:claude|opus|sonnet|fable|haiku|kongming|subagents?)(?![\w.])/i;
 const CLAUDE_PROMPTS = 10;
 function claudeUnasked(transcript, cwd) {
   if (/[\\/]agent-harness(?:[\\/-]|$)/.test(String(cwd || ''))) return null;
   if (userTexts(transcript).slice(-CLAUDE_PROMPTS).some((t) => CLAUDE_ASKED.test(t))) return null;
   return 'Claude (worker, subagent, kongming) works only when the user asked for it in this block, or on the harness ' +
-    '(ntv-autopilot stages/build.md § 2, Chọn model): do it yourself, give it to agy or Codex after reading ' +
-    'their quota, or ask the user. Read-only scouting is `ntv-scout`.';
+    '(ntv-autopilot stages/build.md § 2, Chọn model): do it yourself, give it to the agent that section names ' +
+    'after reading its quota, or ask the user. Read-only scouting is `ntv-scout`.';
 }
 
 module.exports = { DECISION_RE, isQuestion, promptText, userTexts, ORCA_MESSAGE, BRIEF_POINTER, dispatchedWorker, claudeUnasked };

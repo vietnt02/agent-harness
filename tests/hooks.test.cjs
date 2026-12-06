@@ -1948,6 +1948,13 @@ test('watch-guard: a Monitor (Bash-matcher input with timeout_ms) runs in the ba
   assert.equal(run({ command: loop, description: 'run log', timeout_ms: 1800000 }).status, 0, 'Monitor: a wait-then-tail passes');
   assert.equal(run({ command: 'while true; do gh api repos/o/r/pulls/1/comments; sleep 30; done', description: 'pr', timeout_ms: 600000 }).status, 0,
     'Monitor: a remote poll is its event stream');
+  const watcher = '~/.claude/scripts/watch.sh --checkpoint 3000 --check "gh pr checks 1" --ok done';
+  const fits = watcher.replace('3000', '1200');
+  assert.equal(run({ command: fits, description: 'pr', timeout_ms: 1800000 }).status, 0, 'Monitor: its timeout_ms is the limit');
+  const short = run({ command: fits + ' --wait running', description: 'pr', timeout_ms: 600000 });
+  assert.equal(short.status, 2);
+  assert.match(short.stderr, /timeout_ms: 1500000/, 'Monitor advice names timeout_ms');
+  assert.match(run({ command: watcher, description: 'pr', timeout_ms: 3600000 }).stderr, /A Monitor stops by 1800000 ms/, 'past the Monitor cap');
   const fg = run({ command: loop });
   assert.equal(fg.status, 2, 'Bash: the same loop in the foreground is reminded');
   assert.match(fg.stderr, /poll has no deadline/);
@@ -1962,7 +1969,7 @@ test('Claude unasked: a Claude subagent or worker is reminded once unless the us
   const worker = (s, command, cwd = tmp) => spawnSync(process.execPath, [path.join(HOOKS_DIR, 'dispatch-split-guard.cjs')], { encoding: 'utf8',
     input: JSON.stringify({ tool_name: 'Bash', session_id: s, cwd, transcript_path: t, tool_input: { command } }) });
   try {
-    say('review MR !773 giúp tôi nhé');
+    say('review MR !773 giúp tôi nhé, theo CLAUDE.md và ~/.claude/rules');
     const s1 = `cu-${process.pid}-${Date.now()}`;
     const opus = { subagent_type: 'general-purpose', model: 'opus', description: 'review', prompt: 'review !773' };
     const first = agent(s1, opus);
@@ -1977,7 +1984,7 @@ test('Claude unasked: a Claude subagent or worker is reminded once unless the us
     assert.equal(w.status, 2);
     assert.match(w.stderr, /only when the user asked/);
     assert.notEqual(worker(`${s1}-g`, start.replace('--agent claude --model opus', '--agent antigravity --model gemini-4-neon --effort high')).stderr.match(/only when the user asked/), true);
-    say('giao subagent opus phản biện thiết kế này');
+    say('giao 2 subagents phản biện thiết kế này');
     assert.equal(agent(`${s1}-2`, opus).status, 0, 'the user asked for one');
     assert.doesNotMatch(worker(`${s1}-w2`, start).stderr, /only when the user asked/);
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
