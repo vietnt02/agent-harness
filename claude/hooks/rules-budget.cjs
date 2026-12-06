@@ -135,10 +135,16 @@ function planProblem(file, after, transcript) {
   return parts.length ? `plan ${path.basename(file)} ${parts.join('; ')}. Fix it before the final gate.` : null;
 }
 
-// True when the quote (the `approved:` reply) is the user's answer to an AskUserQuestion, or a message of
-// theirs after an AskUserQuestion naming `planBase`; with no quote, when an ask naming the plan was
-// answered. The design gate (stages/design.md) is asked before the plan file exists, so an answer in any
-// ask box counts. Unreadable: true (fail-open).
+// The answers in an AskUserQuestion result (`"<question>"="<answer>"`), never the question text.
+const askAnswers = (content) => {
+  const text = typeof content === 'string' ? content : JSON.stringify(content);
+  return [...text.matchAll(/"=\\?"((?:[^"\\]|\\.)*)\\?"/g)].map((m) => m[1]);
+};
+
+// True when the `approved:` quote is the user's answer to an AskUserQuestion naming `planBase`, or their
+// message after one; or, for the design gate (stages/design.md: asked before the plan file exists, so it
+// cannot name it), exactly the answer to the last ask answered before the write. With no quote: an ask
+// naming the plan was answered. Unreadable: true (fail-open).
 function gateAnswered(transcript, planBase, quote) {
   let text;
   try { text = fs.readFileSync(transcript, 'utf8'); } catch { return true; }
@@ -146,6 +152,7 @@ function gateAnswered(transcript, planBase, quote) {
   const q = quote ? norm(quote) : '';
   const asks = new Set();
   const anyAsk = new Set();
+  let lastAnswers = [];
   for (const line of text.split('\n')) {
     let rec;
     try { rec = JSON.parse(line); } catch { continue; }
@@ -159,12 +166,14 @@ function gateAnswered(transcript, planBase, quote) {
         anyAsk.add(b.id);
         if (JSON.stringify(b.input || {}).includes(planBase)) asks.add(b.id);
       }
-      const answer = b?.type === 'tool_result' && (asks.has(b.tool_use_id) || (q && anyAsk.has(b.tool_use_id)));
-      const said = answer ? b.content : (rec?.type === 'user' && b?.type === 'text' && asks.size ? b.text : null);
-      if (said != null && (!q || norm(typeof said === 'string' ? said : JSON.stringify(said)).includes(q))) return true;
+      if (b?.type === 'tool_result' && anyAsk.has(b.tool_use_id)) {
+        lastAnswers = askAnswers(b.content).map(norm);
+        if (asks.has(b.tool_use_id) && (!q || lastAnswers.some((x) => x.includes(q)))) return true;
+      }
+      if (rec?.type === 'user' && b?.type === 'text' && asks.size && (!q || norm(b.text).includes(q))) return true;
     }
   }
-  return false;
+  return !!q && lastAnswers.includes(q);
 }
 
 const isApproved = (text) => /^status:\s*approved\s*$/m.test(String(text || '').split(/\n---\s*\n/)[0]);

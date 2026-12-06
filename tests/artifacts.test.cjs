@@ -77,6 +77,11 @@ test('rules-budget: a plan set to approved is noted unless its quote answers an 
     fs.writeFileSync(t, ask('d1', 'Chốt thiết kế này?') + answer('d1', 'Chốt (Recommended)'));
     const S3 = sid('appr3');
     assert.equal(context(edit(S3, approved(S3, 'Chốt (Recommended)'))), '', 'the design gate');
+    // An answer to another question counts only as the last ask's exact answer, never Claude's question text.
+    fs.writeFileSync(t, ask('m1', 'Lùi Reel sang 7/12?') + answer('m1', 'tôi chờ được, cứ làm đi') + ask('m2', 'Lineup tuần này?') + answer('m2', 'Giữ'));
+    const S7 = sid('appr7');
+    assert.match(context(edit(S7, approved(S7, 'tôi chờ được, cứ làm đi'))), /is set to status: approved/, 'an older, unrelated ask');
+    assert.match(context(edit(S7, approved(S7, 'Lùi Reel'))), /is set to status: approved/, 'a quote from the question text');
     // A plain message counts only after an ask naming the plan.
     fs.appendFileSync(t, said('ok chốt plan, chạy đi'));
     const S4 = sid('appr4');

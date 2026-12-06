@@ -116,7 +116,7 @@ function dispatchedWorker(transcript) {
 // the user asked for it in this block (ntv-autopilot stages/build.md § 2), or on the harness itself. A reminder that
 // must land before the spawn, said once (lib/block-once.cjs); null when it need not be said.
 // A word, not a `.claude` path or CLAUDE.md.
-const CLAUDE_ASKED = /(?<![\w./-])(?:claude|opus|sonnet|fable|haiku|kongming|subagents?)(?![\w.])/i;
+const CLAUDE_ASKED = /(?<![\w./-])(?:claude|opus|sonnet|fable|haiku|kongming|subagents?)(?!\w|\.\w)/i;
 const CLAUDE_PROMPTS = 10;
 function claudeUnasked(transcript, cwd) {
   if (/[\\/]agent-harness(?:[\\/-]|$)/.test(String(cwd || ''))) return null;

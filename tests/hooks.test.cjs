@@ -1984,7 +1984,7 @@ test('Claude unasked: a Claude subagent or worker is reminded once unless the us
     assert.equal(w.status, 2);
     assert.match(w.stderr, /only when the user asked/);
     assert.notEqual(worker(`${s1}-g`, start.replace('--agent claude --model opus', '--agent antigravity --model gemini-4-neon --effort high')).stderr.match(/only when the user asked/), true);
-    say('giao 2 subagents phản biện thiết kế này');
+    say('giao việc phản biện này cho Opus.');
     assert.equal(agent(`${s1}-2`, opus).status, 0, 'the user asked for one');
     assert.doesNotMatch(worker(`${s1}-w2`, start).stderr, /only when the user asked/);
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }

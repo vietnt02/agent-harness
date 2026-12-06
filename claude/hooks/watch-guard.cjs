@@ -223,7 +223,7 @@ process.stdin.on('end', () => {
       if (bg && wake * 1000 + 60000 > limit && want > limit) {
         notes.push(`watch-guard: the watcher first reports after ${wake} s (the sooner of --deadline and --checkpoint), ` +
           `past this call's timeout (${limit} ms): the harness would stop it before it reports. ` +
-          (monitor ? (want <= MONITOR_MAX_MS ? `Pass \`timeout_ms: ${want}\` (Monitor).` : `A Monitor stops by ${MONITOR_MAX_MS} ms: bring --checkpoint and --deadline under it, or run it with Bash, run_in_background and \`timeout: ${want}\`.`) : `Pass \`timeout: ${want}\` with run_in_background.`));
+          (monitor ? (wake * 1000 + 60000 <= MONITOR_MAX_MS ? `Pass \`timeout_ms: ${Math.min(want, MONITOR_MAX_MS)}\` (Monitor).` : `A Monitor stops by ${MONITOR_MAX_MS} ms: bring --checkpoint and --deadline under it, or run it with Bash, run_in_background and \`timeout: ${want}\`.`) : `Pass \`timeout: ${want}\` with run_in_background.`));
       }
       if (notes.length) once(notes.join(' Also: '));
       // A `while/until … sleep` loop around a watch.sh run (`until watch.sh --once …; do sleep 30; done`)
