@@ -1990,6 +1990,34 @@ test('Claude unasked: a Claude subagent or worker is reminded once unless the us
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
 
+test('watch-guard: a Monitor reaches the hook as a Bash call (command and description only): the reminder tells it to run again, and the rerun passes', () => {
+  const s = `wg-mon-${process.pid}-${Date.now()}`;
+  const run = (command) => spawnSync(process.execPath, [path.join(HOOKS_DIR, 'watch-guard.cjs')], { encoding: 'utf8',
+    input: JSON.stringify({ tool_name: 'Bash', session_id: s, cwd: os.tmpdir(), tool_use_id: 'toolu_x', tool_input: { command, description: 'd' } }) });
+  const loop = 'until [ -f run.log ]; do sleep 2; done; tail -f run.log | grep --line-buffered DONE';
+  const first = run(loop);
+  assert.equal(first.status, 2);
+  assert.match(first.stderr, /^watch-guard: a Monitor call .* Otherwise: a foreground `while\/until/);
+  assert.equal(run(loop).status, 0, 'run again unchanged, it passes');
+  const remote = 'for f in $(ls); do ssh host cat $f; done';
+  assert.match(run(remote).stderr, /^watch-guard: a Monitor call .* remote calls one after another/, 'the remote-loop reminder too');
+  assert.equal(run(remote).status, 0);
+  const W = '~/.claude/scripts/watch.sh --check "gh pr checks 1" --ok done --wait running';
+  const fgWatch = run(W);
+  assert.equal(fgWatch.status, 2);
+  assert.match(fgWatch.stderr, /^watch-guard: a Monitor call .* never in the foreground/, 'a Monitor running watch.sh');
+  assert.equal(run(W).status, 0, 'and its rerun passes, no longer a hard block');
+  const bgRun = spawnSync(process.execPath, [path.join(HOOKS_DIR, 'watch-guard.cjs')], { encoding: 'utf8',
+    input: JSON.stringify({ tool_name: 'Bash', session_id: `${s}-bg`, cwd: os.tmpdir(), tool_input: { command: loop, run_in_background: true } }) });
+  assert.equal(bgRun.status, 2, 'the background reminder still fires');
+  assert.doesNotMatch(bgRun.stderr, /Monitor call/, 'a background reminder has no Monitor note');
+  const sure = { command: W, description: 'd', timeout: 600000 };
+  const bash = () => spawnSync(process.execPath, [path.join(HOOKS_DIR, 'watch-guard.cjs')], { encoding: 'utf8',
+    input: JSON.stringify({ tool_name: 'Bash', session_id: `${s}-t`, cwd: os.tmpdir(), tool_input: sure }) });
+  assert.equal(bash().status, 2, 'a call with timeout is surely Bash: a hard block');
+  assert.equal(bash().status, 2, 'its rerun is still blocked');
+});
+
 test('watch-guard: no timeout advice when the call already has the longest timeout', () => {
   const s = `wg-max-${process.pid}-${Date.now()}`;
   const run = (input) => spawnSync(process.execPath, [path.join(HOOKS_DIR, 'watch-guard.cjs')], { encoding: 'utf8',
