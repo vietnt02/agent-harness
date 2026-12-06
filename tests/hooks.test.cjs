@@ -1990,6 +1990,17 @@ test('Claude unasked: a Claude subagent or worker is reminded once unless the us
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
 
+test('watch-guard: a Monitor reaches the hook as a Bash call (command and description only): the reminder tells it to run again, and the rerun passes', () => {
+  const s = `wg-mon-${process.pid}-${Date.now()}`;
+  const run = (command) => spawnSync(process.execPath, [path.join(HOOKS_DIR, 'watch-guard.cjs')], { encoding: 'utf8',
+    input: JSON.stringify({ tool_name: 'Bash', session_id: s, cwd: os.tmpdir(), tool_use_id: 'toolu_x', tool_input: { command, description: 'd' } }) });
+  const loop = 'until [ -f run.log ]; do sleep 2; done; tail -f run.log | grep --line-buffered DONE';
+  const first = run(loop);
+  assert.equal(first.status, 2);
+  assert.match(first.stderr, /^A Monitor call .* run it again unchanged/);
+  assert.equal(run(loop).status, 0, 'run again unchanged, it passes');
+});
+
 test('watch-guard: no timeout advice when the call already has the longest timeout', () => {
   const s = `wg-max-${process.pid}-${Date.now()}`;
   const run = (input) => spawnSync(process.execPath, [path.join(HOOKS_DIR, 'watch-guard.cjs')], { encoding: 'utf8',
