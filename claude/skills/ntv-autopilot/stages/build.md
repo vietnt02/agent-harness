@@ -67,7 +67,7 @@ chỉ sai bước hoặc luật mơ hồ thì ghi kaizen (`ntv-kaizen`); spec th
 **Orca hay subagent native:** việc chỉ đọc (rà, dò dữ liệu, tìm nguyên nhân gốc), ở repo nào cũng
 vậy → subagent `ntv-scout` chạy nền. Việc còn lại kết thúc bằng commit/PR, chạm repo khác, phải sống
 qua phiên, hay user nói "supervised" → worker Orca. Subagent chỉ đọc, không bao giờ sửa: "giao worker" là
-worker Orca, kể cả khi worker là Claude. Orca không chạy (`orca status --json`) mà việc cần Orca → báo user, không tự làm thay.
+worker Orca, kể cả khi worker là Claude. Lệnh shell ở máy ghép cặp: tự chạy `orca terminal create --environment <tên>`, không giao worker. Orca không chạy (`orca status --json`) mà việc cần Orca → báo user, không tự làm thay.
 
 **Manifest — một mục của plan (`stages/plan.md`)** (`CLAUDE.md` § Mutation gate): plan có giao
 worker thì chốt model, worktree ngay trong plan; duyệt plan là duyệt manifest, không hỏi lại.
@@ -154,12 +154,10 @@ vậy thành một PR/MR để pipeline chạy một lần: gộp nhánh, không
 
 **Chọn model** (user chốt; mỗi dòng một file trong `adapters/models/`):
 
-- Worker builder không dùng model Claude, trừ khi user chỉ định. Reviewer chọn theo `stages/review.md`, khác
-  dòng với tác giả; Claude chỉ review PR vào repo `agent-harness` hay khi không model khác dòng nào còn quota (`stages/review.md`); chặng rà là
-  subagent `ntv-scout` (Sonnet, § 1).
-- Builder luôn là Gemini qua Antigravity; codex (GPT) hay Claude chỉ khi user chỉ định. Mọi model
-  Gemini trên `agy` chung một quota, nên builder hết quota thì không đổi sang model Gemini khác: đề
-  xuất một model thay kèm lý do, user duyệt rồi mới giao.
+- Builder là Gemini qua Antigravity (mọi model Gemini trên `agy` chung một quota: hết thì không đổi sang
+  Gemini khác); Claude (worker, kongming, subagent ngoài `ntv-scout`) hay codex chỉ khi user yêu cầu, hết khối
+  đó, hay khi làm harness. Reviewer: `stages/review.md`.
+- Trước mỗi lần giao (trừ `ntv-scout`) đọc quota model định dùng, ghi vào Prerequisites; 0% → hỏi user.
 - **Builder** chọn theo dấu hiệu đọc được trong spec lúc giao, không theo khó/dễ (lúc giao chưa biết):
   - `agy gemini-4-neon high` khi việc có một trong hai dấu hiệu: (1) code mới hay sửa có trạng thái
     lưu giữa các lần chạy (watermark, sổ ghi, bản ghi dở), thử lại, hay ghi ra ngoài repo (Lark,
@@ -186,7 +184,8 @@ vậy thành một PR/MR để pipeline chạy một lần: gộp nhánh, không
 
 - **Giao xong thì kết thúc lượt; Orca đánh thức** khi worker `worker_done`, hỏi, hay dừng không báo
   (`escalation`). Không chạy vòng poll hay script nào đọc `check` (`adapters/orca.md`). Mỗi lần được
-  đánh thức: chạy đúng lệnh `check` của lời nhắc, xử lý mọi tin. Báo và hỏi user một
+  đánh thức: chạy đúng lệnh `check` của lời nhắc, xử lý mọi tin; không cần user thì kết thúc lượt bằng một dòng,
+  gom kết quả vào báo cáo cuối khối. Báo và hỏi user một
   lần cho cả khối (một AskUserQuestion, mỗi bản nháp trong mô tả của lựa chọn gửi nó), khi không còn worker hay bước nào của khối
   chạy được mà thiếu câu trả lời; mục gấp hay quyết định nghiệp vụ giữa khối cũng chờ tới lúc đó,
   vì ask đang mở làm cả phiên đứng. Riêng việc theo dõi treo:

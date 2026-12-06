@@ -39,7 +39,7 @@ whole absence. Not this: the machine goes off → `/ntv-shutdown`.
      of every state the live system reads, never the live one: `ntv-test` § 2), and what counts as
      done at its layer; what cannot be checked is named here, before the run.
    - **Prerequisites**: everything a listed action needs that the run cannot obtain alone (a
-     login, a token, a permission, a secret's presence, quota or credit, a free port, a file at
+     login, a token, a permission, a secret's presence, quota or credit (one line per worker or subagent dispatched), a free port, a file at
      an agreed path), each with its read-only check and today's result. One not ready is an open
      question naming what makes it ready (where the user puts it, what frees it, when it resets)
      until its check passes: a step the user does at the machine (a login, a popup) is done and

@@ -1730,7 +1730,8 @@ test('user-intent: every Orca message header is not the user\'s words, whatever 
 test('dispatch-split-guard: the model and the effort reminders are each said once for the same command', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dsg-keys-'));
   const t = path.join(tmp, 't.jsonl');
-  fs.writeFileSync(t, JSON.stringify({ type: 'user', message: { role: 'user', content: 'giao worker đi' } }) + '\n');
+  // The user asks for the Claude worker, so only the model and effort reminders are in play here.
+  fs.writeFileSync(t, JSON.stringify({ type: 'user', message: { role: 'user', content: 'giao worker, một con Claude opus' } }) + '\n');
   const session = `dsg-keys-${process.pid}-${Date.now()}`;
   const spec = '--spec "Rà; chạy orca orchestration check --peek sau mỗi 10 lệnh"';
   const both = `orca orchestration worker-start ${spec} --agent antigravity --model gemini-3.8-flash` +
@@ -1937,6 +1938,49 @@ test('watch-guard: a watch.sh path inside a quoted string is text; a real run is
   const poll = run({ command: `until ${W} --once --check x --ok done; do sleep 30; done` });
   assert.equal(poll.status, 2, 'a poll loop around watch.sh --once is reminded');
   assert.match(poll.stderr, /poll has no deadline/);
+});
+
+test('watch-guard: a Monitor (Bash-matcher input with timeout_ms) runs in the background with a deadline; the same loop in Bash is still reminded', () => {
+  const s = `wg-monitor-${process.pid}-${Date.now()}`;
+  const run = (input) => spawnSync(process.execPath, [path.join(HOOKS_DIR, 'watch-guard.cjs')], { encoding: 'utf8',
+    input: JSON.stringify({ tool_name: 'Bash', session_id: s, cwd: os.tmpdir(), tool_input: input }) });
+  const loop = 'f=run.log; until [ -f "$f" ]; do sleep 2; done; tail -n +1 -f "$f" | grep -E --line-buffered "exit|DONE|rror"';
+  assert.equal(run({ command: loop, description: 'run log', timeout_ms: 1800000 }).status, 0, 'Monitor: a wait-then-tail passes');
+  assert.equal(run({ command: 'while true; do gh api repos/o/r/pulls/1/comments; sleep 30; done', description: 'pr', timeout_ms: 600000 }).status, 0,
+    'Monitor: a remote poll is its event stream');
+  const fg = run({ command: loop });
+  assert.equal(fg.status, 2, 'Bash: the same loop in the foreground is reminded');
+  assert.match(fg.stderr, /poll has no deadline/);
+});
+
+test('Claude unasked: a Claude subagent or worker is reminded once unless the user asked for one or the work is the harness', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-unasked-'));
+  const t = path.join(tmp, 't.jsonl');
+  const say = (text) => fs.appendFileSync(t, JSON.stringify({ type: 'user', message: { role: 'user', content: text } }) + '\n');
+  const agent = (s, input, cwd = tmp) => spawnSync(process.execPath, [path.join(HOOKS_DIR, 'agent-background-guard.cjs')], { encoding: 'utf8',
+    input: JSON.stringify({ tool_name: 'Agent', session_id: s, cwd, transcript_path: t, tool_input: input }) });
+  const worker = (s, command, cwd = tmp) => spawnSync(process.execPath, [path.join(HOOKS_DIR, 'dispatch-split-guard.cjs')], { encoding: 'utf8',
+    input: JSON.stringify({ tool_name: 'Bash', session_id: s, cwd, transcript_path: t, tool_input: { command } }) });
+  try {
+    say('review MR !773 giúp tôi nhé');
+    const s1 = `cu-${process.pid}-${Date.now()}`;
+    const opus = { subagent_type: 'general-purpose', model: 'opus', description: 'review', prompt: 'review !773' };
+    const first = agent(s1, opus);
+    assert.equal(first.status, 2);
+    assert.match(first.stderr, /only when the user asked/);
+    assert.equal(agent(s1, opus).status, 0, 'said once');
+    assert.equal(agent(s1, { subagent_type: 'ntv-scout', description: 'rà', prompt: 'x' }).status, 0, 'ntv-scout stays');
+    assert.equal(agent(s1, { subagent_type: 'web-fetch', description: 'f', prompt: 'x' }).status, 0, 'a tool stand-in');
+    assert.equal(agent(`${s1}-h`, opus, '/Users/x/Workspace/Projects/agent-harness-wt-k').status, 0, 'the harness itself');
+    const start = 'orca orchestration worker-start --agent claude --model opus --spec "Lệnh test của repo: x\nDocs của repo phải đọc: x\nMâu thuẫn: x\norca orchestration check --peek"';
+    const w = worker(`${s1}-w`, start);
+    assert.equal(w.status, 2);
+    assert.match(w.stderr, /only when the user asked/);
+    assert.notEqual(worker(`${s1}-g`, start.replace('--agent claude --model opus', '--agent antigravity --model gemini-4-neon --effort high')).stderr.match(/only when the user asked/), true);
+    say('giao subagent opus phản biện thiết kế này');
+    assert.equal(agent(`${s1}-2`, opus).status, 0, 'the user asked for one');
+    assert.doesNotMatch(worker(`${s1}-w2`, start).stderr, /only when the user asked/);
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
 
 test('watch-guard: no timeout advice when the call already has the longest timeout', () => {

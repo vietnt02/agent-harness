@@ -45,6 +45,47 @@ test('artifact-lint: a plan or spec missing a heading or field lists it; a full 
   assert.deepEqual(lint.methodNames(PLAN('Playbook: skip: việc nhỏ\nNguyên tắc: không: đổi một giá trị')), []);
 });
 
+test('rules-budget: a plan set to approved without an answered final gate naming it is noted; a gate answered with the quote passes', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'art-appr-'));
+  const M0 = 'Vấn đề: v\nPlaybook: skip: việc nhỏ\nNguyên tắc: không: một giá trị';
+  try {
+    const plan = path.join(home, '.claude', 'plans', 'C--x', '261205-reels.md');
+    fs.mkdirSync(path.dirname(plan), { recursive: true });
+    const t = path.join(home, 't.jsonl');
+    const S = sid('approve');
+    const approved = (quote) => PLAN(M0).replace('status: draft', `status: approved\napproved: "${quote}" 2026-12-05 23:14 UTC+7`).replace('session: S', `session: ${S}`);
+    fs.writeFileSync(plan, PLAN(M0));
+    const edit = (content) => hook('rules-budget.cjs', { hook_event_name: 'PreToolUse', session_id: S, transcript_path: t,
+      tool_name: 'Write', tool_input: { file_path: plan, content } }, home);
+    const line = (rec) => JSON.stringify(rec) + '\n';
+    // A reply to another point of a multi-topic message ("don't delay the Reel") is no approval.
+    fs.writeFileSync(t, line({ type: 'assistant', message: { content: [{ type: 'text', text: 'Đề xuất lùi Reel sang 7/12, lịch tuần, lineup.' }] } }) +
+      line({ type: 'user', message: { content: 'tôi chờ được, cứ làm đi' } }));
+    assert.match(context(edit(approved('tôi chờ được, cứ làm đi'))), /no AskUserQuestion naming it was answered/);
+    // A gate naming another plan does not count either.
+    fs.appendFileSync(t, line({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'a0', name: 'AskUserQuestion', input: { questions: [{ question: 'Chạy plan ~/.claude/plans/C--x/other.md?' }] } }] } }) +
+      line({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'a0', content: '"Chạy plan …"="Chạy (Recommended)"' }] } }));
+    assert.match(context(edit(approved('Chạy (Recommended)'))), /no AskUserQuestion naming it/);
+    fs.appendFileSync(t, line({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'a1', name: 'AskUserQuestion', input: { questions: [{ question: `Chạy plan ${plan} theo autopilot?` }] } }] } }) +
+      line({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'a1', content: '"Chạy plan …"="Chạy (Recommended)"' }] } }));
+    assert.equal(context(edit(approved('Chạy (Recommended)'))), '', 'the gate naming this plan, answered with the quote');
+    assert.match(context(edit(approved('tôi chờ được'))), /was answered with "tôi chờ được"/, 'a quote that is no answer after the gate');
+    fs.appendFileSync(t, line({ type: 'user', message: { content: 'ok chốt plan, chạy đi' } }));
+    assert.equal(context(edit(approved('ok chốt plan, chạy đi'))), '', 'the user\'s own words after the gate');
+    fs.writeFileSync(plan, approved('Chạy (Recommended)'));
+    fs.writeFileSync(t, '');
+    assert.equal(context(edit(approved('Chạy (Recommended)'))), '', 'a plan already approved is not judged again');
+    // A shell write is read after the Bash call, once per version.
+    fs.writeFileSync(plan, PLAN(M0).replace('session: S', `session: ${S}`));
+    fs.writeFileSync(t, line({ type: 'user', message: { content: 'tôi chờ được, cứ làm đi' } }));
+    fs.writeFileSync(plan, approved('tôi chờ được, cứ làm đi'));
+    const bash = () => hook('rules-budget.cjs', { hook_event_name: 'PostToolUse', session_id: S, transcript_path: t,
+      tool_name: 'Bash', tool_input: { command: 'python3 approve.py' } }, home);
+    assert.match(context(bash()), /is set to status: approved/);
+    assert.equal(context(bash()), '', 'told once per version');
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});
+
 test('rules-budget: a plan write is noted for a missing field and for a method file never read; a full, read one passes', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'art-home-'));
   try {
@@ -66,6 +107,13 @@ test('rules-budget: a plan write is noted for a missing field and for a method f
     assert.deepEqual(lint.unreadMethod(['principle-attack-the-premise'], t), ['principle-attack-the-premise']);
     fs.appendFileSync(t, read('/x/notes/principle-attack-the-premise.txt') + '\n');
     assert.deepEqual(lint.unreadMethod(['principle-attack-the-premise'], t), ['principle-attack-the-premise'], 'a file that only names it is no read');
+    const shell = (name, command) => JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name, input: { command } }] } });
+    fs.appendFileSync(t, shell('Bash', 'sed -n 1,80p "/x/pstack/skills/principle-attack-the-premise/SKILL.md"') + '\n');
+    assert.deepEqual(lint.unreadMethod(['principle-attack-the-premise'], t), [], 'a file read with sed through Bash is read');
+    fs.appendFileSync(t, shell('PowerShell', 'Get-Content C:\\x\\pstack\\skills\\poteto-mode\\playbooks\\prototype.md') + '\n');
+    assert.deepEqual(lint.unreadMethod(['prototype'], t), [], 'a playbook read through PowerShell is read');
+    fs.appendFileSync(t, shell('Bash', 'grep -rn principle-boundary-discipline /x/notes/principle-boundary-discipline-notes.md') + '\n');
+    assert.deepEqual(lint.unreadMethod(['principle-boundary-discipline'], t), ['principle-boundary-discipline'], 'a command that only names it is no read');
     assert.deepEqual(lint.lintPlan(PLAN(METHOD.replace('Vấn đề: v', '**Vấn đề**: v'))), [], 'a bold label before its colon counts');
     // Installed, the hook checks only the names method.md lists: a code name is none, an unread principle still is.
     const map = path.join(home, '.claude', 'skills', 'ntv-autopilot', 'method.md');

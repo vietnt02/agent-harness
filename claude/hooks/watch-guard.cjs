@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * watch-guard.cjs - PreToolUse(Bash). Commands are read with lib/shell-words.cjs, so a loop inside a
+ * watch-guard.cjs - PreToolUse(Bash, which Claude Code also runs for Monitor). Commands are read with lib/shell-words.cjs, so a loop inside a
  * quoted script (`ssh host 'for …'`), a heredoc for another program or an argument string is text,
  * not a loop of this shell.
  * - Always blocks what locks the session while the user cannot type: an explicit foreground
@@ -180,7 +180,11 @@ process.stdin.on('end', () => {
     const { tool_name: tool, tool_input: input = {}, cwd, session_id: sessionId } = JSON.parse(raw);
     const command = input.command || '';
     if (tool !== 'Bash') process.exit(0);
-    const bg = !!input.run_in_background;
+    // Claude Code runs Bash-matcher hooks for the Monitor tool too, with tool_name `Bash`; only Monitor's
+    // input has `timeout_ms`. A Monitor always runs in the background and is killed at `timeout_ms`, so it
+    // is a background command with a deadline: none of the foreground rules apply to it.
+    const monitor = input.timeout_ms !== undefined;
+    const bg = !!input.run_in_background || monitor;
     const { firstTime, again } = require('./lib/block-once.cjs');
     const once = (msg) => {
       if (!firstTime(sessionId, 'watch-guard', command)) process.exit(0);
@@ -237,6 +241,8 @@ process.stdin.on('end', () => {
         'Make the remote reads one call (one query, one API list, one ssh with the loop inside), or run it in the background. ' +
         'A `for` over up to 5 items written out, with no `sleep`, passes.');
     }
+    // A Monitor's loop is its event stream, ended by `timeout_ms`: it needs no watch.sh.
+    if (monitor) process.exit(0);
     // In the background, a loop waits when it sleeps or calls out each round; `while read` over input does not.
     if (!shapes.some((x) => (bg ? x.poll || x.waitRemote || x.waitSleeps : x.poll))) process.exit(0);
     once(

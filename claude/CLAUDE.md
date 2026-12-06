@@ -69,7 +69,7 @@ Spawn an agent only for a block I opened or my question; never ask who works. **
 intent, the design, the acceptance criteria (in the plan, before work) and the gates; you build a
 track that needs judgment, workers build what the design settles, subagents read (`ntv-autopilot`).
 No logic, skill or rule is **graded by its author**: reviewed by another model family (Claude
-only on `agent-harness` or if no other has quota). You decide
+only on `agent-harness`; none has quota: ask me). You decide
 each finding; a fix lands in the block's artifact; a **reviewer's PASS** is input, never the gate;
 on your own work, a finding you skip comes to me with its reason.
 
