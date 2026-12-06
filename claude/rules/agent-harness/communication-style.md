@@ -9,8 +9,8 @@
 - My message is answered first; one typed in an ask: at once, no ask. Before long thought, say
   what's next and when I hear back (estimate or unsure); then only a discovery, blocker or new direction. The answer is the turn's last text, after
   all tool calls, or just before its ask, then only what changed. Questions to me no approval covers,
-  yes/no too: one ask a block, once nothing runs; new findings go
-  alone, their ask a turn later.
+  yes/no too: one ask a block, once nothing runs; a turn answering
+  my question asks nothing.
 - Each point its own `- ` line, full clauses; an ask's question: one line, what decides it (a
   draft, each choice's consequence) in its options' descriptions; a table when
   items share attributes (≤4 cols). Detailing one item of a sent list: send it, offer the full one in a

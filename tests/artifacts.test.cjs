@@ -53,8 +53,11 @@ test('rules-budget: a plan set to approved is noted unless its quote answers an 
     fs.mkdirSync(path.dirname(plan), { recursive: true });
     const t = path.join(home, 't.jsonl');
     const line = (rec) => JSON.stringify(rec) + '\n';
-    const ask = (id, q) => line({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name: 'AskUserQuestion', input: { questions: [{ question: q }] } }] } });
-    const answer = (id, a) => line({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: `"…"="${a}"` }] } });
+    const questions = {};
+    const ask = (id, q) => (questions[id] = q, line({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name: 'AskUserQuestion', input: { questions: [{ question: q }] } }] } }));
+    // The result as Claude Code writes it: the question, then the answer.
+    const answer = (id, a) => line({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id,
+      content: `Your questions have been answered: "${questions[id]}"="${a}". You can now continue with these answers in mind.` }] } });
     const said = (text) => line({ type: 'user', message: { content: text } });
     const approved = (S, quote) => PLAN(M0).replace('status: draft', `status: approved\napproved: "${quote}" 2026-12-05 23:14 UTC+7`).replace('session: S', `session: ${S}`);
     const edit = (S, content) => hook('rules-budget.cjs', { hook_event_name: 'PreToolUse', session_id: S, transcript_path: t,
