@@ -258,7 +258,11 @@ test('agy bridge: an agy parent process whose arguments carry the brief line mar
     const bin = path.join(home, 'a b');
     fs.mkdirSync(bin);
     const agy = path.join(bin, process.platform === 'win32' ? 'agy.exe' : 'agy');
-    try { fs.linkSync(process.execPath, agy); } catch { fs.copyFileSync(process.execPath, agy); fs.chmodSync(agy, 0o755); }
+    // macOS/Linux: a symlink, so a dynamically linked node (Homebrew: @rpath/libnode.dylib) loads its
+    // libraries from its real path while ps prints the path it was started by. Windows: a symlink needs
+    // Developer Mode, so node is linked or copied under the name agy.exe.
+    if (process.platform !== 'win32') fs.symlinkSync(process.execPath, agy);
+    else try { fs.linkSync(process.execPath, agy); } catch { fs.copyFileSync(process.execPath, agy); }
     const t = path.join(home, 'transcript.jsonl');
     fs.writeFileSync(t, [{ type: 'USER_INPUT', step_index: 0, content: 'sửa lỗi a.py giúp' },
       { type: 'PLANNER_RESPONSE', step_index: 1, content: '# Xong\n\n**Antigravity đã làm:** sửa a.py.' }].map((r) => JSON.stringify(r)).join('\n') + '\n');
