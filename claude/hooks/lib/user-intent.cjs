@@ -113,8 +113,8 @@ function dispatchedWorker(transcript) {
 }
 
 // Claude does work as a worker, a subagent (`ntv-scout` and the tool stand-ins aside) or kongming only when
-// the user asked for it in this block (ntv-autopilot stages/build.md § 2), or on the harness itself (from
-// its cwd, or a call whose text targets the repo URL or a path segment `agent-harness`). A reminder that
+// the user asked for it in this block (ntv-autopilot stages/build.md § 2), or on the harness itself, whose loaded
+// text only Claude reads as an agent does (from its cwd, or a call whose text targets the repo URL or a path segment `agent-harness`). A reminder that
 // must land before the spawn, said once (lib/block-once.cjs); null when it need not be said.
 // A word, not a `.claude` path or CLAUDE.md.
 const CLAUDE_ASKED = /(?<![\w./-])(?:claude|opus|sonnet|fable|haiku|kongming|subagents?)(?!\w|\.\w)/i;
@@ -124,8 +124,8 @@ const HARNESS_CALL = /github\.com[/:]vietnt02\/agent-harness(?![\w-])|[\\/]agent
 function claudeUnasked(transcript, cwd, callText) {
   if (HARNESS_CWD.test(String(cwd || '')) || HARNESS_CALL.test(String(callText || ''))) return null;
   if (userTexts(transcript).slice(-CLAUDE_PROMPTS).some((t) => CLAUDE_ASKED.test(t))) return null;
-  return 'Claude (worker, subagent, kongming) works only when the user asked for it in this block, or on the harness ' +
-    '(ntv-autopilot stages/build.md § 2, Chọn model): do it yourself, give it to the agent that section names ' +
+  return 'Claude (worker, subagent, kongming) works only when the user asked for it in this block, or on harness text ' +
+    'Claude Code loads (rules, CLAUDE.md, skills, hook reminders; ntv-autopilot stages/build.md § 2, Chọn model): do it yourself, give it to the agent that section names ' +
     'after reading its quota, or ask the user. Read-only scouting is `ntv-scout`.';
 }
 
