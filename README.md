@@ -59,6 +59,30 @@ Bộ cấu hình và harness dùng chung cho Claude Code và Antigravity (`agy`)
 3. `~/.claude/rules/mine/knowledge-index.md`: Chỉ mục kiến thức khi cần kích hoạt các file trong `~/.claude/knowledge/`.
 4. `~/.gemini/config/GEMINI.md`: Phần riêng của agy (bạn là ai, bảng tài khoản, chỉ mục knowledge). agy nạp file này cùng `~/.gemini/config/AGENTS.md`, là rule chung được symlink từ `agy/AGENTS.md` của repo. Máy đã có một `~/.gemini/config/AGENTS.md` tự viết: bộ cài chuyển nó vào thư mục sao lưu, nên chép ngay phần riêng của bạn (bạn là ai, bảng tài khoản, chỉ mục knowledge) từ bản sao lưu sang `GEMINI.md`; tới lúc đó agy chạy với bảng tài khoản để trống.
 
+### Python dùng chung cho script của skill
+
+Bộ cài không chạy bước này. Làm theo thứ tự, trên Windows trong Git Bash:
+1. Cài `uv` đúng bản `required-version` của `claude/python/pyproject.toml` (hiện là 0.12.14):
+   - macOS/Linux: `curl -LsSf https://astral.sh/uv/0.12.14/install.sh | sh`
+   - Windows (chạy được trong Git Bash hay PowerShell): `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/0.12.14/install.ps1 | iex"`
+
+   Rồi mở terminal mới, kiểm `uv --version` ra `uv 0.12.14`.
+2. Trong thư mục repo: `git pull`, rồi chạy lại bộ cài (`./install.sh`, Windows: `node install.cjs`) để có `~/.claude/python`.
+3. Chạy:
+   ```bash
+   sh ~/.claude/python/setup.sh
+   ```
+   Cuối lượt chạy, script in `claude-python OK: <đường dẫn venv>`.
+4. Mở lại Orca, Claude và terminal. Kiểm trong terminal mới: `python3 -c "import sys; print(sys.prefix)"` in đường dẫn
+   venv (`~/.local/share/claude-python/.venv`).
+
+Script làm gì trên từng hệ:
+- macOS/Linux: `python3`, `python` trong `~/.local/bin` gọi vào venv dùng chung.
+- Windows (chạy trong Git Bash): `venv\Scripts` (có thêm `python3.exe`) được đưa lên đầu PATH user, trước Python cài cho
+  riêng user và lối tắt Microsoft Store (Python cài cho mọi user nằm ở PATH hệ thống, đứng trước PATH user, nên vẫn thắng);
+  script in PATH user cũ để gỡ. Mở lại Orca, Claude và terminal để PATH mới có hiệu lực.
+  Khi không có Python cài cho mọi user, `python` lúc đó cũng là venv này: package cài bằng `pip` vào Python của user không còn thấy qua `python`.
+
 ### Máy mới: các bước agy phải làm tay
 
 Bộ cài không làm được các bước dưới; thiếu bước nào thì worker agy không chạy được khi không có người:

@@ -10,6 +10,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+require('./lib/isolated-temp.cjs');
 const { spawn } = require('child_process');
 
 const SCRIPT = path.join(__dirname, '..', 'claude', 'scripts', 'heavy.cjs');
@@ -324,12 +325,18 @@ test('a ticket not rewritten for a minute (a live pid that is no waiter) holds n
   assert.ok(Date.now() - t < 5000, 'waited behind a stale ticket');
 });
 
-test('with no HEAVY_SLOTS the slot count follows the machine RAM', { timeout: 20000 }, async () => {
-  const log = path.join(tmp('heavy-logdir-'), 'heavy-log.jsonl');
-  const r = await done(run(tmp('heavy-wt-'), tmp('heavy-slots-'), '', [process.execPath, '-e', '0'], { HEAVY_LOG: log }));
-  assert.equal(r.code, 0);
-  const want = Math.max(1, Math.floor((Math.round(os.totalmem() / 2 ** 30) - 8) / 4));
-  assert.equal(readLog(log)[0].slots, want);
+test('with no HEAVY_SLOTS the slot count follows the machine RAM: 8 GB kept, 4 GB a slot, at least 1', { timeout: 30000 }, async () => {
+  // The machine's RAM as heavy.cjs reads it (os.totalmem), set by a preload so each size is fixed.
+  const preload = path.join(tmp('heavy-ram-'), 'ram.cjs');
+  fs.writeFileSync(preload, "require('os').totalmem = () => Number(process.env.FAKE_RAM_GB) * 2 ** 30;\n");
+  // 14 GB tells an 8 GB reserve from a 6 GB one, 15 GB from a 7 GB one (both give 2 there).
+  for (const [gb, slots] of [[16, 2], [32, 6], [8, 1], [14, 1], [15, 1]]) {
+    const log = path.join(tmp('heavy-logdir-'), 'heavy-log.jsonl');
+    const r = await done(run(tmp('heavy-wt-'), tmp('heavy-slots-'), '', [process.execPath, '-e', '0'],
+      { HEAVY_LOG: log, FAKE_RAM_GB: String(gb), NODE_OPTIONS: `--require ${JSON.stringify(preload)}` }));
+    assert.equal(r.code, 0);
+    assert.equal(readLog(log)[0].slots, slots, `${gb} GB`);
+  }
 });
 
 test('the log turns over past HEAVY_LOG_MAX_BYTES, keeping one old file', { timeout: 20000 }, async () => {
