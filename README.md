@@ -117,4 +117,8 @@ Repo này chủ động loại trừ các thành phần mang tính nội bộ ho
   Bridge ghi dạng khoá (không ghi giá trị) của mỗi payload thật vào `~/.gemini/config/bridge-fixtures/seen-shapes.json`;
   `run.cjs` chỉ ghi `tested-versions.json` khi mọi payload thấy được từ lúc cài bản agy hiện tại có dạng mà
   `payloads.json` phát lại (exit 3: chưa thấy payload nào của bản mới). Hook `worker-start-receipt` tự chạy
-  `run.cjs` khi agy đổi bản và chỉ báo khi FAIL.
+  `run.cjs` ở nền khi giao worker agy mà agy đổi bản (lần giao không chờ), ghi kết quả vào
+  `~/.gemini/config/bridge-fixtures/last-run.json`, và chỉ báo khi FAIL, ở lệnh đầu tiên sau khi lượt chạy xong của
+  phiên đã giao worker (Claude: lệnh Bash; coordinator agy: lệnh shell (`run_command`) nào cũng được, qua bridge). Quá 30 phút chưa báo thì phiên
+  nào chạy lệnh trước nhận. Mỗi lúc chỉ một lượt chạy (thư mục khoá `replay.lock`). Thư mục tạm của `run.cjs` được xoá khi lượt chạy xong; lượt bị dừng giữa chừng để lại thư mục thì
+  lượt sau xoá nó (tiến trình ghi trong `run.pid` đã chết, hay thư mục quá 1 giờ).

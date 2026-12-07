@@ -104,8 +104,17 @@ async function locked(fn) {
     } catch (e) {
       if (e.code !== 'EEXIST') throw e;
       try {
-        if (Date.now() - fs.statSync(LOCK).mtimeMs > LOCK_STALE_MS) fs.rmdirSync(LOCK);
-      } catch (_) { /* released meanwhile */ }
+        const judged = fs.statSync(LOCK, { bigint: true });
+        if (Date.now() - Number(judged.mtimeMs) > LOCK_STALE_MS) {
+          // Renamed away, not removed in place: another process may have taken the stale lock over and made a
+          // fresh one meanwhile; a renamed lock that is not the one judged stale goes back.
+          const away = `${LOCK}.stale-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
+          fs.renameSync(LOCK, away);
+          const moved = fs.statSync(away, { bigint: true });
+          if (moved.ino === judged.ino && moved.birthtimeNs === judged.birthtimeNs) fs.rmdirSync(away);
+          else fs.renameSync(away, LOCK);
+        }
+      } catch (_) { /* released or taken over meanwhile */ }
       await sleep(20);
     }
   }
