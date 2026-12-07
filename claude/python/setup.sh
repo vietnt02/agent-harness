@@ -6,7 +6,8 @@
 # macOS/Linux: wrapper trong ~/.local/bin. Windows (chạy trong Git Bash): venv\Scripts có thêm
 # python3.exe và đứng đầu PATH user, trước Python cài cho riêng user và lối tắt Microsoft Store
 # (WindowsApps; Python cài cho mọi user ở PATH hệ thống vẫn đứng trước); mở lại Orca, Claude và terminal
-# để PATH mới có hiệu lực. Cuối cùng kiểm venv import được các package.
+# để PATH mới có hiệu lực. Cuối cùng kiểm venv chạy được.
+# Test trên Windows: CLAUDE_PYTHON_PATH_KEY đổi khoá registry thay vì HKCU:\Environment (tạo nếu chưa có, không broadcast).
 set -eu
 take_over=""
 for a in "$@"; do
@@ -63,7 +64,6 @@ fi
 
 if [ "$take_over" != yes ]; then
   echo "Giữ Python đang có. Venv chung vẫn ở $venv; muốn thay sau: sh '$dir/setup.sh' --take-over"
-  echo "Script của skill gọi \`python3\` và có thể cần package trong $dir/pyproject.toml: cài package còn thiếu vào Python đang có."
 else
 case "$(uname -s)" in
   MINGW*|MSYS*|CYGWIN*)
@@ -72,20 +72,31 @@ case "$(uname -s)" in
     cp -f "$scripts/python.exe" "$scripts/python3.exe"
     # Đưa venv\Scripts lên đầu PATH user (bỏ bản ở chỗ khác), giữ nguyên %BIẾN% và kiểu của giá trị
     # registry, rồi báo cho Windows để app mở sau đó thấy PATH mới. In PATH cũ khi đổi: gỡ là đặt lại nó.
-    CLAUDE_PY_SCRIPTS=$(cygpath -w "$scripts") powershell.exe -NoProfile -Command '
+    # Khi CLAUDE_PYTHON_PATH_KEY khác HKCU:\Environment (dùng cho test): tạo khoá nếu chưa có, không broadcast.
+    path_key="${CLAUDE_PYTHON_PATH_KEY:-}"
+    [ -n "$path_key" ] || path_key='HKCU:\Environment'
+    CLAUDE_PY_SCRIPTS=$(cygpath -w "$scripts") CLAUDE_PY_PATH_KEY="$path_key" powershell.exe -NoProfile -Command '
       $ErrorActionPreference = "Stop"
       $want = $env:CLAUDE_PY_SCRIPTS
-      $key = Get-Item "HKCU:\Environment"
+      $defaultKey = "HKCU:\Environment"
+      $keyPath = if ($env:CLAUDE_PY_PATH_KEY) { $env:CLAUDE_PY_PATH_KEY } else { $defaultKey }
+      $isDefault = $keyPath.TrimEnd("\").Equals($defaultKey, [System.StringComparison]::OrdinalIgnoreCase)
+      if (-not $isDefault -and -not (Test-Path -LiteralPath $keyPath)) {
+        New-Item -Path $keyPath -Force | Out-Null
+      }
+      $key = Get-Item -LiteralPath $keyPath
       $old = [string]$key.GetValue("Path", "", "DoNotExpandEnvironmentNames")
       $kind = if ($old) { $key.GetValueKind("Path") } else { "ExpandString" }
       $rest = @($old -split ";" | Where-Object { $_ -and ($_.TrimEnd("\") -ne $want.TrimEnd("\")) })
       $new = (@($want) + $rest) -join ";"
       if ($new -ne $old) {
         Write-Output "old user PATH (to undo, set it back): $old"
-        New-ItemProperty -Path "HKCU:\Environment" -Name Path -Value $new -PropertyType $kind -Force | Out-Null
-        Add-Type -Namespace Win32 -Name Env -MemberDefinition "[DllImport(""user32.dll"", CharSet = CharSet.Unicode)] public static extern System.IntPtr SendMessageTimeout(System.IntPtr h, uint m, System.UIntPtr w, string l, uint f, uint t, out System.UIntPtr r);"
-        $r = [UIntPtr]::Zero
-        [Win32.Env]::SendMessageTimeout([IntPtr]0xffff, 0x1A, [UIntPtr]::Zero, "Environment", 2, 5000, [ref]$r) | Out-Null
+        New-ItemProperty -LiteralPath $keyPath -Name Path -Value $new -PropertyType $kind -Force | Out-Null
+        if ($isDefault) {
+          Add-Type -Namespace Win32 -Name Env -MemberDefinition "[DllImport(""user32.dll"", CharSet = CharSet.Unicode)] public static extern System.IntPtr SendMessageTimeout(System.IntPtr h, uint m, System.UIntPtr w, string l, uint f, uint t, out System.UIntPtr r);"
+          $r = [UIntPtr]::Zero
+          [Win32.Env]::SendMessageTimeout([IntPtr]0xffff, 0x1A, [UIntPtr]::Zero, "Environment", 2, 5000, [ref]$r) | Out-Null
+        }
       }'
     ;;
   *)
@@ -100,7 +111,7 @@ case "$(uname -s)" in
 esac
 fi
 
-# Kiểm: venv import được mọi package của pyproject.toml (cùng danh sách, theo tên import).
+# Kiểm: venv chạy được.
 py="$venv/bin/python3"
 [ -x "$py" ] || py="$venv/Scripts/python.exe"
-"$py" -c 'import sys, boto3, defusedxml, lxml, openpyxl, pdf2image, pdfplumber, PIL, pypdf, dotenv, pptx, yaml; print("claude-python OK:", sys.prefix)'
+"$py" -c 'import sys; print("claude-python OK:", sys.prefix)'

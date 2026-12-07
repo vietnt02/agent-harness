@@ -59,12 +59,15 @@ Bộ cấu hình và harness dùng chung cho Claude Code và Antigravity (`agy`)
 3. `~/.claude/rules/mine/knowledge-index.md`: Chỉ mục kiến thức khi cần kích hoạt các file trong `~/.claude/knowledge/`.
 4. `~/.gemini/config/GEMINI.md`: Phần riêng của agy (bạn là ai, bảng tài khoản, chỉ mục knowledge). agy nạp file này cùng `~/.gemini/config/AGENTS.md`, là rule chung được symlink từ `agy/AGENTS.md` của repo. Máy đã có một `~/.gemini/config/AGENTS.md` tự viết: bộ cài chuyển nó vào thư mục sao lưu, nên chép ngay phần riêng của bạn (bạn là ai, bảng tài khoản, chỉ mục knowledge) từ bản sao lưu sang `GEMINI.md`; tới lúc đó agy chạy với bảng tài khoản để trống.
 
-### Python dùng chung cho script của skill
+### Python dùng chung
+
+Harness không cài phụ thuộc không phải requirement của chính nó (package Python cho skill ngoài, poppler, LibreOffice);
+venv chung chỉ là Python 3.12 do `uv` quản, skill cần package thì người dùng tự cài (script tự viết khai báo phụ thuộc
+theo PEP 723 và chạy bằng `uv run`).
 
 Bước tuỳ chọn, dành cho máy chưa có Python dùng được (máy mới, hay Windows mà cả `python3` lẫn `python` chỉ là lối tắt
-Microsoft Store). Máy đã có Python thì cứ dùng Python đó. Script của skill gọi `python3` và có thể cần package trong
-`claude/python/pyproject.toml`: báo thiếu package nào thì cài vào Python đang có. Python cài từ python.org trên Windows chỉ có
-`python`, nên `python3` vẫn là lối tắt Store; khi đó hoặc trả lời có ở bước 3, hoặc tự tạo `python3` cho Python của bạn.
+Microsoft Store). Máy đã có Python thì cứ dùng Python đó. Python cài từ python.org trên Windows chỉ có `python`, nên
+`python3` vẫn là lối tắt Store; khi đó hoặc trả lời có ở bước 3, hoặc tự tạo `python3` cho Python của bạn.
 Bộ cài không chạy bước này. Làm theo thứ tự, trên Windows trong Git Bash:
 1. Cài `uv` đúng bản `required-version` của `claude/python/pyproject.toml` (hiện là 0.12.14):
    - macOS/Linux: `curl -LsSf https://astral.sh/uv/0.12.14/install.sh | sh`
