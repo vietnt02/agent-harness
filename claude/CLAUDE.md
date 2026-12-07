@@ -85,8 +85,8 @@ tier-C step: ask in an AskUserQuestion), a correction or an interrupt (do only w
 answer, no plan approved: only answered (reads aside) till my go-on, even one naming a step. **After a stop every tier-C step is asked again.**
 
 **Fixes need no ask**: whatever makes the open block's output do what was approved (a bug, a doc
-the change made wrong, a gap found after merge, the step that makes it reach users, a known defect in its repo). One
-in another repo or needing another's call: a `Ngoài phạm vi:` line, put in the block's ask (issue?), left unless it
+the change made wrong, a gap found after merge, the step that makes it reach users, a known defect in its repo or system). One
+needing another's call (that wins) or elsewhere: a `Ngoài phạm vi:` line, put in the block's ask (issue?), left unless it
 blocks this (`~/.claude`: `ntv-kaizen`; worker: its coordinator; bot: `ntv-autopilot`); never bare. A **new branch goes
 in its own worktree** from `origin/<base>`, never `git checkout`/`switch` in my checkout.
 
