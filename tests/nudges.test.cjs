@@ -10,6 +10,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+require('./lib/isolated-temp.cjs');
 const { spawnSync, execFileSync } = require('child_process');
 
 const HOOKS = path.join(__dirname, '..', 'claude', 'hooks');
@@ -32,14 +33,20 @@ function transcriptWith(dir, text = 'sửa đi') {
 }
 
 test('block-once: the first run of a command is held, the same command again passes', () => {
-  const { firstTime } = require('../claude/hooks/lib/block-once.cjs');
-  const s = sid('once');
-  assert.equal(firstTime(s, 'h', 'ssh a reboot'), true);
-  assert.equal(firstTime(s, 'h', 'ssh a reboot'), false);
-  assert.equal(firstTime(s, 'h', 'ssh b reboot'), true, 'another command is held once too');
-  assert.equal(firstTime(s, 'other', 'ssh a reboot'), true, 'each hook keeps its own memory');
-  assert.equal(firstTime(s, 'h', 'ssh a reboot', Date.now() + 11 * 60 * 1000), true, 'held again after the TTL');
-  assert.equal(firstTime('', 'h', 'x'), true, 'no session: always held');
+  // Its memory lives under the temp dir: a temp dir of the test's own, never the one live sessions use.
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-once-'));
+  try {
+    const lib = JSON.stringify(path.join(HOOKS, 'lib', 'block-once.cjs'));
+    const calls = [['s', 'h', 'ssh a reboot'], ['s', 'h', 'ssh a reboot'], ['s', 'h', 'ssh b reboot'], ['s', 'other', 'ssh a reboot'],
+      ['s', 'h', 'ssh a reboot', 11 * 60 * 1000], ['', 'h', 'x']];
+    const r = spawnSync(process.execPath, ['-e', `const { firstTime } = require(${lib}); const now = Date.now();
+      process.stdout.write(JSON.stringify(${JSON.stringify(calls)}.map(([s, h, c, later]) => firstTime(s, h, c, now + (later || 0)))));`],
+    { encoding: 'utf8', env: { ...process.env, TMPDIR: tmp, TEMP: tmp, TMP: tmp } });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(JSON.parse(r.stdout), [true, false, true, true, true, true],
+      'held; passes again; another command is held once too; each hook keeps its own memory; held again after the TTL; no session: always held');
+    assert.ok(fs.readdirSync(path.join(tmp, 'claude-block-once')).length > 0, 'its memory is in the temp dir it was given');
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
 
 test('rules-budget after Bash: a rule file over budget gets no nudge; CI holds those budgets', () => {
@@ -50,6 +57,11 @@ test('rules-budget after Bash: a rule file over budget gets no nudge; CI holds t
     const res = hook('rules-budget.cjs', { hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'ls' }, session_id: sid('rb') }, home);
     assert.equal(res.status, 0, res.stderr);
     assert.equal(res.stdout.trim(), '');
+    // Nor an Edit or Write of a rule file over budget: CI holds it (tools/rules-budget.cjs).
+    const rule = hook('rules-budget.cjs', { hook_event_name: 'PreToolUse', tool_name: 'Write',
+      tool_input: { file_path: path.join(home, '.claude', 'CLAUDE.md'), content: 'x'.repeat(30000) } }, home);
+    assert.equal(rule.status, 0, rule.stderr);
+    assert.equal(rule.stdout.trim(), '', 'a rule file is not this hook\'s business');
     // What it still guards: a session note's sections (rules/agent-harness/session-notes.md).
     const note = path.join(home, '.claude', 'session-notes', 'slug', 'n.md');
     fs.mkdirSync(path.dirname(note), { recursive: true });
@@ -184,6 +196,11 @@ test('dispatch-split-guard: a codex worker needs no ritual line; a full claude i
     assert.equal(first.status, 2);
     assert.match(first.stderr, /bare alias/);
     assert.equal(run(full).status, 0, 'the agent judged it and ran it again');
+    const ritual = run(`# Model: user chỉ định opus\n${full} --name w2`);
+    assert.equal(ritual.status, 2, 'no ritual line lets a full claude id through');
+    assert.match(ritual.stderr, /bare alias/);
+    assert.equal(run(`orca orchestration worker-start ${spec} --agent=claude --model sonnet`).status, 0, 'a bare alias');
+    assert.equal(run(`orca orchestration worker-start ${spec} --agent antigravity --model gemini-3.8-flash --effort high`).status, 0, 'another agent');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -209,10 +226,23 @@ test('answer-first: a mid-turn question is answered now and again in the last te
     fs.writeFileSync(t, [JSON.stringify({ type: 'user', message: { content: 'làm plan đi' } }),
       JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'a', name: 'Bash', input: {} }] } }),
       JSON.stringify({ type: 'attachment', attachment: { type: 'queued_command', prompt: 'sao không hỏi tôi triển khai luôn không?', origin: { kind: 'human' } } })].join('\n'));
-    const out = JSON.parse(hook('answer-first.cjs', { hook_event_name: 'PreToolUse', transcript_path: t }).stdout);
-    assert.match(out.hookSpecificOutput.additionalContext, /Answer it now in one line, and again in the turn's last text/);
-    assert.match(out.hookSpecificOutput.additionalContext, /just before the AskUserQuestion/, 'the report goes as text before the ask (communication-style.md)');
-    assert.doesNotMatch(out.hookSpecificOutput.additionalContext, /inside the AskUserQuestion/);
+    const said = hook('answer-first.cjs', { hook_event_name: 'PreToolUse', transcript_path: t });
+    assert.equal(said.status, 0, 'a reminder, never a block');
+    const asked = 'sao không hỏi tôi triển khai luôn không?';
+    assert.ok(context(said).includes(asked), 'the question typed mid-turn is named');
+    // A statement typed mid-turn is named too, but told apart from a question: work goes on.
+    const told = path.join(dir, 's.jsonl');
+    const stated = 'nhớ dùng nhánh mới';
+    fs.writeFileSync(told, fs.readFileSync(t, 'utf8').replace(asked, stated));
+    const statement = context(hook('answer-first.cjs', { hook_event_name: 'PreToolUse', transcript_path: told }));
+    assert.ok(statement.includes(stated));
+    assert.notEqual(statement.replace(stated, 'X'), context(said).replace(asked, 'X'), 'a question is not handled as a statement');
+    // No question typed since the turn began: nothing to say.
+    const quiet = path.join(dir, 'q.jsonl');
+    fs.writeFileSync(quiet, fs.readFileSync(t, 'utf8').split('\n').slice(0, 2).join('\n'));
+    const none = hook('answer-first.cjs', { hook_event_name: 'PreToolUse', transcript_path: quiet });
+    assert.equal(none.status, 0);
+    assert.equal(context(none), '');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -278,7 +308,7 @@ test('worker-start-receipt: two worker-starts in one command each get their own 
   assert.deepEqual(launchesFor(heredoc, ['ctx_ee55']), [' --model gemini-4-neon --effort high'], 'a heredoc spec line is not a worker-start');
 });
 
-test('worker-stall: an agy worker whose banner shows another model than the one given ends the watch; a match is read once', () => {
+test('worker-stall: an agy worker whose banner shows another model than the one given ends the watch; a match keeps it running', () => {
   const w = require('../claude/scripts/worker-stall.cjs');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-model-'));
   try {
@@ -291,11 +321,9 @@ test('worker-stall: an agy worker whose banner shows another model than the one 
     assert.equal(w.status(o, { ...base, readTerminal: () => hydro }), 'model-mismatch want=gemini-4-neon high got="Gemini 4 Hydrogen (High)" state=ready');
     assert.match(w.status(o, { ...base, readTerminal: () => 'starting...' }), /^running/, 'no banner yet: judged on files as before');
     assert.match(w.status(o, { ...base, readTerminal: () => { throw new Error('gone'); } }), /^running/, 'unreadable terminal: no judgement');
-    let reads = 0;
-    const neon = () => { reads++; return 'Gemini 4 Neon (High)'; };
+    const neon = () => 'Gemini 4 Neon (High)';
     assert.match(w.status(o, { ...base, readTerminal: neon }), /^running/);
-    assert.match(w.status(o, { ...base, readTerminal: neon }), /^running/);
-    assert.equal(reads, 1, 'a confirmed model is not read again');
+    assert.match(w.status(o, { ...base, readTerminal: neon }), /^running/, 'still running on the next round');
     assert.match(w.status({ ...o, dispatch: 'ctx_x', model: '' }, { ...base, readTerminal: () => hydro }), /^running/, 'no --model: no check');
     assert.equal(w.status({ ...o, dispatch: 'ctx_y', effort: 'xhigh' }, { ...base, readTerminal: () => 'Gemini 4 Neon (High)' }).split(' ')[0], 'model-mismatch', 'the effort counts too');
     assert.equal(w.status({ ...o, dispatch: 'ctx_z', model: 'gemini-4-neon-xhigh', effort: '' }, { ...base, readTerminal: () => 'Gemini 4 Neon (High)' }).split(' ')[0], 'model-mismatch', 'the effort a slug carries counts');
@@ -346,6 +374,9 @@ test('worker-stall: a stopped worker is done; errors count only in new worker me
     const later = edit + 11 * 60000;
     assert.match(w.status(o, { ...deps, now: later }), /^stale idle>10m/);
     assert.match(w.status(o, { ...deps, newErrors: () => 3 }), /^stale api-errors=3/);
+    // The keys of `orca orchestration worker-read --source transcript --json` (Orca 1.4.292, read on TEBO 2026-12-07):
+    // result.transcript.{messages, nextCursor, limited}, result.cursor; a message {role, blocks: [{type: 'text', text}]}.
+    // The error texts are assumptions (giả định) of what an API error a worker meets prints.
     const page = (messages, limited, cursor) => ({ result: { transcript: { messages, limited, nextCursor: cursor }, cursor } });
     const pages = [
       page([{ role: 'user', blocks: [{ type: 'text', text: 'retry on 429 Too Many Requests' }] },
@@ -353,50 +384,41 @@ test('worker-stall: a stopped worker is done; errors count only in new worker me
       page([{ role: 'assistant', blocks: [{ type: 'tool-result', output: 'HTTP 503' }] },
         { role: 'assistant', blocks: [{ type: 'text', text: 'edited lines 429-430' }] }], false, 'c2'),
     ];
-    const asked = [];
-    const read = (a) => { asked.push(a.includes('--cursor') ? a[a.indexOf('--cursor') + 1] : '-'); return pages[asked.length - 1] || page([], false, 'c2'); };
+    const cur = (a) => (a.includes('--cursor') ? a[a.indexOf('--cursor') + 1] : '-');
+    const read = (a) => ({ '-': pages[0], c1: pages[1] }[cur(a)] || page([], false, 'c2'));
     const state = path.join(dir, 'state');
     assert.equal(w.newErrors('ctx_t', read, state), 2, 'the brief and a line number never count');
-    assert.deepEqual(asked, ['-', 'c1']);
-    asked.length = 0;
-    assert.equal(w.newErrors('ctx_t', (a) => { asked.push(a[a.indexOf('--cursor') + 1]); return page([], false, 'c2'); }, state), 0);
-    assert.deepEqual(asked, ['c2'], 'the next run starts where the last one ended');
-    asked.length = 0;
+    const saved = () => JSON.parse(fs.readFileSync(path.join(state, 'ctx_t.json'), 'utf8')).cursor;
+    assert.equal(saved(), 'c2', 'the run saves where it ended');
+    assert.equal(w.newErrors('ctx_t', read, state), 0, 'the next run starts where the last one ended: old errors are not counted again');
     const rejectSaved = (a) => {
-      const c = a.includes('--cursor') ? a[a.indexOf('--cursor') + 1] : '-';
-      asked.push(c);
+      const c = cur(a);
       if (c === 'c2') throw Object.assign(new Error('Command failed'), { stderr: 'source_changed' });
       return pages[0].result.transcript.nextCursor === c ? pages[1] : pages[0];
     };
     assert.equal(w.newErrors('ctx_t', rejectSaved, state), 0, 'a rejected cursor resets without counting old history');
-    assert.deepEqual(asked, ['c2', '-', 'c1']);
-    assert.equal(JSON.parse(fs.readFileSync(path.join(state, 'ctx_t.json'), 'utf8')).cursor, 'c2', 'and the cursor is at the end again');
+    assert.equal(saved(), 'c2', 'and the cursor is at the end again');
     // First run: the worker writes between pages, so Orca rejects the cursor it just issued; the run
     // restarts once and counts from zero. The last page stays `limited` (clipped text), empty.
     const fresh = path.join(dir, 'fresh');
-    asked.length = 0;
     let moved = false;
     const midRun = (a) => {
-      const c = a.includes('--cursor') ? a[a.indexOf('--cursor') + 1] : '-';
-      asked.push(c);
+      const c = cur(a);
       if (c === 'c1' && !moved) { moved = true; throw Object.assign(new Error('Command failed'), { stderr: 'source_changed' }); }
       if (c === '-') return pages[0];
       if (c === 'c1') return page([], true, 'c2');
       return page([], true, c);
     };
     assert.equal(w.newErrors('ctx_f', midRun, fresh), 1, 'a first run counts its history once');
-    assert.deepEqual(asked, ['-', 'c1', '-', 'c1'], 'restarts once, then stops at the empty page');
     assert.equal(JSON.parse(fs.readFileSync(path.join(fresh, 'ctx_f.json'), 'utf8')).cursor, 'c2', 'a first run saves where it ended');
     const err = (stderr) => Object.assign(new Error('Command failed'), { stderr });
-    const cur = (a) => (a.includes('--cursor') ? a[a.indexOf('--cursor') + 1] : '-');
     const three = page([1, 2, 3].map(() => ({ role: 'assistant', blocks: [{ type: 'text', text: 'HTTP 429' }] })), true, 's1');
     // From a saved cursor, errors counted before a rejection are kept.
     fs.writeFileSync(path.join(fresh, 'ctx_k.json'), JSON.stringify({ cursor: 's0' }));
     assert.equal(w.newErrors('ctx_k', (a) => { const c = cur(a); if (c === 's0') return three; if (c === 's1') throw err('source_changed'); return page([], false, 'e'); }, fresh), 3);
     // A page that keeps the cursor it was sent is the end, messages or not.
-    let calls = 0;
-    w.newErrors('ctx_m', (a) => { calls++; return page([{ role: 'assistant', blocks: [{ type: 'text', text: 'ok' }] }], true, cur(a) === '-' ? 'm1' : 'm1'); }, fresh);
-    assert.equal(calls, 2, 'stops when the cursor does not move');
+    assert.equal(w.newErrors('ctx_m', () => page([{ role: 'assistant', blocks: [{ type: 'text', text: 'HTTP 429' }] }], true, 'm1'), fresh), 2,
+      'stops when the cursor does not move: the first page and the one that kept its cursor, then no more');
     // Any other error, with or without a cursor, still stops the run.
     assert.throws(() => w.newErrors('ctx_g', () => { throw err('boom'); }, fresh), /Command failed/);
     assert.throws(() => w.newErrors('ctx_h', (a) => { if (cur(a) === '-') return three; throw err('boom'); }, fresh), /Command failed/);
@@ -696,16 +718,7 @@ test('ask-format-guard: thinking is no context, even a block whose signature mar
   assert.equal(hasContext([typed, block('thinking')]), false);
 });
 
-test('ask-format-guard: a wait set to 0 is no wait; unset, empty or not a number keeps the default', () => {
-  const { envMs } = require('../claude/hooks/ask-format-guard.cjs');
-  assert.equal(envMs('0', 1000, 0), 0);
-  assert.equal(envMs(undefined, 1000, 0), 1000);
-  assert.equal(envMs('', 1000, 0), 1000);
-  assert.equal(envMs('soon', 1000, 0), 1000);
-  assert.equal(envMs('5', 100, 10), 10, 'the poll keeps its floor');
-});
-
-test('ask-format-guard: a transcript that lags behind the ask is read again before holding it', async () => {
+test('ask-format-guard: a transcript that lags behind the ask is read again before holding it', { timeout: 60000 }, async () => {
   const { spawn } = require('child_process');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'afg-lag-'));
   const transcript = path.join(tmp, 't.jsonl');
@@ -724,6 +737,17 @@ test('ask-format-guard: a transcript that lags behind the ask is read again befo
     // The ask's own record never shows within the wait: the tail cannot tell, so the ask passes.
     fs.writeFileSync(transcript, line(result));
     assert.equal((await run(sid('afg-lag-a'), { ASK_GUARD_WAIT_MS: '300', ASK_GUARD_POLL_MS: '50' })).status, 0);
+    // A wait set to 0 is no wait (a test or a machine that wants none): the same pass, at once.
+    const timed = async (ms) => { const t0 = Date.now(); const r = await run(sid(`afg-lag-0-${ms}`), { ASK_GUARD_WAIT_MS: ms, ASK_GUARD_POLL_MS: '50' }); return { ...r, ms: Date.now() - t0 }; };
+    const none = await timed('0');
+    const some = await timed('1500');
+    assert.equal(none.status, 0);
+    assert.ok(some.ms - none.ms > 1000, `0 waited ${none.ms} ms, 1500 waited ${some.ms} ms`);
+    // Empty or not a number: the default wait (1000 ms), not none.
+    for (const bad of ['', 'soon']) {
+      const d = await timed(bad);
+      assert.ok(d.ms - none.ms > 600, `"${bad}" waited ${d.ms} ms, 0 waited ${none.ms} ms`);
+    }
     // Text and the ask land during the wait: read again, they pass.
     fs.writeFileSync(transcript, line(result));
     const late = run(sid('afg-lag-b'), { ASK_GUARD_WAIT_MS: '3000', ASK_GUARD_POLL_MS: '50' });

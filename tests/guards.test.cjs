@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+require('./lib/isolated-temp.cjs');
 const { execFileSync, spawnSync } = require('child_process');
 
 const repo = path.join(__dirname, '..');
@@ -99,6 +100,11 @@ test('no file of the repo loads AgentKit libraries', () => {
 test('statusline-agy: 1-3 lines Orca reads as ready, effort said once, Node modules only', () => {
   const script = path.join(repo, 'agy', 'statusline-agy.cjs');
   const run = (input) => spawnSync(process.execPath, [script], { input, encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' } });
+  // agy's `types.StatusLineData`: every key below is a json tag in agy 1.5.25's own binary (read on TEBO
+  // 2026-12-07: display_name, effort, current_dir, context_window_size, current_usage, input_tokens,
+  // remaining_fraction, reset_in_seconds, tool_confirmation_pending). The model name has the form agy prints
+  // in its banner ("Gemini 4 Hydrogen (High)", a real worker's banner in nudges.test.cjs). Assumed (giả
+  // định): the nesting the script reads, and the quota bucket name `gemini-5h`; no stdin capture yet.
   const payload = {
     model: { display_name: 'Gemini 4 Neon (High)', effort: 'high' },
     workspace: { current_dir: os.tmpdir() },

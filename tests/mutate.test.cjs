@@ -160,17 +160,21 @@ test('mutate.py: lanes that import the first copy fall back to one at a time; a 
 });
 
 test('mutate.py: no mutant equal to the original; --tables adds mapping and string mutants', { skip: !PY && 'no python with pytest' }, () => {
-  const probe = [
-    'import ast, importlib.util, json, sys',
-    'spec = importlib.util.spec_from_file_location("m", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)',
-    'kinds = lambda src, t=False: sorted(k for k, _, _ in m.points(ast.parse(src), t))',
-    'table = "E = {1: (\\"Conflict\\", \\"order_locked\\"), 2: (\\"Gone\\", \\"x\\")}\\ndef h(s):\\n    return s == \\"ok\\"\\n"',
-    'print(json.dumps({"none": kinds("def f():\\n    return None\\n"), "plain": kinds(table), "tables": kinds(table, True)}))',
-  ].join('\n');
-  const r = spawnSync(PY, ['-I', '-c', probe, SCRIPT], { encoding: 'utf8' });
-  assert.equal(r.status, 0, r.stderr);
-  const k = JSON.parse(r.stdout);
-  assert.deepEqual(k.none, [], '`return None` -> `return None` is no mutant');
-  assert.ok(!k.plain.includes('dict_value') && !k.plain.includes('str_change'), 'tables only with the flag');
-  assert.ok(k.tables.includes('dict_value') && k.tables.includes('str_change'), JSON.stringify(k.tables));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mutate-tables-'));
+  try {
+    const body = 'E = {1: ("Conflict", "order_locked"), 2: ("Gone", "x")}\n\ndef h(s):\n    return s == "ok"\n\ndef f():\n    return None\n';
+    const tests = { 'test_m.py': 'from m import E, h, f\n\ndef test_m():\n    assert E[1] == ("Conflict", "order_locked")\n    assert h("ok") and not h("no")\n    assert f() is None\n' };
+    const kinds = (extra) => {
+      const copy = smallCopy(path.join(dir, `run${extra.length}`), { body, tests });
+      const out = path.join(dir, `out${extra.length}.json`);
+      const r = runPy([copy, out, '--module', 'm.py', '--tests', 'tests/test_m.py', ...extra]);
+      assert.equal(r.status, 0, r.stderr);
+      return JSON.parse(fs.readFileSync(out, 'utf8')).mutants;
+    };
+    const plain = kinds([]);
+    assert.ok(!plain.some((m) => m.code.startsWith('return None')), '`return None` -> `return None` is no mutant');
+    assert.ok(!plain.some((m) => m.kind === 'dict_value' || m.kind === 'str_change'), 'tables only with the flag');
+    const tables = kinds(['--tables']).map((m) => m.kind);
+    assert.ok(tables.includes('dict_value') && tables.includes('str_change'), JSON.stringify(tables));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

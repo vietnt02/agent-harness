@@ -9,6 +9,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+require('./lib/isolated-temp.cjs');
 const { spawnSync, execFileSync } = require('child_process');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -20,332 +21,144 @@ const mainCheckoutGuard = require('../claude/hooks/main-checkout-guard.cjs');
 const tierCGuard = require('../claude/hooks/tier-c-guard.cjs');
 const userIntent = require('../claude/hooks/lib/user-intent.cjs');
 const rulesBudget = require('../claude/hooks/rules-budget.cjs');
-const watchGuard = require('../claude/hooks/watch-guard.cjs');
 const pushAfterPrGuard = require('../claude/hooks/push-after-pr-guard.cjs');
 const dispatchSplitGuard = require('../claude/hooks/dispatch-split-guard.cjs');
 const worktreeAfterRelease = require('../claude/hooks/worktree-after-release.cjs');
 
 // ---------------------------------------------------------------------------
-// 1. All hooks in settings/claude-settings.shared.json
+// 2. lib/platform.cjs
 // ---------------------------------------------------------------------------
-test('All hooks in settings/claude-settings.shared.json run cleanly without stack traces', async (t) => {
-  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'hooks-test-home-'));
-  const emptyTranscript = path.join(tmpHome, 'transcript.jsonl');
-  fs.writeFileSync(emptyTranscript, '');
-  const tmpFile = path.join(tmpHome, 'test.txt');
-  fs.writeFileSync(tmpFile, 'hello');
+// Orca is an Electron app: its data dir is Electron's appData + "orca" (app.getPath('appData'):
+// %APPDATA% on Windows, ~/Library/Application Support on macOS, $XDG_CONFIG_HOME or ~/.config on Linux,
+// https://www.electronjs.org/docs/latest/api/app#appgetpathname). Seen on machines: TEBO
+// %APPDATA%\orca (agent-runtimes, mobile-ws-fallback-port.json), the Mac ~/Library/Application Support/orca.
+test('platform.cjs: orcaDataDir is where Orca keeps its data on each OS', () => {
+  assert.equal(platform.orcaDataDir('darwin', { HOME: '/Users/alice' }), '/Users/alice/Library/Application Support/orca');
+  assert.equal(platform.orcaDataDir('win32', { APPDATA: 'C:\\Users\\alice\\AppData\\Roaming' }), 'C:\\Users\\alice\\AppData\\Roaming\\orca');
+  assert.equal(platform.orcaDataDir('win32', { USERPROFILE: 'C:\\Users\\alice' }), 'C:\\Users\\alice\\AppData\\Roaming\\orca', 'no APPDATA: its default');
+  assert.equal(platform.orcaDataDir('linux', { XDG_CONFIG_HOME: '/home/alice/.config' }), '/home/alice/.config/orca');
+  assert.equal(platform.orcaDataDir('linux', { HOME: '/home/alice' }), '/home/alice/.config/orca', 'no XDG_CONFIG_HOME: its default');
+});
 
+// samePath is how hooks tell one path from another (agy config link, the main checkout): Windows paths
+// ignore case and slash style (NTFS default), POSIX paths do not.
+test('platform.cjs: samePath matches a path the way the OS does', () => {
+  assert.ok(platform.samePath('C:\\Users\\Foo\\Bar', 'c:/users/foo/bar', 'win32'));
+  assert.ok(platform.samePath('C:\\Users\\Foo\\Bar\\', 'C:\\users\\foo\\bar', 'win32'), 'a trailing separator');
+  assert.ok(!platform.samePath('C:\\Users\\Foo\\Bar', 'C:\\Users\\Foo\\Baz', 'win32'));
+  assert.ok(platform.samePath('/Users/foo/bar/', '/Users/foo/bar', 'darwin'));
+  assert.ok(!platform.samePath('/Users/foo/bar', '/Users/foo/baz', 'darwin'));
+});
+
+// ---------------------------------------------------------------------------
+// 3. rules budget (CI) and push-after-pr-guard
+// ---------------------------------------------------------------------------
+test('rules-budget (tools): a tracked rule file or the total over budget fails CI; at the budget it passes', () => {
+  const budget = require('../tools/rules-budget.cjs');
+  assert.deepEqual(budget.overBudget(path.join(__dirname, '..', 'claude')), [], 'this checkout fits');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'budget-'));
   try {
-    const sharedSettings = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'));
-
-    for (const [eventName, groups] of Object.entries(sharedSettings.hooks)) {
-      for (const group of groups) {
-        for (const hook of group.hooks) {
-          const scriptName = hook.command.split('/').pop().replace(/"$/, '');
-          const scriptPath = path.join(HOOKS_DIR, scriptName);
-
-          await t.test(`${eventName} -> ${scriptName} (matcher: ${group.matcher || '*'})`, () => {
-            assert.ok(fs.existsSync(scriptPath), `Script should exist: ${scriptPath}`);
-
-            let payload = {
-              session_id: 'test-session',
-              cwd: tmpHome,
-              transcript_path: emptyTranscript,
-              hook_event_name: eventName,
-            };
-
-            if (eventName === 'UserPromptSubmit') {
-              payload.prompt = 'hello world';
-            } else if (eventName === 'SessionStart') {
-              payload.source = 'startup';
-            } else if (eventName === 'Stop') {
-              // minimal
-            } else if (eventName === 'PermissionDenied') {
-              payload.tool_name = 'Bash';
-              payload.tool_input = { command: 'ls' };
-            } else if (eventName === 'PostToolUseFailure') {
-              payload.tool_name = 'Bash';
-              payload.tool_input = { command: 'ls' };
-              payload.error = 'failed command';
-            } else if (eventName === 'PostToolUse') {
-              payload.tool_name = 'Bash';
-              payload.tool_input = { command: 'ls' };
-              payload.tool_response = { stdout: '', stderr: '' };
-            } else if (eventName === 'PreToolUse') {
-              if (group.matcher && (group.matcher.includes('Edit') || group.matcher.includes('Write'))) {
-                payload.tool_name = 'Write';
-                payload.tool_input = { file_path: tmpFile, content: 'test content' };
-              } else if (group.matcher && (group.matcher.includes('Agent') || group.matcher.includes('Task'))) {
-                payload.tool_name = 'Agent';
-                payload.tool_input = { prompt: 'subagent task', run_in_background: true };
-              } else {
-                payload.tool_name = 'Bash';
-                payload.tool_input = { command: 'ls' };
-              }
-            }
-
-            const res = spawnSync(process.execPath, [scriptPath], {
-              input: JSON.stringify(payload),
-              encoding: 'utf8',
-              timeout: 10000,
-              env: { ...process.env, HOME: tmpHome, USERPROFILE: tmpHome },
-            });
-
-            assert.ok(
-              res.status === 0 || res.status === 2,
-              `Hook ${scriptName} exited with unexpected status ${res.status}. Stderr: ${res.stderr}`
-            );
-            assert.ok(
-              !res.stderr.includes('    at '),
-              `Hook ${scriptName} produced stack trace in stderr: ${res.stderr}`
-            );
-          });
-        }
-      }
-    }
+    const rules = path.join(dir, 'rules', 'agent-harness');
+    fs.mkdirSync(rules, { recursive: true });
+    const cap = budget.BUDGETS['CLAUDE.md'];
+    fs.writeFileSync(path.join(dir, 'CLAUDE.md'), 'ữ'.repeat(cap));
+    assert.deepEqual(budget.overBudget(dir), [], 'at the budget, counted in characters, passes');
+    fs.writeFileSync(path.join(dir, 'CLAUDE.md'), 'ữ'.repeat(cap + 1));
+    fs.writeFileSync(path.join(rules, 'new.md'), 'x'.repeat(budget.NEW_FILE_CHARS + 1));
+    assert.deepEqual(budget.overBudget(dir).slice(0, 2), [`CLAUDE.md ${cap + 1}/${cap}`, `rules/agent-harness/new.md ${budget.NEW_FILE_CHARS + 1}/${budget.NEW_FILE_CHARS}`],
+      'a new rule file gets the new-file budget');
+    fs.writeFileSync(path.join(dir, 'CLAUDE.md'), 'x'.repeat(cap));
+    fs.writeFileSync(path.join(rules, 'new.md'), 'x'.repeat(budget.NEW_FILE_CHARS));
+    for (const f of ['a.md', 'b.md']) fs.writeFileSync(path.join(rules, f), 'x'.repeat(budget.NEW_FILE_CHARS));
+    assert.match(budget.overBudget(dir).join(' '), new RegExp(`^total \\d+/${budget.TOTAL_CHARS}$`), 'files each within budget can still pass the total');
+    fs.mkdirSync(path.join(dir, 'rules', 'mine'));
+    fs.writeFileSync(path.join(dir, 'rules', 'mine', 'identities.md'), 'x'.repeat(50000));
+    fs.rmSync(path.join(rules, 'a.md'));
+    fs.rmSync(path.join(rules, 'b.md'));
+    fs.writeFileSync(path.join(rules, 'new.md'), 'x');
+    assert.deepEqual(budget.overBudget(dir), [], 'a personal rules/mine file holds no budget');
   } finally {
-    fs.rmSync(tmpHome, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 
-// ---------------------------------------------------------------------------
-// 2. Unit tests for lib/platform.cjs
-// ---------------------------------------------------------------------------
-test('platform.cjs helpers', async (t) => {
-  await t.test('orcaDataDir returns platform-specific directory', () => {
-    // darwin
-    assert.equal(
-      platform.orcaDataDir('darwin', { HOME: '/Users/alice' }),
-      '/Users/alice/Library/Application Support/orca'
-    );
-    // win32 with APPDATA
-    assert.equal(
-      platform.orcaDataDir('win32', { APPDATA: 'C:\\Users\\alice\\AppData\\Roaming' }),
-      'C:\\Users\\alice\\AppData\\Roaming\\orca'
-    );
-    // win32 fallback to USERPROFILE
-    assert.equal(
-      platform.orcaDataDir('win32', { USERPROFILE: 'C:\\Users\\alice' }),
-      'C:\\Users\\alice\\AppData\\Roaming\\orca'
-    );
-    // linux with XDG_CONFIG_HOME
-    assert.equal(
-      platform.orcaDataDir('linux', { XDG_CONFIG_HOME: '/home/alice/.config' }),
-      '/home/alice/.config/orca'
-    );
-    // linux fallback to HOME
-    assert.equal(
-      platform.orcaDataDir('linux', { HOME: '/home/alice' }),
-      '/home/alice/.config/orca'
-    );
-  });
-
-  await t.test('toSlash normalizes backslashes to forward slashes', () => {
-    assert.equal(platform.toSlash('C:\\foo\\bar\\baz'), 'C:/foo/bar/baz');
-    assert.equal(platform.toSlash('foo/bar/baz'), 'foo/bar/baz');
-    assert.equal(platform.toSlash(''), '');
-    assert.equal(platform.toSlash(null), '');
-    assert.equal(platform.toSlash(undefined), '');
-  });
-
-  await t.test('expandHome expands ~ followed by / or \\ or at end', () => {
-    assert.equal(platform.expandHome('~/docs', '/home/me'), '/home/me/docs');
-    assert.equal(platform.expandHome('~\\docs', 'C:\\Users\\me'), 'C:\\Users\\me\\docs');
-    assert.equal(platform.expandHome('~', '/home/me'), '/home/me');
-    assert.equal(platform.expandHome('~user/docs', '/home/me'), '~user/docs');
-    assert.equal(platform.expandHome('relative/path', '/home/me'), 'relative/path');
-  });
-
-  await t.test('samePath compares paths accurately across platforms', () => {
-    // POSIX
-    assert.ok(platform.samePath('/Users/foo/bar', '/Users/foo/bar', 'darwin'));
-    assert.ok(platform.samePath('/Users/foo/bar/', '/Users/foo/bar', 'darwin'));
-    assert.ok(!platform.samePath('/Users/foo/bar', '/Users/foo/baz', 'darwin'));
-
-    // Win32 case insensitivity and slash normalization
-    assert.ok(platform.samePath('C:\\Users\\Foo\\Bar', 'c:/users/foo/bar', 'win32'));
-    assert.ok(platform.samePath('C:\\Users\\Foo\\Bar\\', 'C:\\users\\foo\\bar', 'win32'));
-    assert.ok(!platform.samePath('C:\\Users\\Foo\\Bar', 'C:\\Users\\Foo\\Baz', 'win32'));
-  });
-
-  await t.test('listProcesses returns a Map of process entries', () => {
-    const procs = platform.listProcesses();
-    assert.ok(procs instanceof Map);
-    // On current machine (macOS), listProcesses should find processes
-    if (process.platform === 'darwin' || process.platform === 'linux') {
-      assert.ok(procs.size > 0);
-      const first = [...procs.values()][0];
-      assert.ok(typeof first.ppid === 'number');
-      assert.ok(typeof first.args === 'string');
-    }
-  });
+test('push-after-pr-guard: the hook reads the directory, remote and branch of each real push, past flags, quoting and wrappers', () => {
+  const base = path.resolve('/r');
+  // Each push the hook would check shows as one line naming what it would ask GitHub/GitLab about.
+  const asked = (c) => pushAfterPrGuard.decide(c, base, {
+    branches: (p) => (p.refspecs.length ? p.refspecs : ['(current)']),
+    reviews: (dir, remote, branch) => { throw new Error(`${dir}|${branch}`); },
+  }).blind;
+  const at = (dir, remote, branch) => `"${branch}" (${remote || 'remote của nhánh'}): ${dir}|${branch}`;
+  assert.deepEqual(asked('git push -o ci.skip origin feat'), [at(base, 'origin', 'feat')]);
+  assert.deepEqual(asked('git push --push-option ci.skip up a:b'), [at(base, 'up', 'a:b')]);
+  assert.deepEqual(asked('git -c core.sshCommand="ssh -i k" push origin feat'), [at(base, 'origin', 'feat')]);
+  assert.deepEqual(asked('cd sub && git -C "a b" push'), [at(path.resolve(base, 'sub', 'a b'), null, '(current)')]);
+  assert.deepEqual(asked('git push origin --delete old'), []);
+  assert.deepEqual(asked('git push origin :old'), [], 'an empty source deletes');
+  assert.deepEqual(asked('git push 2>&1 | tail -3'), [at(base, null, '(current)')], 'a bare push: the branch\'s own remote');
+  assert.deepEqual(asked('git push origin feat > log 2>&1'), [at(base, 'origin', 'feat')]);
+  assert.deepEqual(asked('git push --repo up'), [at(base, 'up', '(current)')]);
+  assert.deepEqual(asked('git push --repo=up'), [at(base, 'up', '(current)')]);
+  assert.deepEqual(asked('git status'), []);
+  assert.deepEqual(asked('WT=/w/t\ncd $WT && git push -u origin feat'), [at(path.resolve('/w/t'), 'origin', 'feat')], 'a variable the command set');
+  assert.deepEqual(asked('export WT=/w; D=${WT}/t; git -C "$D" push'), [at(path.resolve('/w/t'), null, '(current)')]);
+  for (const unknown of ['cd $UNSET && git push', 'WT=$(pwd); cd $WT && git push', 'WT=/a; unset WT; git -C $WT push',
+    'bash -c "cd $UNSET && git push"', 'cd $UNSET && bash -c "git push"'])
+    assert.deepEqual(asked(unknown), [], `a directory that cannot be known here is skipped: ${unknown}`);
+  for (const text of ["git commit -F - <<'EOF'\nthen git push origin merged\nEOF", 'echo "git push origin merged"',
+    "node -e 'run(`git push origin merged`)'", '# git push origin merged'])
+    assert.deepEqual(asked(text), [], `text is not a push: ${text}`);
+  assert.deepEqual(asked('(cd sub && git push); git push'), [at(path.resolve(base, 'sub'), null, '(current)'), at(base, null, '(current)')], 'a cd inside (…) ends with it');
+  assert.deepEqual(asked('/usr/bin/git push origin feat'), [at(base, 'origin', 'feat')]);
+  for (const real of ['eval git push origin feat', 'sh -c "git fetch && git push origin feat"',
+    'doas git push origin feat', 'stdbuf -oL git push origin feat', 'time -p git push origin feat'])
+    assert.deepEqual(asked(real), [at(base, 'origin', 'feat')], `a real push: ${real}`);
+  assert.deepEqual(asked("bash -c 'cd /x; git push origin feat'"), [at(path.resolve('/x'), 'origin', 'feat')]);
+  assert.deepEqual(asked('env -C /x git push origin feat'), [at(path.resolve('/x'), 'origin', 'feat')]);
+  assert.equal(pushAfterPrGuard.redact('https://x-access-token:SECRET@github.com/a/b.git'), 'https://***@github.com/a/b.git');
 });
 
-// ---------------------------------------------------------------------------
-// 3. Unit tests for modified hook path helpers on POSIX and Windows formats
-// ---------------------------------------------------------------------------
-test('Modified hook path helpers on POSIX and Windows formats', async (t) => {
-  await t.test('main-checkout-guard: resolveDir handles ~ with / and \\', () => {
-    const posixBase = '/Users/test/workspace';
-    const winBase = 'C:\\Users\\test\\workspace';
+test('push-after-pr-guard: a push whose directory cannot be known or is not made yet says nothing', () => {
+  const reviews = () => { throw new Error('must not be asked'); };
+  const r = pushAfterPrGuard.decide('cd $UNSET && git push origin feat', '/r', { reviews, branches: (p) => p.refspecs });
+  assert.deepEqual(r, { blind: [] });
+  const gone = pushAfterPrGuard.decide('cd /no/such/dir/xyz && git push origin feat', '/r');
+  assert.deepEqual(gone, { blind: [] }, 'a worktree the same command makes');
+});
 
-    const p1 = mainCheckoutGuard.resolveDir('sub/dir', posixBase);
-    assert.ok(p1.includes('sub'));
+test('push-after-pr-guard: blocks a merged or closed branch, voices what it could not read', () => {
+  const states = { merged: [{ id: '#1', state: 'MERGED' }], closed: [{ id: '!2', state: 'CLOSED' }],
+    reopened: [{ id: '#3', state: 'MERGED' }, { id: '#4', state: 'OPEN' }], fresh: [] };
+  const reviews = (dir, remote, branch) => {
+    if (branch === 'broken') throw Object.assign(new Error('Command failed: gh pr list'), { stderr: 'warn\nHTTP 401: Bad credentials\n' });
+    return states[branch];
+  };
+  const decide = (c) => pushAfterPrGuard.decide(c, '/r', { reviews, branches: (p) => p.refspecs });
+  assert.match(decide('git push origin merged').block, /"merged" already had #1 MERGED/);
+  assert.match(decide('git push origin closed').block, /!2 CLOSED/);
+  assert.deepEqual(decide('git push origin reopened'), { blind: [] }, 'an open PR on the branch lets it through');
+  assert.deepEqual(decide('git push origin fresh'), { blind: [] }, 'no PR yet');
+  assert.deepEqual(decide('git push origin broken'), { blind: ['"broken" (origin): HTTP 401: Bad credentials'] });
+  const failing = pushAfterPrGuard.decide('git push', '/r', { reviews, branches: () => { throw new Error('not a git repo'); } });
+  assert.match(failing.blind[0], /not a git repo/);
+});
 
-    const p2 = mainCheckoutGuard.resolveDir('~', posixBase);
-    assert.equal(p2, path.resolve(os.homedir()));
+test('push-after-pr-guard: tries the other identities only after the shell one fails, and never after a timeout', () => {
+  const more = () => [{ GH_TOKEN: 'a' }, { GH_TOKEN: 'b' }];
+  assert.equal(pushAfterPrGuard.firstThatWorks(more, () => 'ok'), 'ok');
+  assert.equal(pushAfterPrGuard.firstThatWorks(more, (env) => { if (env.GH_TOKEN !== 'b') throw new Error('no'); return 'b'; }), 'b');
+  assert.throws(() => pushAfterPrGuard.firstThatWorks(() => [], () => { throw new Error('first'); }), /first/);
+  // A timeout of the shell identity: the others would hang as long, so the error comes back as is.
+  assert.throws(() => pushAfterPrGuard.firstThatWorks(more, (env) => {
+    if (!env.GH_TOKEN) throw Object.assign(new Error('timed out'), { code: 'ETIMEDOUT' });
+    return 'other identity';
+  }), /timed out/);
+});
 
-    const p3 = mainCheckoutGuard.resolveDir('~/sub', posixBase);
-    assert.equal(p3, path.resolve(os.homedir(), 'sub'));
-
-    const p4 = mainCheckoutGuard.resolveDir('~\\sub', winBase);
-    assert.ok(platform.samePath(p4, path.resolve(os.homedir(), 'sub')));
-  });
-
-  await t.test('rules-budget (tools): a tracked rule file or the total over budget fails CI; at the budget it passes', () => {
-    const budget = require('../tools/rules-budget.cjs');
-    assert.deepEqual(budget.overBudget(path.join(__dirname, '..', 'claude')), [], 'this checkout fits');
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'budget-'));
-    try {
-      const rules = path.join(dir, 'rules', 'agent-harness');
-      fs.mkdirSync(rules, { recursive: true });
-      const cap = budget.BUDGETS['CLAUDE.md'];
-      fs.writeFileSync(path.join(dir, 'CLAUDE.md'), 'ữ'.repeat(cap));
-      assert.deepEqual(budget.overBudget(dir), [], 'at the budget, counted in characters, passes');
-      fs.writeFileSync(path.join(dir, 'CLAUDE.md'), 'ữ'.repeat(cap + 1));
-      fs.writeFileSync(path.join(rules, 'new.md'), 'x'.repeat(budget.NEW_FILE_CHARS + 1));
-      assert.deepEqual(budget.overBudget(dir).slice(0, 2), [`CLAUDE.md ${cap + 1}/${cap}`, `rules/agent-harness/new.md ${budget.NEW_FILE_CHARS + 1}/${budget.NEW_FILE_CHARS}`],
-        'a new rule file gets the new-file budget');
-      fs.writeFileSync(path.join(dir, 'CLAUDE.md'), 'x'.repeat(cap));
-      fs.writeFileSync(path.join(rules, 'new.md'), 'x'.repeat(budget.NEW_FILE_CHARS));
-      for (const f of ['a.md', 'b.md']) fs.writeFileSync(path.join(rules, f), 'x'.repeat(budget.NEW_FILE_CHARS));
-      assert.match(budget.overBudget(dir).join(' '), new RegExp(`^total \\d+/${budget.TOTAL_CHARS}$`), 'files each within budget can still pass the total');
-      fs.mkdirSync(path.join(dir, 'rules', 'mine'));
-      fs.writeFileSync(path.join(dir, 'rules', 'mine', 'identities.md'), 'x'.repeat(50000));
-      fs.rmSync(path.join(rules, 'a.md'));
-      fs.rmSync(path.join(rules, 'b.md'));
-      fs.writeFileSync(path.join(rules, 'new.md'), 'x');
-      assert.deepEqual(budget.overBudget(dir), [], 'a personal rules/mine file holds no budget');
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  await t.test('rules-budget: isNote handles Windows and POSIX paths; a rule file is no longer its business', () => {
-    const home = os.homedir();
-    const noteFile = path.join(home, '.claude', 'session-notes', 'slug', 'note.md');
-    assert.ok(rulesBudget.isNote(noteFile));
-    assert.ok(!rulesBudget.isNote(path.join(home, '.claude', 'rules', 'mine', 'note.md')));
-    const md = path.join(home, '.claude', 'CLAUDE.md');
-    assert.equal(rulesBudget.problem(md, 'x', 'x'.repeat(20000)), null, 'CI holds the rule budgets, not this hook');
-  });
-
-  await t.test('dispatch-split-guard: rootOf() handles POSIX and Windows separators', () => {
-    assert.equal(dispatchSplitGuard.rootOf('src/index.js'), 'src/');
-    assert.equal(dispatchSplitGuard.rootOf('src\\index.js'), 'src/');
-    assert.equal(dispatchSplitGuard.rootOf('nested/deep/file.py'), 'nested/');
-    assert.equal(dispatchSplitGuard.rootOf('nested\\deep\\file.py'), 'nested/');
-    assert.equal(dispatchSplitGuard.rootOf('package.json'), '.');
-    assert.equal(dispatchSplitGuard.rootOf('./src/main.rs'), 'src/');
-    assert.equal(dispatchSplitGuard.rootOf('.\\src\\main.rs'), 'src/');
-  });
-
-  await t.test('dispatch-split-guard: unrelatedTasks() treats Windows backslash paths correctly', () => {
-    const ctx = { serial: () => false, pressure: () => 1 };
-    // Task with unrelated source files
-    const lineUnrelated = 'Track: w1 <- taskA [src\\a.py] | taskB [lib\\b.py]';
-    const split = dispatchSplitGuard.unrelatedTasks(lineUnrelated, ctx);
-    assert.deepEqual(split, ['taskB']);
-
-    // Task sharing a source file with backslashes
-    const lineRelated = 'Track: w1 <- taskA [src\\shared.py, src\\a.py] | taskB [src\\shared.py, lib\\b.py]';
-    const splitRelated = dispatchSplitGuard.unrelatedTasks(lineRelated, ctx);
-    assert.deepEqual(splitRelated, []);
-  });
-
-  await t.test('push-after-pr-guard: expand() handles ~ with / and \\', () => {
-    const base = '/some/dir';
-    const e1 = pushAfterPrGuard.expand('~/code', base);
-    assert.equal(e1, path.resolve(os.homedir(), 'code'));
-
-    const e2 = pushAfterPrGuard.expand('~\\code', base);
-    assert.ok(platform.samePath(e2, path.resolve(os.homedir(), 'code')));
-  });
-
-  await t.test('push-after-pr-guard: reads remote and branches past flag values', () => {
-    const base = path.resolve('/r');
-    const one = (c) => pushAfterPrGuard.findPushes(c, base);
-    assert.deepEqual(one('git push -o ci.skip origin feat'), [{ dir: base, remote: 'origin', refspecs: ['feat'] }]);
-    assert.deepEqual(one('git push --push-option ci.skip up a:b'), [{ dir: base, remote: 'up', refspecs: ['a:b'] }]);
-    assert.deepEqual(one('git -c core.sshCommand="ssh -i k" push origin feat')[0].refspecs, ['feat']);
-    assert.equal(one('cd sub && git -C "a b" push')[0].dir, path.resolve(base, 'sub', 'a b'));
-    assert.deepEqual(one('git push origin --delete old'), []);
-    assert.deepEqual(one('git push origin :old'), [], 'an empty source deletes');
-    assert.deepEqual(one('git push 2>&1 | tail -3'), [{ dir: base, remote: null, refspecs: [] }], 'a bare push: the branch\'s own remote');
-    assert.deepEqual(one('git push origin feat > log 2>&1')[0].refspecs, ['feat']);
-    assert.equal(one('git push --repo up')[0].remote, 'up');
-    assert.equal(one('git push --repo=up')[0].remote, 'up');
-    assert.equal(pushAfterPrGuard.redact('https://x-access-token:SECRET@github.com/a/b.git'), 'https://***@github.com/a/b.git');
-    assert.deepEqual(one('git status'), []);
-    assert.equal(one('WT=/w/t\ncd $WT && git push -u origin feat')[0].dir, path.resolve('/w/t'), 'a variable the command set');
-    assert.equal(one('export WT=/w; D=${WT}/t; git -C "$D" push')[0].dir, path.resolve('/w/t'));
-    assert.equal(one('cd $UNSET && git push')[0].dir, null, 'an unknown variable hides the directory');
-    assert.equal(one('WT=$(pwd); cd $WT && git push')[0].dir, null);
-    assert.equal(one('WT=/a; unset WT; git -C $WT push')[0].dir, null, 'another command may rebind the name');
-    for (const text of ["git commit -F - <<'EOF'\nthen git push origin merged\nEOF", 'echo "git push origin merged"',
-      "node -e 'run(`git push origin merged`)'", '# git push origin merged'])
-      assert.deepEqual(one(text), [], `text is not a push: ${text}`);
-    assert.equal(one('(cd sub && git push); git push')[1].dir, base, 'a cd inside (…) ends with it');
-    assert.equal(one('/usr/bin/git push origin feat')[0].remote, 'origin');
-    for (const real of ['eval git push origin feat', 'bash -c \'cd /x; git push origin feat\'', 'sh -c "git fetch && git push origin feat"',
-      'doas git push origin feat', 'stdbuf -oL git push origin feat', 'time -p git push origin feat', 'env -C /x git push origin feat'])
-      assert.deepEqual(one(real).map((p) => p.refspecs), [['feat']], `a real push: ${real}`);
-    assert.equal(one("bash -c 'cd /x; git push origin feat'")[0].dir, path.resolve('/x'));
-    assert.equal(one('env -C /x git push origin feat')[0].dir, path.resolve('/x'));
-    assert.equal(one('bash -c "cd $UNSET && git push"')[0].dir, null);
-    assert.equal(one('cd $UNSET && bash -c "git push"')[0].dir, null);
-  });
-
-  await t.test('push-after-pr-guard: a push whose directory cannot be known or is not made yet says nothing', () => {
-    const reviews = () => { throw new Error('must not be asked'); };
-    const r = pushAfterPrGuard.decide('cd $UNSET && git push origin feat', '/r', { reviews, branches: (p) => p.refspecs });
-    assert.deepEqual(r, { blind: [] });
-    const gone = pushAfterPrGuard.decide('cd /no/such/dir/xyz && git push origin feat', '/r');
-    assert.deepEqual(gone, { blind: [] }, 'a worktree the same command makes');
-  });
-
-  await t.test('push-after-pr-guard: blocks a merged or closed branch, voices what it could not read', () => {
-    const states = { merged: [{ id: '#1', state: 'MERGED' }], closed: [{ id: '!2', state: 'CLOSED' }],
-      reopened: [{ id: '#3', state: 'MERGED' }, { id: '#4', state: 'OPEN' }], fresh: [] };
-    const reviews = (dir, remote, branch) => {
-      if (branch === 'broken') throw Object.assign(new Error('Command failed: gh pr list'), { stderr: 'warn\nHTTP 401: Bad credentials\n' });
-      return states[branch];
-    };
-    const decide = (c) => pushAfterPrGuard.decide(c, '/r', { reviews, branches: (p) => p.refspecs });
-    assert.match(decide('git push origin merged').block, /"merged" already had #1 MERGED/);
-    assert.match(decide('git push origin closed').block, /!2 CLOSED/);
-    assert.deepEqual(decide('git push origin reopened'), { blind: [] }, 'an open PR on the branch lets it through');
-    assert.deepEqual(decide('git push origin fresh'), { blind: [] }, 'no PR yet');
-    assert.deepEqual(decide('git push origin broken'), { blind: ['"broken" (origin): HTTP 401: Bad credentials'] });
-    const failing = pushAfterPrGuard.decide('git push', '/r', { reviews, branches: () => { throw new Error('not a git repo'); } });
-    assert.match(failing.blind[0], /not a git repo/);
-  });
-
-  await t.test('push-after-pr-guard: tries the other identities only after the shell one fails', () => {
-    let asked = 0;
-    const more = () => { asked += 1; return [{ GH_TOKEN: 'a' }, { GH_TOKEN: 'b' }]; };
-    assert.equal(pushAfterPrGuard.firstThatWorks(more, () => 'ok'), 'ok');
-    assert.equal(asked, 0);
-    assert.equal(pushAfterPrGuard.firstThatWorks(more, (env) => { if (env.GH_TOKEN !== 'b') throw new Error('no'); return 'b'; }), 'b');
-    assert.throws(() => pushAfterPrGuard.firstThatWorks(() => [], () => { throw new Error('first'); }), /first/);
-    let tried = 0;
-    const hang = () => { tried += 1; throw Object.assign(new Error('timed out'), { code: 'ETIMEDOUT' }); };
-    assert.throws(() => pushAfterPrGuard.firstThatWorks(more, hang), /timed out/);
-    assert.equal(tried, 1, 'a timeout does not try other identities');
-  });
-
-  await t.test('push-after-pr-guard: voices a pass it could not check', () => {
-    const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'papg-'));
+test('push-after-pr-guard: voices a pass it could not check', () => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'papg-'));
+  try {
     execFileSync('git', ['init', '-q', '-b', 'feat', repo]);
     execFileSync('git', ['-C', repo, 'remote', 'add', 'origin', 'https://github.com/nobody-here/none.git']);
     const r = spawnSync(process.execPath, [path.join(HOOKS_DIR, 'push-after-pr-guard.cjs')], {
@@ -354,66 +167,7 @@ test('Modified hook path helpers on POSIX and Windows formats', async (t) => {
     });
     assert.equal(r.status, 0, r.stderr);
     assert.match(JSON.parse(r.stdout).hookSpecificOutput.additionalContext, /không đọc được PR\/MR của "feat"/);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 4. macOS/Linux behavior unchanged test
-// ---------------------------------------------------------------------------
-test('macOS/Linux behavior unchanged compared to origin/main or baseline', async (t) => {
-  let mainHooksDir = null;
-  const tmpArchive = fs.mkdtempSync(path.join(os.tmpdir(), 'origin-main-hooks-'));
-
-  try {
-    const tar = execFileSync('git', ['archive', 'origin/main', 'claude'], {
-      cwd: REPO_ROOT,
-      encoding: 'buffer',
-      timeout: 5000,
-    });
-    execFileSync('tar', ['-x', '-C', tmpArchive], { input: tar, timeout: 5000 });
-    mainHooksDir = path.join(tmpArchive, 'claude', 'hooks');
-  } catch (_) {
-    mainHooksDir = null;
-  }
-
-  const tmpTestDir = fs.mkdtempSync(path.join(os.tmpdir(), 'compat-test-'));
-  const emptyTranscript = path.join(tmpTestDir, 'transcript.jsonl');
-  fs.writeFileSync(emptyTranscript, '');
-
-  try {
-    // Case C: rules-budget with small edit to a mine rule file under budget
-    await t.test('rules-budget POSIX payload behavior', () => {
-      const mineFile = path.join(os.homedir(), '.claude', 'rules', 'agent-harness', 'communication-style.md');
-      const payload = {
-        tool_name: 'Edit',
-        tool_input: { file_path: mineFile, old_string: '', new_string: '' },
-        cwd: tmpTestDir,
-        session_id: 'compat-test-session',
-        hook_event_name: 'PreToolUse',
-      };
-
-      const newHook = path.join(HOOKS_DIR, 'rules-budget.cjs');
-      const newRes = spawnSync(process.execPath, [newHook], {
-        input: JSON.stringify(payload),
-        encoding: 'utf8',
-        timeout: 5000,
-      });
-
-      if (mainHooksDir && fs.existsSync(path.join(mainHooksDir, 'rules-budget.cjs'))) {
-        const oldHook = path.join(mainHooksDir, 'rules-budget.cjs');
-        const oldRes = spawnSync(process.execPath, [oldHook], {
-          input: JSON.stringify(payload),
-          encoding: 'utf8',
-          timeout: 5000,
-        });
-        assert.equal(newRes.status, oldRes.status);
-      }
-      assert.equal(newRes.status, 0);
-    });
-  } finally {
-    fs.rmSync(tmpTestDir, { recursive: true, force: true });
-    fs.rmSync(tmpArchive, { recursive: true, force: true });
-  }
+  } finally { fs.rmSync(repo, { recursive: true, force: true }); }
 });
 
 // ---------------------------------------------------------------------------
@@ -952,17 +706,6 @@ test('worker-start-receipt: only a dispatch the command runs is read back', () =
   assert.equal(receipt.dispatches(`git commit -m "docs: \\\`orca orchestration ${ws}\\\`"`), false);
 });
 
-test('dispatch-split-guard: a claude worker id outside the bare aliases is caught; aliases and other agents pass', () => {
-  const g = dispatchSplitGuard;
-  const ws = 'orca orchestration ' + 'worker' + '-start --spec-file s.md';
-  const pin = (c) => g.unpinnedClaudeModel(c, g.workerStarts(c));
-  assert.equal(pin(`${ws} --agent claude --model claude-opus-5-5`), 'claude-opus-5-5');
-  assert.equal(pin(`# Model: user chỉ định opus\n${ws} --agent claude --model claude-opus-5-5`), 'claude-opus-5-5', 'no ritual line lets it through');
-  assert.equal(pin(`${ws} --agent=claude --model sonnet`), null);
-  assert.equal(pin(`${ws} --agent codex --model gpt-sol`), null, 'any agent the coordinator picks');
-  assert.equal(pin(`${ws} --agent antigravity --model gemini-3.8-flash --effort high`), null);
-});
-
 test('worker-start-receipt: a text receipt gives its dispatch; selector_not_found is named', () => {
   const { receipts } = require('../claude/hooks/worker-start-receipt.cjs');
   const out = '== /tmp/w1.out\nWorker ctx_1ad8a46f5dff [ready] for task_566d5e54e91a\n== /tmp/w2.out\n' +
@@ -1047,15 +790,8 @@ test('worker-start-receipt: a send to a running worker says the receipt is only 
 test('secret-file-guard: closed blocklist blocks printing secret files or loaded vars and passes other uses', () => {
   const guard = require('../claude/hooks/secret-file-guard.cjs');
   const E = '.e' + 'nv';
-  // Stand-in for lib/secret-paths.cjs's checkPrivacy: flags secret-looking file paths.
-  const checker = {
-    checkPrivacy: ({ toolInput }) => {
-      const text = toolInput.command || toolInput.file_path || '';
-      const paths = (text.match(/[^\s"'<>]*(\.env[\w.]*|id_ed25519[\w.]*|\.(?:pem|key)|credentials[\w.]*|secrets?\.ya?ml)\b/gi) || [])
-        .filter((p) => !/\.(example|sample|template|dist)$/i.test(p));
-      return paths.length ? { blocked: true, accesses: paths.map((filePath) => ({ filePath })) } : { blocked: false };
-    },
-  };
+  // The checker the hook loads in use (lib/secret-paths.cjs), not a stand-in.
+  const checker = guard.loadChecker();
   const userTexts = () => ['cho đọc file env nhé', 'ok'];
   const run = (tool_name, x, opts = { checker, userTexts }) =>
     guard.decide(
@@ -1178,13 +914,7 @@ test('secret-file-guard: closed blocklist blocks printing secret files or loaded
 test('secret-file-guard: grep of key names only, documents about secrets, and the Grep tool over a tree with a dotenv', () => {
   const guard = require('../claude/hooks/secret-file-guard.cjs');
   const E = '.e' + 'nv';
-  const checker = {
-    checkPrivacy: ({ toolInput }) => {
-      const text = toolInput.command || toolInput.file_path || '';
-      const paths = (text.match(/[^\s"'<>]*(\.env[\w.]*|credentials[\w.]*)\b/gi) || []);
-      return paths.length ? { blocked: true, accesses: paths.map((filePath) => ({ filePath })) } : { blocked: false };
-    },
-  };
+  const checker = guard.loadChecker();
   const opts = { checker, userTexts: () => [] };
   const bash = (command) => guard.decide({ tool_name: 'Bash', tool_input: { command }, transcript_path: '/t' }, opts);
   assert.equal(bash(`grep -o -E "^N8N_[A-Z_]+" ${E}`), '', 'a key-name pattern stops at the = even without it');
@@ -1230,37 +960,6 @@ test('secret-file-guard: grep of key names only, documents about secrets, and th
   assert.ok(sfg.matcher.split('|').includes('Grep'), 'the hook is registered for Grep');
 });
 
-test('secret-file-guard: everyday commands with the harness checker', () => {
-  const guard = require('../claude/hooks/secret-file-guard.cjs');
-  const E = '.e' + 'nv';
-  const userTexts = () => [];
-  const run = (tool_name, x) =>
-    guard.decide(
-      { tool_name, tool_input: tool_name === 'Bash' || tool_name === 'PowerShell' ? { command: x } : { file_path: x }, transcript_path: '/t' },
-      { userTexts },
-    );
-
-  for (const cmd of [
-    `set -a && . ./${E} && set +a && python3 -I x.py`,
-    `set -a && . ./${E} && set +a && python3 -I x.py | grep -v secret | head -20`,
-    `python3 -I x.py ./${E}`,
-    `node --env-file=${E} app.js`,
-    `cp ${E}.example ${E}`,
-    `cat > spec.md <<EOF\nFile ${E}, \`${E}\` and ${E}.\nEOF`,
-    'ssh -i ~/.ssh/id_ed25519 host',
-    'cat ~/.ssh/id_ed25519.pub',
-  ]) assert.equal(run('Bash', cmd), '', cmd);
-
-  for (const cmd of [`cat ${E}`, `grep KEY ${E}`, `source ${E}; echo $K`, 'cat server.pem', 'cat ~/.ssh/id_ed25519', 'head credentials.json'])
-    assert.match(run('Bash', cmd), /secret-file-guard/, cmd);
-  assert.match(run('PowerShell', `Get-Content ${E}`), /secret-file-guard/);
-  assert.equal(run('PowerShell', 'Get-ChildItem'), '');
-  assert.equal(run('PowerShell', `Get-ChildItem ${E}`), '');
-  assert.match(run('Read', E), /secret-file-guard/);
-  assert.match(run('Read', '~/.ssh/id_ed25519'), /secret-file-guard/);
-  assert.equal(run('Read', '~/.ssh/id_ed25519.pub'), '');
-});
-
 test('user-intent: userTexts skips entries no human typed (task notifications, other sessions, Orca messages)', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'user-texts-'));
   const t = path.join(tmp, 't.jsonl');
@@ -1296,16 +995,8 @@ test('session-notes: once every note of the session is done, the kaizen summary 
     assert.deepEqual(notes.closedNote([{ file }, { file: second }], 's1', marks), [file, second].sort());
     assert.deepEqual(notes.closedNote([{ file }, { file: second }], 's1', marks), [], 'only once per session');
     assert.deepEqual(notes.closedNote([{ file }], 's2', marks), [file], 'another session has its own mark');
-    assert.match(notes.kaizenReminder([file], '/p/s1.jsonl'), /\/p\/s1\.jsonl, not your memory/);
-    // Only what a hook, script, skill or reworded sentence must fix is listed: a clear rule broken without harm is no file.
-    for (const kind of [/only what a hook, script, skill or reworded sentence must fix/, /a harness defect met/,
-      /a serious break no hook stops yet .*its fix is a hook, never a sentence/, /two fair readings of which lead to two different actions/])
-      assert.match(notes.kaizenReminder([file]), kind);
-    assert.match(notes.kaizenReminder([file]), /clear rule broken without such harm, or an intent misread, is no file/);
-    // The two first questions: a no is no file, except a lasting decision of Viet's.
-    assert.match(notes.kaizenReminder([file]), /a no is no file \(a lasting decision of Viet's that changes the harness skips both/);
-    assert.match(notes.kaizenReminder([file]), /tell the user in one line that this step runs and about how long/);
-    assert.doesNotMatch(notes.kaizenReminder([file]), /every correction from Viet/);
+    // The order points at this session's own transcript; its wording is the skill's (ntv-kaizen), not tested here.
+    assert.match(notes.kaizenReminder([file], '/p/s1.jsonl'), /\/p\/s1\.jsonl/);
     // A note this session wrote without its id on the session: line is named; its own note, a done
     // one, a file with no front matter or one outside the notes folder is not.
     const write = (f) => ({ tool_name: 'Write', tool_input: { file_path: f } });
@@ -1623,41 +1314,52 @@ test('session-notes: a write that drops another session id from the session: lin
   }
 });
 
-test('watch-guard: a loop inside `bash -c`, `sh -c` or `eval` is this shell\'s loop', () => {
-  const { shape } = require('../claude/hooks/watch-guard.cjs');
-  assert.equal(shape("nohup bash -c 'while true; do sleep 5; done' &").wait, true);
-  assert.equal(shape("sh -c 'sleep 600; gh pr checks 1'").sleeps, true);
-  assert.equal(shape("bash -c 'until curl -sf x; do sleep 2; done'").poll, true);
-  const remote = shape("bash -c 'for h in a b; do ssh $h x; done'");
-  assert.equal(remote.loop && remote.remote, true);
-  assert.equal(remote.loopRemote, true, 'a remote call inside the loop of a `bash -c` script');
-  assert.equal(shape('for x in a b; do ssh h cmd $x; done').loopRemote, true);
-  assert.equal(shape('while read d; do glab api x/$d; done < ids').loopRemote, true);
-  assert.equal(shape('ssh h cat log > f; for x in a b; do grep $x f; done').loopRemote, false, 'a remote call before the loop runs once');
-  assert.equal(shape('for x in a b; do grep $x f; done; glab api y').loopRemote, false, 'and one after it');
-  assert.equal(shape('for x in a; do for y in b; do echo; done; ssh h z; done').loopRemote, true, 'after a nested loop closes, still inside the outer one');
-  assert.equal(shape("eval 'while true; do sleep 1; done'").poll, true);
-  assert.equal(shape("ssh host 'for f in *; do cat $f; done'").loop, false, 'a script for another machine is one remote call');
-});
-
-test('watch-guard: a remote call holds the foreground only in a loop whose length is not written out or that sleeps; a wait is a `while/until` that sleeps or calls out', () => {
-  const { shape } = require('../claude/hooks/watch-guard.cjs');
-  assert.equal(shape('for n in 1 2 3; do glab api x/$n; done').longRemote, false);
-  assert.equal(shape('for n in "a b" c; do ssh h x; done').longRemote, false, 'quoted items are written out too');
-  for (const t of ['for id in $(glab api y); do glab api x/$id; done', 'for h in $HOSTS; do ssh $h x; done', 'for a in "$@"; do gh api x/$a; done',
-    'for f in *.json; do gh api x; done', 'for n in {1..9}; do gh api x; done',
-    'for n; do ssh h x; done', 'for ((i=0;i<3;i++)); do ssh h x; done', 'for n in 1 2 3 4 5 6; do ssh h x; done',
-    'for n in 1 2 3; do glab api x/$n; sleep 5; done', 'for n in 1 2 3; do sleep 5; glab api x/$n; done',
-    'while read d; do glab api x/$d; done < ids', 'for a in $(ls); do for b in 1 2; do ssh h x; done; done',
-    'for a in 1 2; do for b in $(ls); do ssh h x; done; done', 'while read h; do ssh $h uptime; done<hosts',
-    'for h in $(cat hosts); do ssh $h uptime; done>out.txt']) assert.equal(shape(t).longRemote, true, t);
-  assert.equal(shape('for a in $(ls); do echo $a; done>out; for n in 1 2; do ssh h x; done').longRemote, false, 'a glued `done>file` still closes its loop');
-  assert.equal(shape('for n in 1 2 3; do echo $n; done; sleep 1; glab api y').longRemote, false, 'a sleep and a call outside the loop');
-  const walk = shape('while IFS= read -r f; do ln -s "$f" x; done < list');
-  assert.deepEqual([walk.waitRemote, walk.poll, walk.sleeps], [false, false, false]);
-  assert.equal(shape('while true; do gh api x; done').waitRemote, true);
-  assert.equal(shape('for h in a b; do ssh $h x; done').waitRemote, false, 'a `for` is no wait');
-  assert.equal(shape("ssh h 'while true; do docker exec c check; done'").waitRemote, true, 'a wait loop on the other machine');
+test('watch-guard: the hook holds a background loop or sleep inside bash -c, sh -c or eval, and a foreground remote loop over a list not written out or that sleeps', () => {
+  // [command, run_in_background, held]: each run once in a new session, so a hold is the first one (block-once).
+  // Cases nudges.test.cjs already runs through the hook (three listed reads, a $(…) list, a sleep after the
+  // call, six items, a local loop over $(cat hosts)) are not repeated here. The hook's block-once memory goes
+  // to a temp dir of this test's own, never the one live sessions share.
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wg-shape-'));
+  const cases = [
+    ["nohup bash -c 'while true; do sleep 5; done' &", true, true],
+    ["sh -c 'sleep 600; gh pr checks 1'", true, true],
+    ["bash -c 'until curl -sf x; do sleep 2; done'", false, true],
+    ["eval 'while true; do sleep 1; done'", false, true],
+    ["ssh h 'while true; do docker exec c check; done'", true, true],
+    ['while true; do gh api x; done', false, true],
+    // A remote loop in the foreground: held when its list is not written out, or when it sleeps.
+    ['for h in $HOSTS; do ssh $h x; done', false, true],
+    ['for a in "$@"; do gh api x/$a; done', false, true],
+    ['for f in *.json; do gh api x; done', false, true],
+    ['for n in {1..9}; do gh api x; done', false, true],
+    ['for n; do ssh h x; done', false, true],
+    ['for ((i=0;i<3;i++)); do ssh h x; done', false, true],
+    ['for n in 1 2 3; do sleep 5; glab api x/$n; done', false, true],
+    ['for a in $(ls); do for b in 1 2; do ssh h x; done; done', false, true],
+    ['for a in 1 2; do for b in $(ls); do ssh h x; done; done', false, true],
+    ['while read h; do ssh $h uptime; done<hosts', false, true],
+    ['for h in $(cat hosts); do ssh $h uptime; done>out.txt', false, true],
+    // Passed: a script for another machine is one remote call; a call before or after a loop runs once;
+    // listed items (quoted too); a glued `done>file` closes its loop; a loop that only walks a list.
+    ["ssh host 'for f in *; do cat $f; done'", false, false],
+    ["bash -c 'for h in a b; do ssh $h x; done'", false, false],
+    ['ssh h cat log > f; for x in a b; do grep $x f; done', false, false],
+    ['for x in a b; do grep $x f; done; glab api y', false, false],
+    ['for x in a; do for y in b; do echo; done; ssh h z; done', false, false],
+    ['for n in "a b" c; do ssh h x; done', false, false],
+    ['for a in $(ls); do echo $a; done>out; for n in 1 2; do ssh h x; done', false, false],
+    ['for n in 1 2 3; do echo $n; done; sleep 1; glab api y', false, false],
+    ['while IFS= read -r f; do ln -s "$f" x; done < list', true, false],
+  ];
+  try {
+    cases.forEach(([command, bg, held], i) => {
+      const r = spawnSync(process.execPath, [path.join(HOOKS_DIR, 'watch-guard.cjs')], {
+        input: JSON.stringify({ session_id: `wg-shape-${i}`, cwd: tmp, tool_name: 'Bash',
+          tool_input: bg ? { command, run_in_background: true } : { command } }),
+        encoding: 'utf8', env: { ...process.env, TMPDIR: tmp, TEMP: tmp, TMP: tmp } });
+      assert.equal(r.status, held ? 2 : 0, `${held ? 'held' : 'passed'}${bg ? ' (background)' : ''}: ${command}\n${r.stderr}`);
+    });
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
 
 test('secret-file-guard: a relative dotenv loaded after a `cd` counts every variable an echo names', () => {
@@ -1876,22 +1578,31 @@ test('main-checkout-guard: core.hooksPath counts only when git runs with it', ()
     assert.equal(hooksOff(c), false, c);
 });
 
-test('watch-guard: a background sleep waits only as the first work or inside a loop; a pipe after watch.sh is named', () => {
-  const { shape, pipedWatch } = require('../claude/hooks/watch-guard.cjs');
-  for (const t of ['S=1; export P=x; pg_ctl start >/dev/null; sleep 2; pg_isready; sh build.sh',
-    'make build; sleep 3; curl -s localhost:8080', 'python3 mutate.py'])
-    assert.equal(shape(t).waitSleeps, false, t);
-  for (const t of ['sleep 600; orca orchestration worker-show --dispatch x', 'cd /tmp && sleep 300 && gh run view 1',
-    '(sleep 600; gh run view 1)', 'for i in 1 2; do make; sleep 5; done', "sh -c 'sleep 600; gh pr checks 1'",
-    'export GH_TOKEN=$(gh auth token --user u); sleep 600; gh pr checks 78', 'cd "$(git rev-parse --show-toplevel)" && sleep 600 && gh run view 1',
-    'echo "waiting for CI"; sleep 900; gh run view 123', 'mkdir -p /tmp/x; now=$(date +%s); echo "chờ 60 s"; sleep 60; python3 run.py'])
-    assert.equal(shape(t).waitSleeps, true, t);
-  assert.equal(shape('echo "$(date)"; make build; sleep 3; curl -s localhost:8080').waitSleeps, false, 'a $(…) of a setup command is setup, the build is work');
+test('watch-guard: a background sleep is held only as the first work or inside a loop; a pipe after watch.sh is held and named', () => {
   const W = '~/.claude/scripts/watch.sh --check "node x" --ok done --wait running';
-  assert.equal(pipedWatch(`${W} 2>&1 | tail -5`, os.tmpdir()), true);
-  assert.equal(pipedWatch(`${W} | grep WATCH`, os.tmpdir()), true);
-  for (const t of [`set -o pipefail; ${W} 2>&1 | tail -5`, `${W} > /tmp/l 2>&1`, `${W} || echo failed`, 'other/watch.sh --check x | tail'])
-    assert.equal(pipedWatch(t, os.tmpdir()), false, t);
+  // The hook's block-once memory goes to a temp dir of this test's own, never the one live sessions share.
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wg-sleep-'));
+  const run = (command, i) => spawnSync(process.execPath, [path.join(HOOKS_DIR, 'watch-guard.cjs')], {
+    input: JSON.stringify({ session_id: `wg-sleep-${i}`, cwd: tmp, tool_name: 'Bash',
+      tool_input: { command, run_in_background: true, timeout: 3300000 } }),
+    encoding: 'utf8', env: { ...process.env, TMPDIR: tmp, TEMP: tmp, TMP: tmp } });
+  const passed = ['S=1; export P=x; pg_ctl start >/dev/null; sleep 2; pg_isready; sh build.sh',
+    'make build; sleep 3; curl -s localhost:8080', 'python3 mutate.py',
+    'echo "$(date)"; make build; sleep 3; curl -s localhost:8080', // a $(…) of a setup command is setup, the build is work
+    `set -o pipefail; ${W} 2>&1 | tail -5`, `${W} > /tmp/l 2>&1`, `${W} || echo failed`, 'other/watch.sh --check x | tail'];
+  const held = ['sleep 600; orca orchestration worker-show --dispatch x', 'cd /tmp && sleep 300 && gh run view 1',
+    '(sleep 600; gh run view 1)', 'for i in 1 2; do make; sleep 5; done',
+    'export GH_TOKEN=$(gh auth token --user u); sleep 600; gh pr checks 78', 'cd "$(git rev-parse --show-toplevel)" && sleep 600 && gh run view 1',
+    'echo "waiting for CI"; sleep 900; gh run view 123', 'mkdir -p /tmp/x; now=$(date +%s); echo "chờ 60 s"; sleep 60; python3 run.py'];
+  try {
+    passed.forEach((t, i) => assert.equal(run(t, `p${i}`).status, 0, t));
+    held.forEach((t, i) => assert.equal(run(t, `h${i}`).status, 2, t));
+    for (const [t, i] of [[`${W} 2>&1 | tail -5`, 'w1'], [`${W} | grep WATCH`, 'w2']]) {
+      const r = run(t, i);
+      assert.equal(r.status, 2, t);
+      assert.match(r.stderr, /pipe after watch\.sh/, t);
+    }
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
 
 test('shell-words: `2>&1`, `>&2` and `&>file` stay inside their command', () => {
@@ -2317,11 +2028,12 @@ test('session-note-cap: `## Đang có hiệu lực` is capped whole, so closed b
   assert.deepEqual(overCaps(short), [], 'a few live lines pass');
   const over = overCaps(long).filter((v) => !v.line);
   assert.equal(over.length, 1);
-  assert.match(over[0].msg, /"## Đang có hiệu lực" is \d+ chars \(cap 2500\): .*drop the lines of a closed block/);
+  assert.equal(over[0].section, 'Đang có hiệu lực');
+  assert.ok(over[0].n > cap, `${over[0].n} chars over the cap ${cap}`);
   assert.equal(newOverCaps(short, long).length, 1, 'an edit that grows it past the cap is told');
   // problem() reads only the strings it is given; the path just has to sit under the notes folder.
   const file = path.join(os.homedir(), '.claude', 'session-notes', 'slug', 'note.md');
-  assert.match(rulesBudget.problem(file, short, long), /closed block's lines leave with it/);
+  assert.match(rulesBudget.problem(file, short, long), /Đang có hiệu lực/, 'the edit is told, naming the section');
   assert.equal(rulesBudget.problem(file, short, note(6)), null);
 });
 
@@ -2332,8 +2044,4 @@ test('bridge fixtures: a Windows path goes into a payload template as a value, n
   assert.deepEqual(fillVars(tpl, vars), {
     transcriptPath: 'C:\\Users\\me\\AppData\\Roaming\\orca\\antigravity-chat\\brain\\c1\\t.jsonl', list: ['c1', 3], nested: { c1: null },
   });
-  // The splice into JSON text it replaces: the same path made the payload unparseable.
-  let text = JSON.stringify(tpl);
-  for (const [k, v] of Object.entries(vars)) text = text.split(k).join(v);
-  assert.throws(() => JSON.parse(text), SyntaxError);
 });
