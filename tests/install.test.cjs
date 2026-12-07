@@ -99,7 +99,7 @@ function countHooksInSettings(settings) {
   return count;
 }
 
-test('1. clean home: symlinks, repo resolution, 26 hooks format, templates, no backup', (t) => {
+test('1. clean home: symlinks, repo resolution, every shared hook in OS format, templates, no backup', (t) => {
   const home = makeTempHome();
   t.after(() => cleanupTempHome(home));
 
@@ -127,7 +127,7 @@ test('1. clean home: symlinks, repo resolution, 26 hooks format, templates, no b
     );
   }
 
-  // Settings has exactly 26 hooks in correct OS format
+  // Settings has every hook of the shared settings, in the OS format
   const settingsPath = path.join(home, '.claude', 'settings.json');
   assert.ok(fs.existsSync(settingsPath), 'settings.json does not exist');
   const settings = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
@@ -151,7 +151,7 @@ test('1. clean home: symlinks, repo resolution, 26 hooks format, templates, no b
       }
     }
   }
-  assert.strictEqual(hookCount, 26, `Expected 26 hooks, found ${hookCount}`);
+  assert.strictEqual(hookCount, sharedHooks().length, `Expected ${sharedHooks().length} hooks, found ${hookCount}`);
 
   // 3 templates copied
   const templates = ['identities.md', 'knowledge-index.md', 'user-profile.md'];
@@ -284,7 +284,7 @@ test('3. dry-run on empty home does not create any files', (t) => {
   assert.match(res.stdout, /gỡ 0 lệnh/, 'a hook not linked yet is not reported as removed');
 });
 
-test('4. existing normal CLAUDE.md and custom hook: CLAUDE.md backed up, custom hook kept, 26 hooks added', (t) => {
+test('4. existing normal CLAUDE.md and custom hook: CLAUDE.md backed up, custom hook kept, every shared hook added', (t) => {
   const home = makeTempHome();
   t.after(() => cleanupTempHome(home));
 
@@ -343,10 +343,10 @@ test('4. existing normal CLAUDE.md and custom hook: CLAUDE.md backed up, custom 
     }
   }
   assert.ok(foundCustomHook, 'Custom hook was removed');
-  assert.strictEqual(countHooksInSettings(newSettings), 27, 'Expected 27 total hooks (1 custom + 26 added)');
+  assert.strictEqual(countHooksInSettings(newSettings), sharedHooks().length + 1, 'the custom hook and every shared hook');
 });
 
-test('5. settings already has 26 hooks in shell form: merge adds 0 hooks on any OS', (t) => {
+test('5. settings already has every shared hook in shell form: merge adds 0 hooks on any OS', (t) => {
   const home = makeTempHome();
   t.after(() => cleanupTempHome(home));
 
@@ -368,7 +368,7 @@ test('5. settings already has 26 hooks in shell form: merge adds 0 hooks on any 
   assert.strictEqual(res.status, 0, `install failed: ${res.stderr}`);
 
   const updatedSettings = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
-  assert.strictEqual(countHooksInSettings(updatedSettings), 26, 'Should still have exactly 26 hooks');
+  assert.strictEqual(countHooksInSettings(updatedSettings), sharedHooks().length, 'no hook added or removed');
   assert.ok(!fs.existsSync(path.join(claudeDir, 'backups')), 'No backup should be created when 0 hooks added');
 });
 
@@ -457,7 +457,32 @@ test('6. existing .gemini/config/hooks.json with orca-status: claude-bridge adde
   assert.ok(updatedAgyHooks['claude-bridge'], 'claude-bridge not added');
 });
 
-test('7. run each hook in installed settings: Claude Code invocation, exit 0 or 2, no Error stack', (t) => {
+// The hooks of the shared settings, one per (event, matcher, command).
+function sharedHooks() {
+  const shared = JSON.parse(fs.readFileSync(path.join(repoDir, 'settings', 'claude-settings.shared.json'), 'utf8'));
+  return Object.entries(shared.hooks).flatMap(([event, groups]) => groups.flatMap((g) => g.hooks.map((h) => ({ event, matcher: g.matcher, h }))));
+}
+
+// A benign call of the event, shaped as Claude Code sends it (https://code.claude.com/docs/en/hooks, input of each event).
+function benignPayload(event, matcher, cwd) {
+  const transcript = path.join(cwd, 'transcript.jsonl');
+  if (!fs.existsSync(transcript)) fs.writeFileSync(transcript, '');
+  const p = { session_id: 'test-session', cwd, transcript_path: transcript, hook_event_name: event };
+  const bash = { tool_name: 'Bash', tool_input: { command: 'ls' } };
+  if (event === 'UserPromptSubmit') return { ...p, prompt: 'hello world' };
+  if (event === 'SessionStart') return { ...p, source: 'startup' };
+  if (event === 'PostToolUse') return { ...p, ...bash, tool_response: { stdout: '', stderr: '' } };
+  if (event === 'PostToolUseFailure') return { ...p, ...bash, error: 'failed command' };
+  if (event === 'PermissionDenied') return { ...p, ...bash };
+  if (event === 'PreToolUse') {
+    if (/Edit|Write/.test(matcher || '')) return { ...p, tool_name: 'Write', tool_input: { file_path: path.join(cwd, 'test.txt'), content: 'x' } };
+    if (/Agent|Task/.test(matcher || '')) return { ...p, tool_name: 'Agent', tool_input: { description: 'read', prompt: 'read a.md', subagent_type: 'ntv-scout', run_in_background: true } };
+    return { ...p, ...bash };
+  }
+  return p;
+}
+
+test('7. every hook of the installed settings runs as Claude Code calls it and lets a benign call through (exit 0, no stack)', (t) => {
   const home = makeTempHome();
   t.after(() => cleanupTempHome(home));
 
@@ -465,43 +490,18 @@ test('7. run each hook in installed settings: Claude Code invocation, exit 0 or 
   assert.strictEqual(installRes.status, 0, `install failed: ${installRes.stderr}`);
 
   const settings = JSON.parse(fs.readFileSync(path.join(home, '.claude', 'settings.json'), 'utf8'));
-  let testedHooks = 0;
+  const installed = Object.entries(settings.hooks || {}).flatMap(([event, groups]) =>
+    groups.flatMap((g) => (g.hooks || []).map((h) => ({ event, matcher: g.matcher, h }))));
+  assert.strictEqual(installed.length, sharedHooks().length, 'one installed hook per hook of the shared settings');
 
-  for (const event of Object.keys(settings.hooks || {})) {
-    for (const group of settings.hooks[event] || []) {
-      for (const h of group.hooks || []) {
-        testedHooks++;
-        let res;
-        if (Array.isArray(h.args)) {
-          res = child_process.spawnSync(h.command, h.args, {
-            input: '{}',
-            encoding: 'utf8',
-            env: { ...process.env, HOME: home, USERPROFILE: home },
-          });
-        } else {
-          res = child_process.spawnSync('sh', ['-c', h.command], {
-            input: '{}',
-            encoding: 'utf8',
-            env: { ...process.env, HOME: home, USERPROFILE: home },
-          });
-        }
-
-        assert.ok(
-          res.status === 0 || res.status === 2,
-          `Hook failed with exit code ${res.status}: ${JSON.stringify(h)}\nstderr: ${res.stderr}\nstdout: ${res.stdout}`
-        );
-
-        const hasStackError = /Error:[\s\S]*?\s+at\s+/.test(res.stderr || '');
-        assert.strictEqual(
-          hasStackError,
-          false,
-          `Hook threw unhandled exception with stack trace: ${JSON.stringify(h)}\nstderr: ${res.stderr}`
-        );
-      }
-    }
+  for (const { event, matcher, h } of installed) {
+    const input = JSON.stringify(benignPayload(event, matcher, home));
+    const opts = { input, encoding: 'utf8', timeout: 20000, env: { ...process.env, HOME: home, USERPROFILE: home } };
+    const res = Array.isArray(h.args) ? child_process.spawnSync(h.command, h.args, opts) : child_process.spawnSync('sh', ['-c', h.command], opts);
+    const name = `${event} ${matcher || '*'} ${Array.isArray(h.args) ? h.args.join(' ') : h.command}`;
+    assert.strictEqual(res.status, 0, `${name}: exit ${res.status}\nstderr: ${res.stderr}\nstdout: ${res.stdout}`);
+    assert.doesNotMatch(res.stderr || '', /\n\s+at\s/, `${name}: stack trace`);
   }
-
-  assert.strictEqual(testedHooks, 26, `Expected to test 26 hooks, tested ${testedHooks}`);
 });
 
 test('8. install --node <path> uses specified node binary', (t) => {
@@ -737,7 +737,7 @@ test('win32: an installed shell-form hook on the same node is left as is; on a d
   fs.writeFileSync(settingsPath, rawShared.split('{HOME}').join(home).split('{NODE}').join('C:/old/node-v1/node.exe'), 'utf8');
   const moved = win([]);
   assert.strictEqual(moved.status, 0, moved.stderr);
-  assert.match(moved.stdout, /đổi lệnh chạy 26 lệnh, gỡ 0 lệnh/);
+  assert.match(moved.stdout, new RegExp(`đổi lệnh chạy ${sharedHooks().length} lệnh, gỡ 0 lệnh`));
   const hooks = Object.values(JSON.parse(fs.readFileSync(settingsPath, 'utf8')).hooks).flat().flatMap((g) => g.hooks);
   for (const h of hooks) {
     assert.strictEqual(h.args, undefined, 'shell form kept');
