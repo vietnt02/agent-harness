@@ -15,8 +15,8 @@
  *   of the worktree's `AGENTS.md` and drops the rest; its own warning shows only in the worker's
  *   chat, so a longer file is named here with the setting to raise.
  * - an antigravity worker while agy's versions differ from the last green fixture run: the fixtures replay
- *   detached (lib/fixture-replay.cjs); a FAIL is told on the launching session's first Bash call after the replay
- *   ends (any session's once it has waited 30 minutes).
+ *   detached (lib/fixture-replay.cjs); a FAIL is told on the launching session's first command after the replay
+ *   ends (an agy coordinator: through the bridge, on any command; any session once it has waited 30 minutes).
  * After `orca orchestration send --to dispatch:<ctx>` to a worker not yet finished: the receipt only
  * says the message reached the mailbox. Whether a chat worker mid-turn gets it at once depends on
  * the Orca version (knowledge/orca.md: since 1.4.249 a send interrupts the turn of an agy chat
@@ -37,7 +37,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { orcaDataDir, samePath, toSlash } = require('./lib/platform.cjs');
-const { claim, writeJson } = require('./lib/fixture-replay.cjs');
+const { claim, release, writeJson } = require('./lib/fixture-replay.cjs');
 const REPLAY = path.join(__dirname, 'lib', 'fixture-replay.cjs');
 
 const GUIDE = path.join(os.homedir(), '.claude', 'skills', 'ntv-autopilot');
@@ -131,7 +131,7 @@ function agyConfigLines(homes = acpHomes(), target = AGY_CONFIG) {
 // ~/.gemini/config/bridge-fixtures last passed on: a new version can change the hook payload, so the
 // fixtures are replayed, detached (lib/fixture-replay.cjs), and this returns at once: a worker launch never
 // waits on the run. The runner records the versions when green; its verdict lands in last-run.json, which
-// `pendingReplayLines` tells the session that launched it. One replay at a time (a lock file, so two launches
+// `pendingReplayLines` tells the session that launched it. One replay at a time (a lock directory, so two launches
 // at once start one); a finished one (WAIT, FAIL) is run again at the next antigravity launch.
 function agyVersionLines(stampFile = path.join(os.homedir(), '.gemini', 'config', 'bridge-fixtures', 'tested-versions.json'),
   runtimesDir = path.join(orcaDataDir(), 'agent-runtimes', 'antigravity'),
@@ -154,7 +154,7 @@ function agyVersionLines(stampFile = path.join(os.homedir(), '.gemini', 'config'
       JSON.stringify({ versions, session })], { detached: true, stdio: 'ignore', windowsHide: true });
     child.unref();
     started(child.pid);
-  } catch (_) { try { fs.rmSync(lock, { force: true }); } catch (_e) { /* a later claim takes it over */ } }
+  } catch (_) { release(lock); }
   return [];
 }
 

@@ -862,6 +862,18 @@ function handlePostToolUse(payload) {
           } catch (_) {}
         }
       }
+    } else {
+      // A fixture replay this session launched may have ended: its verdict is told on whatever command comes
+      // next (after a worker-start or send, worker-start-receipt above reads it). Only a finished verdict not
+      // yet told loads the hook.
+      try {
+        const result = path.join(os.homedir(), '.gemini', 'config', 'bridge-fixtures', 'last-run.json');
+        const r = JSON.parse(fs.readFileSync(result, 'utf8'));
+        if (r.state === 'done' && !r.reported) {
+          const lines = require(localHook('worker-start-receipt.cjs')).pendingReplayLines(result, payload.conversationId);
+          if (lines.length) queueEphemeral(payload, 'worker-start-receipt (fixture agy):\n' + lines.map((l) => `- ${l}`).join('\n'));
+        }
+      } catch (_) { /* no verdict */ }
     }
   }
 

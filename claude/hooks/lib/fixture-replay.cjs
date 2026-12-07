@@ -2,12 +2,13 @@
 /**
  * fixture-replay.cjs - replays the agy bridge fixtures (`run.cjs`) apart from the hook that asked for it,
  * so a worker launch never waits on the whole run. worker-start-receipt claims the lock (`claim`), then
- * starts this file detached with `node fixture-replay.cjs <runner> <result file> <lock file> <meta JSON>`;
+ * starts this file detached with `node fixture-replay.cjs <runner> <result file> <lock dir> <meta JSON>`;
  * it runs the runner to the end, records its exit, stdout and stderr in the result file, which the hook
  * reads on a later call (`pendingReplayLines`), and frees the lock.
  */
 const { spawnSync } = require('child_process');
 const fs = require('fs');
+const path = require('path');
 
 // Ten minutes: far past a full run (13-17 s measured); only a hung runner reaches it.
 const LIMIT_MS = 10 * 60 * 1000;
@@ -32,37 +33,42 @@ function alive(pid) {
   try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
 }
 
-// The lock is a file only one process can create (`wx`). One whose replay died, or that outlived the
-// replay's own limit, is taken over. Returns a function that records the replay's pid, or null when a
-// replay is already going.
-function claim(lockFile, now = Date.now()) {
+// The lock is a directory: creating it is atomic, so of two launches at once one gets it. The replay's pid
+// goes into a file inside it, written after; until then the lock is judged by the directory's age. A lock
+// whose replay died, or that outlived the replay's own limit, is taken over by renaming it away (atomic:
+// of two that judge it stale, one rename wins) and creating it again. Returns a function that records the
+// replay's pid, or null when a replay is already going.
+function claim(lockDir, now = Date.now()) {
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const fd = fs.openSync(lockFile, 'wx');
-      fs.writeSync(fd, JSON.stringify({ at: now }));
-      fs.closeSync(fd);
-      return (pid) => { try { fs.writeFileSync(lockFile, JSON.stringify({ at: now, pid })); } catch (_) { /* replay frees it */ } };
+      fs.mkdirSync(lockDir);
+      return (pid) => { try { fs.writeFileSync(path.join(lockDir, 'pid'), String(pid)); } catch (_) { /* judged by age */ } };
     } catch (e) {
       if (e.code !== 'EEXIST') return null;
-      let held = {};
-      try { held = JSON.parse(fs.readFileSync(lockFile, 'utf8')); } catch (_) { /* half written: judge by age */ }
-      const age = now - Number(held.at || 0);
-      const stale = age > LIMIT_MS + 60000 || (held.pid ? !alive(held.pid) : age > 30000);
+      let age = 0;
+      try { age = now - fs.statSync(lockDir).mtimeMs; } catch (_) { continue; /* freed meanwhile: try again */ }
+      let pid = 0;
+      try { pid = Number(fs.readFileSync(path.join(lockDir, 'pid'), 'utf8')); } catch (_) { /* not written yet */ }
+      const stale = age > LIMIT_MS + 60000 || (pid > 0 ? !alive(pid) : age > 30000);
       if (!stale) return null;
-      try { fs.rmSync(lockFile, { force: true }); } catch (_) { return null; }
+      const away = `${lockDir}.stale-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
+      try { fs.renameSync(lockDir, away); } catch (_) { return null; /* another launch took it over */ }
+      try { fs.rmSync(away, { recursive: true, force: true }); } catch (_) { /* a leftover, harmless */ }
     }
   }
   return null;
 }
 
+const release = (lockDir) => { try { fs.rmSync(lockDir, { recursive: true, force: true }); } catch (_) { /* a later claim takes it over */ } };
+
 // The lock is freed before the verdict is written: whoever sees the verdict can start the next replay.
-function replay(runner, resultFile, lockFile, meta, limitMs = LIMIT_MS) {
+function replay(runner, resultFile, lockDir, meta, limitMs = LIMIT_MS) {
   const at = new Date().toISOString();
   let r;
   try {
     r = spawnSync(process.execPath, [runner], { encoding: 'utf8', timeout: limitMs, maxBuffer: 16 * 1024 * 1024 });
   } finally {
-    try { fs.rmSync(lockFile, { force: true }); } catch (_) { /* a later claim takes it over */ }
+    release(lockDir);
   }
   writeJson(resultFile, { ...meta, state: 'done', at, status: r.status, signal: r.signal || null,
     stdout: String(r.stdout || ''), stderr: String(r.stderr || (r.error ? String(r.error) : '')), reported: false });
@@ -73,4 +79,4 @@ if (require.main === module) {
   try { replay(runner, resultFile, lockFile, JSON.parse(meta)); } catch (_) { /* nothing to tell: no result, the lock is freed */ }
 }
 
-module.exports = { replay, claim, writeJson, alive, LIMIT_MS };
+module.exports = { replay, claim, release, writeJson, alive, LIMIT_MS };

@@ -521,6 +521,76 @@ test('worker-start-receipt: a replay tells a broken runner apart from a guard th
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('worker-start-receipt: eight launches at the same moment start one replay', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-agy-'));
+  try {
+    const dir = path.join(home, '.gemini', 'config', 'bridge-fixtures');
+    fs.mkdirSync(dir, { recursive: true });
+    const stamp = path.join(dir, 'tested-versions.json');
+    const starts = path.join(home, 'starts.txt');
+    const go = path.join(home, 'go');
+    fs.writeFileSync(stamp, JSON.stringify({ cli: '1.0.0', runtimes: [] }));
+    fs.writeFileSync(path.join(dir, 'run.cjs'), `require('fs').appendFileSync(${JSON.stringify(starts)}, 'x'); setTimeout(() => process.exit(1), 3000);`);
+    const lib = JSON.stringify(path.join(HOOKS, 'worker-start-receipt.cjs'));
+    // Each launcher loads the hook, then waits for the same go file, so all eight claim the lock together.
+    const launcher = `const h = require(${lib}); const fs = require('fs');
+      fs.writeFileSync(${JSON.stringify(path.join(home, 'ready-'))} + process.pid, '');
+      while (!fs.existsSync(${JSON.stringify(go)})) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+      h.agyVersionLines(${JSON.stringify(stamp)}, ${JSON.stringify(path.join(home, 'none'))}, '1.0.1', 's');`;
+    for (let i = 0; i < 8; i++) require('child_process').spawn(process.execPath, ['-e', launcher], { stdio: 'ignore' });
+    const end = Date.now() + 20000;
+    while (fs.readdirSync(home).filter((f) => f.startsWith('ready-')).length < 8 && Date.now() < end) {
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+    }
+    fs.writeFileSync(go, '');
+    waitDone(path.join(dir, 'last-run.json'));
+    assert.equal(fs.readFileSync(starts, 'utf8'), 'x', 'one replay for eight launches');
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});
+
+test('fixture replay lock: a lock still being written or held by a live replay is kept; a dead or overdue one is taken over', () => {
+  const { claim, release, LIMIT_MS } = require('../claude/hooks/lib/fixture-replay.cjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-lock-'));
+  try {
+    const lock = path.join(dir, 'replay.lock');
+    const set = claim(lock);
+    assert.ok(set, 'a free lock is taken');
+    assert.equal(claim(lock), null, 'held, its pid not written yet');
+    set(process.pid);
+    assert.equal(claim(lock), null, 'held by a live process');
+    fs.writeFileSync(path.join(lock, 'pid'), '999999999');
+    assert.ok(claim(lock), 'its replay is gone');
+    const old = new Date(Date.now() - LIMIT_MS - 120000);
+    fs.writeFileSync(path.join(lock, 'pid'), String(process.pid));
+    fs.utimesSync(lock, old, old);
+    assert.ok(claim(lock), 'overdue, even with a live pid (a reused one)');
+    release(lock);
+    assert.equal(fs.existsSync(lock), false);
+    assert.deepEqual(fs.readdirSync(dir), [], 'nothing left beside it');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('agy bridge: a coordinator is told the verdict of the replay it launched on its next command; another conversation is not', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-agyb-'));
+  try {
+    const tmp = path.join(home, 'tmp');
+    const dir = path.join(home, '.gemini', 'config', 'bridge-fixtures');
+    fs.mkdirSync(tmp);
+    fs.mkdirSync(dir, { recursive: true });
+    const write = () => fs.writeFileSync(path.join(dir, 'last-run.json'), JSON.stringify({ state: 'done', session: 'agy-coord', at: new Date().toISOString(),
+      status: 1, stdout: 'FAIL  x\n', versions: { cli: '2', tested: { cli: '1' } }, reported: false }));
+    const post = (cid) => spawnSync(process.execPath, [path.join(__dirname, '..', 'agy', 'claude-hook-bridge.cjs'), 'PostToolUse'], {
+      input: JSON.stringify({ conversationId: cid, toolCall: { name: 'run_command', args: { CommandLine: 'git status' } } }),
+      encoding: 'utf8', timeout: 20000, env: { ...process.env, HOME: home, USERPROFILE: home, TMPDIR: tmp, TEMP: tmp, TMP: tmp } });
+    const queued = (cid) => { try { return JSON.parse(fs.readFileSync(path.join(tmp, `agy-hook-state-${cid}.json`), 'utf8')).pendingEphemeral || ''; } catch (_) { return ''; } };
+    write();
+    assert.equal(post('other-chat').status, 0);
+    assert.equal(queued('other-chat'), '', 'another conversation is not told');
+    assert.equal(post('agy-coord').status, 0);
+    assert.match(queued('agy-coord'), /fixture bridge FAIL/);
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});
+
 test('bridge fixtures: a run leaves no dir in temp; the next run removes the dir of a run stopped midway, keeps one still going', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-fx-'));
   try {
@@ -529,9 +599,18 @@ test('bridge fixtures: a run leaves no dir in temp; the next run removes the dir
     const dirs = () => fs.readdirSync(tmp).filter((d) => d.startsWith('bridge-fixtures-')).sort();
     const env = { ...process.env, HOME: home, USERPROFILE: home, TMPDIR: tmp, TEMP: tmp, TMP: tmp };
     const runner = path.join(__dirname, '..', 'agy', 'bridge-fixtures', 'run.cjs');
-    // Stopped midway, as fixture-replay's timeout stops it (SIGTERM on macOS/Linux, TerminateProcess on Windows).
-    const k = spawnSync(process.execPath, [runner], { encoding: 'utf8', timeout: 1500, env });
-    assert.ok(k.status === null || k.signal, `cut off: status ${k.status} signal ${k.signal}`);
+    // Stopped midway: killed as soon as its pid file shows, however fast the machine.
+    const k = require('child_process').spawn(process.execPath, [runner], { env, stdio: 'ignore' });
+    const end = Date.now() + 20000;
+    let pidFile = '';
+    while (!pidFile && Date.now() < end) {
+      const d = dirs()[0];
+      if (d && fs.existsSync(path.join(tmp, d, 'run.pid'))) pidFile = path.join(tmp, d, 'run.pid');
+      else Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+    }
+    assert.ok(pidFile, 'the run wrote its pid file');
+    k.kill('SIGKILL');
+    while (k.exitCode === null && k.signalCode === null && Date.now() < end) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
     assert.equal(dirs().length, 1, 'a run stopped midway leaves its dir');
     // Another run going (its pid alive: this test), one an hour old with no pid file, one fresh with no pid file.
     const live = path.join(tmp, 'bridge-fixtures-live');
