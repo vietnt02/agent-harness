@@ -1701,6 +1701,65 @@ test('Claude unasked: a Claude subagent or worker is reminded once unless the us
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
 
+test('Claude unasked: a call from another cwd passes when its text targets agent-harness, and still reminds on other repos', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-unasked-call-'));
+  const t = path.join(tmp, 't.jsonl');
+  const umbrella = '/Users/x/Workspace/Org/Umbrella';
+  const winUmbrella = 'C:\\Users\\x\\org\\umbrella-workspace';
+  fs.writeFileSync(t, JSON.stringify({ type: 'user', message: { role: 'user', content: 'review PR này giúp tôi' } }) + '\n');
+  const agent = (s, input, cwd = umbrella) => spawnSync(process.execPath, [path.join(HOOKS_DIR, 'agent-background-guard.cjs')], { encoding: 'utf8',
+    input: JSON.stringify({ tool_name: 'Agent', session_id: s, cwd, transcript_path: t, tool_input: input }) });
+  const worker = (s, command, cwd = umbrella) => spawnSync(process.execPath, [path.join(HOOKS_DIR, 'dispatch-split-guard.cjs')], { encoding: 'utf8',
+    input: JSON.stringify({ tool_name: 'Bash', session_id: s, cwd, transcript_path: t, tool_input: { command } }) });
+  const base = { subagent_type: 'general-purpose', model: 'opus', description: 'review' };
+  const s = `cuc-${process.pid}-${Date.now()}`;
+  const specFields = 'Lệnh test của repo: x\nDocs của repo phải đọc: x\nMâu thuẫn: x\norca orchestration check --peek';
+  try {
+    assert.equal(agent(`${s}-wt`, { ...base, prompt: 'Review /Users/x/Workspace/Projects/agent-harness-worktrees/fix-a' }).status, 0,
+      'worktree path in prompt');
+    assert.equal(agent(`${s}-url`, { ...base, prompt: 'Review https://github.com/vietnt02/agent-harness/pull/12' }).status, 0,
+      'GitHub repo URL in prompt');
+    assert.equal(agent(`${s}-slug`, { ...base, prompt: 'review vietnt02/agent-harness#136' }).status, 0,
+      'owner/repo shorthand in prompt');
+    assert.equal(agent(`${s}-win`, { ...base, prompt: 'Check C:\\Users\\v\\agent-harness\\claude\\hooks' }, winUmbrella).status, 0,
+      'Windows path in prompt from Windows umbrella cwd');
+    assert.equal(agent(`${s}-desc`, { ...base, description: 'review /Users/x/agent-harness', prompt: 'check diff' }).status, 0,
+      'harness path in description');
+
+    const otherRepo = agent(`${s}-other`, { ...base, prompt: 'Review https://github.com/acme/other-repo and repos/team/service-a' });
+    assert.equal(otherRepo.status, 2, 'other repo still reminds');
+    assert.match(otherRepo.stderr, /only when the user asked/);
+
+    for (const [tag, prompt] of [
+      ['midword', 'check my-agent-harnessx'],
+      ['suffix', 'check /tmp/agent-harnessx/a'],
+      ['docfile', 'read docs/agent-harness.md'],
+    ]) {
+      const res = agent(`${s}-${tag}`, { ...base, prompt });
+      assert.equal(res.status, 2, `${tag} must not count as harness`);
+      assert.match(res.stderr, /only when the user asked/);
+    }
+
+    const wtStart = `orca orchestration worker-start --agent claude --model opus --worktree path:/x/agent-harness-worktrees/w --spec "${specFields}"`;
+    assert.equal(worker(`${s}-wwt`, wtStart).status, 0, 'worker-start with harness worktree path');
+
+    const harnessSpec = path.join(tmp, 'harness-spec.md');
+    fs.writeFileSync(harnessSpec, `Review https://github.com/vietnt02/agent-harness/pull/12\n${specFields}\n`);
+    assert.equal(worker(`${s}-wspec-h`, `orca orchestration worker-start --agent claude --model opus --spec-file "${harnessSpec}"`).status, 0,
+      'worker-start with --spec-file mentioning harness URL');
+
+    const otherSpec = path.join(tmp, 'other-spec.md');
+    fs.writeFileSync(otherSpec, `Review https://github.com/acme/other-repo\n${specFields}\n`);
+    const wOther = worker(`${s}-wspec-o`, `orca orchestration worker-start --agent claude --model opus --spec-file "${otherSpec}"`);
+    assert.equal(wOther.status, 2, 'worker-start with --spec-file for another repo still reminds');
+    assert.match(wOther.stderr, /only when the user asked/);
+
+    const wMissing = worker(`${s}-wspec-m`, `orca orchestration worker-start --agent claude --model opus --spec-file "${path.join(tmp, 'missing.md')}"`);
+    assert.equal(wMissing.status, 2, 'unreadable --spec-file fails open and still reminds when command has no harness target');
+    assert.match(wMissing.stderr, /only when the user asked/);
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+});
+
 test('watch-guard: a Monitor reaches the hook as a Bash call (command and description only): the reminder tells it to run again, and the rerun passes', () => {
   const s = `wg-mon-${process.pid}-${Date.now()}`;
   const run = (command) => spawnSync(process.execPath, [path.join(HOOKS_DIR, 'watch-guard.cjs')], { encoding: 'utf8',
