@@ -64,18 +64,21 @@ Bộ cấu hình và harness dùng chung cho Claude Code và Antigravity (`agy`)
 Bộ cài không chạy bước này. Làm theo thứ tự, trên Windows trong Git Bash:
 1. Cài `uv` đúng bản `required-version` của `claude/python/pyproject.toml` (hiện là 0.12.14):
    - macOS/Linux: `curl -LsSf https://astral.sh/uv/0.12.14/install.sh | sh`
-   - Windows (PowerShell): `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/0.12.14/install.ps1 | iex"`
+   - Windows (chạy được trong Git Bash hay PowerShell): `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/0.12.14/install.ps1 | iex"`
 
    Rồi mở terminal mới, kiểm `uv --version` ra `uv 0.12.14`.
-2. Kéo bản mới của repo rồi chạy lại bộ cài (`./install.sh`, Windows: `node install.cjs`), để có `~/.claude/python`.
+2. Trong thư mục repo: `git pull`, rồi chạy lại bộ cài (`./install.sh`, Windows: `node install.cjs`) để có `~/.claude/python`.
 3. Chạy:
    ```bash
    sh ~/.claude/python/setup.sh
    ```
-   Cuối lượt chạy, script in `claude-python OK: <đường dẫn venv>`, rồi `poppler OK`. Máy chưa có poppler (skill pdf cần) thì
-   script cài: Windows bằng `winget`, macOS bằng `brew`; Linux thì script in lệnh cài `poppler-utils` để bạn chạy.
-4. Mở lại Orca, Claude và terminal. Kiểm trong terminal mới: `python3 -c "import sys; print(sys.prefix)"` in đường dẫn
-   venv (`~/.local/share/claude-python/.venv`).
+   Cuối lượt chạy, script in `claude-python OK: <đường dẫn venv>`, rồi một dòng `poppler OK…`. Máy chưa có poppler (skill pdf
+   cần) thì script cài: Windows bằng `winget` (gói cần VC++ runtime: máy chưa có thì Windows có thể hỏi quyền admin một
+   lần), macOS bằng `brew`; Linux thì script in lệnh cài `poppler-utils` để bạn chạy. Cài poppler lỗi thì script chỉ báo,
+   kèm lệnh chạy lại tay; phần Python vẫn xong.
+4. Mở lại Orca, Claude và terminal. Kiểm trong terminal mới:
+   - `python3 -c "import sys; print(sys.prefix)"` in đường dẫn venv (`~/.local/share/claude-python/.venv`);
+   - `pdftoppm -v` in bản poppler (skill pdf chạy được).
 
 Script làm gì trên từng hệ:
 - macOS/Linux: `python3`, `python` trong `~/.local/bin` gọi vào venv dùng chung.

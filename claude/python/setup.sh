@@ -48,25 +48,36 @@ esac
 # Kiểm: venv import được mọi package của pyproject.toml (cùng danh sách, theo tên import).
 py="$venv/bin/python3"
 [ -x "$py" ] || py="$venv/Scripts/python.exe"
-"$py" -c 'import sys, boto3, defusedxml, lxml, openpyxl, pdf2image, pdfplumber, PIL, pypdf, dotenv, yaml; print("claude-python OK:", sys.prefix)'
+"$py" -c 'import sys, boto3, defusedxml, lxml, openpyxl, pdf2image, pdfplumber, PIL, pypdf, dotenv, pptx, yaml; print("claude-python OK:", sys.prefix)'
 
 # Poppler: pdf2image (skill pdf) gọi pdftoppm, pdfinfo của nó. Thiếu thì cài bằng trình quản lý gói của máy.
+# Bước này chỉ báo: cài lỗi (mất mạng, winget hay brew hỏng) không làm hỏng phần Python đã dựng ở trên.
 case "$(uname -s)" in
   MINGW*|MSYS*|CYGWIN*)
     # winget đưa thư mục bin của gói vào PATH user; shell đang chạy chưa thấy nó, nên tìm cả trong thư mục gói.
-    found=$(ls "$(cygpath -u "$LOCALAPPDATA")"/Microsoft/WinGet/Packages/oschwartz10612.Poppler_*/poppler-*/Library/bin/pdftoppm.exe 2>/dev/null | head -1 || true)
-    if command -v pdftoppm >/dev/null 2>&1 || [ -n "$found" ]; then
+    found=""
+    [ -n "${LOCALAPPDATA:-}" ] && found=$(ls "$(cygpath -u "$LOCALAPPDATA")"/Microsoft/WinGet/Packages/oschwartz10612.Poppler_*/poppler-*/Library/bin/pdftoppm.exe 2>/dev/null | head -1 || true)
+    if command -v pdftoppm >/dev/null 2>&1; then
       echo "poppler OK"
+    elif [ -n "$found" ]; then
+      echo "poppler OK (đã cài; terminal mở sau lần cài mới có pdftoppm trên PATH)"
     elif command -v winget >/dev/null 2>&1; then
-      winget install --id oschwartz10612.Poppler -e --scope user --accept-package-agreements --accept-source-agreements --disable-interactivity
-      echo "poppler: đã cài; mở lại terminal để có pdftoppm trên PATH"
+      # Gói cần Microsoft VC++ runtime: máy chưa có thì Windows có thể hỏi quyền admin (UAC) một lần.
+      if winget install --id oschwartz10612.Poppler -e --scope user --accept-package-agreements --accept-source-agreements --disable-interactivity; then
+        echo "poppler OK (vừa cài; mở lại terminal để có pdftoppm trên PATH)"
+      else
+        echo "poppler: winget cài lỗi (exit $?); chạy lại tay 'winget install --id oschwartz10612.Poppler -e --scope user'" >&2
+      fi
     else
       echo "poppler thiếu: cài bằng 'winget install --id oschwartz10612.Poppler -e --scope user' rồi mở lại terminal" >&2
     fi
     ;;
   Darwin)
     if command -v pdftoppm >/dev/null 2>&1; then echo "poppler OK"
-    elif command -v brew >/dev/null 2>&1; then brew install poppler
+    elif command -v brew >/dev/null 2>&1; then
+      if brew install poppler; then echo "poppler OK (vừa cài)"
+      else echo "poppler: brew cài lỗi (exit $?); chạy lại tay 'brew install poppler'" >&2
+      fi
     else echo "poppler thiếu: cài Homebrew rồi 'brew install poppler'" >&2
     fi
     ;;

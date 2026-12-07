@@ -15,6 +15,7 @@ dependencies = [
     "pillow",         # skill pdf
     "pypdf",          # skill pdf
     "python-dotenv",  # ~/.claude/scripts/resolve_env.py (có fallback khi thiếu)
+    "python-pptx",    # skill pptx (scripts/slide_text.py)
     "pyyaml",         # skill skill-creator
 ]
 
