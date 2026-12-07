@@ -467,7 +467,9 @@ test('(c)+(d) --take-over rồi chạy lại', withCaseSandbox(async ({ t, caseD
   await t.test('(d) chạy lại sau (c) -> không hỏi, kết quả như cũ, giữ package người dùng tự thêm', () => {
     // A package the user added to the shared venv (an installed distribution uv did not put there).
     const venvPy = isWin ? path.join(venv, 'Scripts', 'python.exe') : path.join(venv, 'bin', 'python3');
-    const purelib = child_process.spawnSync(venvPy, ['-c', 'import sysconfig; print(sysconfig.get_paths()["purelib"])'], { encoding: 'utf8' }).stdout.trim();
+    const pl = child_process.spawnSync(venvPy, ['-c', 'import sysconfig; print(sysconfig.get_paths()["purelib"])'], { encoding: 'utf8' });
+    assert.equal(pl.status, 0, `venv python failed: ${pl.error || pl.stderr}`);
+    const purelib = pl.stdout.trim();
     assert.ok(purelib, 'venv purelib');
     const info = path.join(purelib, 'user_added_pkg-0.1.dist-info');
     fs.mkdirSync(info, { recursive: true });

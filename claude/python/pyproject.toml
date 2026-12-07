@@ -1,6 +1,6 @@
 # Python dùng chung, tuỳ chọn (`python3` trong ~/.local/bin; Windows: venv\Scripts đầu PATH user, khi máy chọn dùng nó):
 # Python 3.12 do uv quản; harness không kèm package nào. Người dùng tự thêm package vào venv chung
-# (`uv pip install --python <venv>/bin/python3 <pkg>`); setup.sh chạy lại giữ chúng (`uv sync --inexact`).
+# (`uv pip install --python <venv>/bin/python3 <pkg>`, Windows `<venv>/Scripts/python.exe`); setup.sh chạy lại giữ chúng (`uv sync --inexact`).
 [project]
 name = "claude-python"
 version = "0"
