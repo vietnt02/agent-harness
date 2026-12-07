@@ -31,7 +31,12 @@ the loop this stops.
      harness");
    - a serious break no hook stops yet: a secret Claude sent or wrote outside the session (a
      message, an issue, a PR) or printed from a file or the environment, a write to production or to
-     data others read, a tier-C action done wrong; its `## Hướng kaizen` is that hook, never a sentence;
+     data others read, a tier-C action done wrong; its `## Hướng kaizen` is that hook, never a sentence,
+     and only when that hook matches a command shape naming no one system's host, database, table or
+     path (a force push, a send, printing the environment); a break of a rule that names one system (a
+     VPS, a database, a repo's data) is no file: that system's repo (its `docs/`, or the shared
+     `knowledge/` repo of its team, never `~/.claude/`) holds the rule, and the harness never grows a
+     hook per system;
    - a rule sentence two fair readings of which lead to two different actions; the fix rewords
      that sentence, never adds one;
    - a decision of Viet's that changes the harness: a rule, skill or default now gives a step he
@@ -70,10 +75,16 @@ the loop this stops.
 
 ## Apply kaizen files (a session where Viet opens them)
 
-- A kaizen file is the view of the agent that wrote it, in that session's context: Viet's words and
-  what happened are read again from its transcript, its cause checked at source (a hook: rerun the
-  real command), and each fix judged on the mechanism, so it holds for cases the file never saw;
-  its `## Hướng kaizen` is a lead, never the plan.
+- A kaizen file is the view of the agent that wrote it, in that session's context, its "lỗi của harness"
+  label included: Viet's words and what happened are read again from its transcript, its cause checked
+  at source (a hook: rerun the real command). Then, before any fix, sort it: a file about a rule that
+  names one system or the business (a VPS, a database, a repo's data) is closed with no change, its
+  rule left where that system keeps it (its repo, never a hook or rule of the harness, which runs on
+  every machine), and Viet hears in one line where that rule lives; a clear rule broken, a premise
+  the transcript disproves, or a hook that did its job is closed with no change too; only a step the
+  harness itself gave wrong, within what the harness owns (the repo README, `## Phạm vi của harness`),
+  is fixed in the harness. Each fix is judged on the mechanism, so it holds for
+  cases the file never saw; its `## Hướng kaizen` is a lead, never the plan.
 - The open files are one topic: discuss every file with Viet and settle them all first (he
   decides), then apply every fix under one plan, one PR per repo it touches, never file by file:
   the turn that settles the last file writes that plan and asks its final gate (`ntv-autopilot`), with

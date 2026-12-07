@@ -2,6 +2,18 @@
 
 Bộ cấu hình và harness dùng chung cho Claude Code và Antigravity (`agy`), hỗ trợ thiết lập môi trường phát triển nhất quán giữa các thành viên.
 
+## Phạm vi của harness
+
+Harness quản:
+- Các symlink bộ cài tạo trong `~/.claude` và `~/.gemini/config` (file có sẵn ở đích được dời vào thư mục sao lưu trước), và các hook nó đăng ký trong `settings.json`.
+- Các template phần riêng (`rules/mine/*`, `GEMINI.md`): chỉ tạo khi chưa có, không ghi đè.
+- Rule, skill `ntv-*`, hook, script của chính repo này: chỉ chứa thứ đúng trên mọi máy.
+
+Harness không đụng:
+- Python, conda và package của máy. `claude/python/setup.sh` là bước tuỳ chọn, chỉ chạy khi người dùng tự gọi: nó dựng venv chung trong thư mục riêng; máy chưa có Python thì trỏ `python3`, `python` vào venv đó; máy đã có thì giữ nguyên Python đó, không thêm lệnh nào (chỉ `--take-over` mới thay); harness không kèm package nào và không bao giờ gỡ package trong venv chung.
+- Luật riêng của một hệ thống (một VPS, một database, dữ liệu của một repo): nằm trong repo hay `knowledge/` của hệ thống đó; harness không thêm hook hay rule cho từng hệ thống.
+- Dịch vụ chạy nền của hệ điều hành (LaunchAgent, crontab, login item) và mọi file, cấu hình khác của người dùng.
+
 ## Yêu cầu
 
 - **Bắt buộc:**
