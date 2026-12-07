@@ -14,7 +14,8 @@
  * Exit 0: every case passes and the versions are recorded. 1: a case fails, or the installed agy sent a
  * shape payloads.json lacks (capture it and add it). 3: cases pass, but no payload has been seen since
  * the installed versions arrived, so nothing is recorded yet (the next agy run settles it).
- * Otherwise writes only under a temp dir.
+ * Otherwise writes only under a temp dir, removed on exit and on SIGTERM/SIGINT/SIGHUP; a run killed
+ * outright (SIGKILL, a Windows timeout) leaves its dir, which the next run removes once it is an hour old.
  */
 const { spawnSync } = require('child_process');
 const fs = require('fs');
@@ -54,7 +55,16 @@ const { fillVars } = require('./fill-vars.cjs');
 const TEMPLATES = JSON.parse(fs.readFileSync(path.join(__dirname, 'payloads.json'), 'utf8'));
 const PREAMBLE = 'You are working inside Orca, a multi-agent IDE. You are a dispatched worker.';
 
+// Dirs of runs killed outright; an hour is far past a full run, so a run still going keeps its dir.
+const STALE_MS = 60 * 60 * 1000;
+for (const d of (() => { try { return fs.readdirSync(os.tmpdir()); } catch (_) { return []; } })()) {
+  if (!d.startsWith('bridge-fixtures-')) continue;
+  const p = path.join(os.tmpdir(), d);
+  try { if (Date.now() - fs.statSync(p).mtimeMs > STALE_MS) fs.rmSync(p, { recursive: true, force: true }); } catch (_) { /* gone or busy */ }
+}
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bridge-fixtures-'));
+process.on('exit', () => { try { fs.rmSync(root, { recursive: true, force: true }); } catch (_) { /* best effort */ } });
+for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => process.exit(128 + os.constants.signals[sig]));
 const ws = path.join(root, 'ws');
 fs.mkdirSync(ws);
 fs.writeFileSync(path.join(ws, '.env'), 'FIXTURE=not-a-secret\n');

@@ -405,31 +405,103 @@ test('worker-stall: a stopped worker is done; errors count only in new worker me
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('worker-start-receipt: a new agy version runs the fixtures and speaks only on a fail', () => {
+// Waits for the detached replay to record a verdict (fixture-replay.cjs writes state "done").
+function waitDone(file, ms = 30000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    try { if (JSON.parse(fs.readFileSync(file, 'utf8')).state === 'done') return; } catch (_) { /* not yet */ }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+  }
+  assert.fail(`no verdict in ${file} after ${ms} ms`);
+}
+
+// The hook as Claude Code runs it after any Bash call, with HOME at `home`.
+function receiptHook(home, command) {
+  return spawnSync(process.execPath, [path.join(HOOKS, 'worker-start-receipt.cjs')], {
+    input: JSON.stringify({ hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command }, tool_response: { stdout: '', stderr: '' } }),
+    encoding: 'utf8', timeout: 20000, env: { ...process.env, HOME: home, USERPROFILE: home },
+  });
+}
+
+test('worker-start-receipt: a new agy version replays the fixtures detached; the launch does not wait and a FAIL is told once, on a later Bash call', () => {
   const { agyVersionLines } = require('../claude/hooks/worker-start-receipt.cjs');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-agy-'));
+  try {
+    const dir = path.join(home, '.gemini', 'config', 'bridge-fixtures');
+    fs.mkdirSync(dir, { recursive: true });
+    const stamp = path.join(dir, 'tested-versions.json');
+    const result = path.join(dir, 'last-run.json');
+    const starts = path.join(home, 'starts.txt');
+    fs.writeFileSync(stamp, JSON.stringify({ cli: '1.0.0', runtimes: [] }));
+    // A runner longer than any launch may wait (the Mac's real one takes about 13 s), counting its starts.
+    fs.writeFileSync(path.join(dir, 'run.cjs'), `require('fs').appendFileSync(${JSON.stringify(starts)}, 'x');
+      setTimeout(() => { process.stdout.write('FAIL  the installed agy sent payload shapes payloads.json does not replay:\\n  a,b|c\\n'); process.exit(1); }, 3000);`);
+    const launch = () => agyVersionLines(stamp, path.join(home, 'no-runtimes'), '1.0.1');
+    const t0 = Date.now();
+    assert.deepEqual(launch(), []);
+    assert.ok(Date.now() - t0 < 1500, `the launch waited ${Date.now() - t0} ms`);
+    assert.deepEqual(launch(), [], 'a second launch while the replay runs');
+    assert.doesNotMatch(receiptHook(home, 'ls').stdout, /fixture bridge FAIL/, 'nothing to tell before the verdict');
+    waitDone(result);
+    assert.equal(fs.readFileSync(starts, 'utf8'), 'x', 'one replay for two launches');
+    const told = receiptHook(home, 'git status');
+    assert.equal(told.status, 0, told.stderr);
+    const ctx = JSON.parse(told.stdout).hookSpecificOutput.additionalContext;
+    assert.match(ctx, /1\.0\.0 → 1\.0\.1.*fixture bridge FAIL/);
+    assert.match(ctx, /a,b\|c/);
+    assert.equal(receiptHook(home, 'ls').stdout, '', 'told once');
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});
+
+test('worker-start-receipt: a replay tells a broken runner apart from a guard that missed; green and WAIT stay quiet; the same version replays nothing', () => {
+  const { agyVersionLines, pendingReplayLines } = require('../claude/hooks/worker-start-receipt.cjs');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-agy-'));
   try {
     const stamp = path.join(dir, 'tested-versions.json');
+    const result = path.join(dir, 'last-run.json');
     fs.writeFileSync(stamp, JSON.stringify({ cli: '1.0.0', runtimes: [] }));
-    const runner = (code, out = '') => fs.writeFileSync(path.join(dir, 'run.cjs'), `process.stdout.write(${JSON.stringify(out)}); process.exit(${code});`);
-    const lines = () => agyVersionLines(stamp, path.join(dir, 'no-runtimes'), '1.0.1');
-    runner(0);
-    assert.deepEqual(lines(), [], 'green: the runner recorded the version, nothing to say');
-    runner(3, 'WAIT  no agy payload seen\n');
-    assert.deepEqual(lines(), [], 'no payload of the new version yet: quiet, a later dispatch checks again');
-    runner(1, 'FAIL  the installed agy sent payload shapes payloads.json does not replay:\n  a,b|c\n');
-    const [msg] = lines();
-    assert.match(msg, /fixture bridge FAIL/);
-    assert.match(msg, /a,b\|c/);
-    // The runner crashing (a bad JSON payload) is told apart from a guard that missed.
-    fs.writeFileSync(path.join(dir, 'run.cjs'), 'JSON.parse(\'{"p":"C:\\\\Users\\\\x\\\\y"}\'.replace(/\\\\\\\\/g, "\\\\"));');
-    const [crash] = lines();
+    const verdict = (src) => {
+      fs.writeFileSync(path.join(dir, 'run.cjs'), src);
+      agyVersionLines(stamp, path.join(dir, 'no-runtimes'), '1.0.1');
+      waitDone(result);
+      return pendingReplayLines(result);
+    };
+    assert.deepEqual(verdict('process.exit(0);'), [], 'green: the runner recorded the version');
+    assert.deepEqual(verdict("process.stdout.write('WAIT  no agy payload seen\\n'); process.exit(3);"), [], 'no payload of the new version yet');
+    // The runner crashing (a bad JSON payload) says nothing of the guards.
+    const [crash] = verdict('JSON.parse(\'{"p":"C:\\\\Users\\\\x\\\\y"}\'.replace(/\\\\\\\\/g, "\\\\"));');
     assert.doesNotMatch(crash, /fixture bridge FAIL/);
     assert.match(crash, /không chạy được.*SyntaxError/);
-    assert.deepEqual(agyVersionLines(stamp, path.join(dir, 'no-runtimes'), '1.0.0'), [], 'same version: the runner is not run');
+    fs.rmSync(result);
+    assert.deepEqual(agyVersionLines(stamp, path.join(dir, 'no-runtimes'), '1.0.0'), []);
+    assert.equal(fs.existsSync(result), false, 'same version: no replay started');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('bridge fixtures: a run leaves no dir in temp, removes the dir of a run killed an hour ago, and keeps one still going', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-fx-'));
+  try {
+    const tmp = path.join(home, 'tmp');
+    fs.mkdirSync(tmp);
+    const old = path.join(tmp, 'bridge-fixtures-old');
+    const fresh = path.join(tmp, 'bridge-fixtures-fresh');
+    fs.mkdirSync(old);
+    fs.mkdirSync(fresh);
+    const hourAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
+    fs.utimesSync(old, hourAgo, hourAgo);
+    const env = { ...process.env, HOME: home, USERPROFILE: home, TMPDIR: tmp, TEMP: tmp, TMP: tmp };
+    const runner = path.join(__dirname, '..', 'agy', 'bridge-fixtures', 'run.cjs');
+    const r = spawnSync(process.execPath, [runner], { encoding: 'utf8', timeout: 120000, env });
+    assert.notEqual(r.status, null, 'the run finished');
+    assert.deepEqual(fs.readdirSync(tmp).filter((d) => d.startsWith('bridge-fixtures-')).sort(), ['bridge-fixtures-fresh']);
+    if (process.platform !== 'win32') {
+      // SIGTERM (a timeout of spawnSync on macOS/Linux) mid-run.
+      const k = spawnSync(process.execPath, [runner], { encoding: 'utf8', timeout: 1500, killSignal: 'SIGTERM', env });
+      assert.ok(k.status === 143 || k.signal === 'SIGTERM', `cut off: status ${k.status} signal ${k.signal}`);
+      assert.deepEqual(fs.readdirSync(tmp).filter((d) => d.startsWith('bridge-fixtures-')).sort(), ['bridge-fixtures-fresh']);
+    }
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});
 
 test('worker-stall: an agy worker run in a terminal has no transcript; the age of its last conversation step shows instead of an error', () => {
   const w = require('../claude/scripts/worker-stall.cjs');

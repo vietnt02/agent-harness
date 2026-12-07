@@ -14,6 +14,8 @@
  * - a codex worker: Codex loads at most `project_doc_max_bytes` (~/.codex/config.toml, default 32768)
  *   of the worktree's `AGENTS.md` and drops the rest; its own warning shows only in the worker's
  *   chat, so a longer file is named here with the setting to raise.
+ * - an antigravity worker while agy's versions differ from the last green fixture run: the fixtures replay
+ *   detached (lib/fixture-replay.cjs); a FAIL is told on the first Bash call after the replay ends.
  * After `orca orchestration send --to dispatch:<ctx>` to a worker not yet finished: the receipt only
  * says the message reached the mailbox. Whether a chat worker mid-turn gets it at once depends on
  * the Orca version (knowledge/orca.md: since 1.4.249 a send interrupts the turn of an agy chat
@@ -29,11 +31,13 @@
  * The new dispatch is `.result.dispatchId` of the receipt: other ids in the output (a dispatch the
  * error names, `--retry-of`, a chained worker-list) are not it. Fails open on any error.
  */
-const { execFileSync, spawnSync } = require('child_process');
+const { execFileSync, spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { orcaDataDir, samePath, toSlash } = require('./lib/platform.cjs');
+const { LIMIT_MS: REPLAY_LIMIT_MS } = require('./lib/fixture-replay.cjs');
+const REPLAY = path.join(__dirname, 'lib', 'fixture-replay.cjs');
 
 const GUIDE = path.join(os.homedir(), '.claude', 'skills', 'ntv-autopilot');
 // A dispatch the command really runs (not the words inside a quoted string or a heredoc): the
@@ -122,11 +126,16 @@ function agyConfigLines(homes = acpHomes(), target = AGY_CONFIG) {
       `\`ln -sfn ${target} '${h}/config'\` (gỡ: \`rm '${h}/config'\`).`);
 }
 
-// One line when the agy versions installed now (CLI on PATH, Orca's chat runtimes) differ from the ones
-// ~/.gemini/config/bridge-fixtures last passed on: a new version can change the hook payload.
+// The agy versions installed now (CLI on PATH, Orca's chat runtimes) differ from the ones
+// ~/.gemini/config/bridge-fixtures last passed on: a new version can change the hook payload, so the
+// fixtures are replayed, detached (lib/fixture-replay.cjs), and this returns at once: a worker launch never
+// waits on the run. The runner records the versions when green; its verdict lands in last-run.json, which
+// `pendingReplayLines` tells on the hook's next call. A run already going for these versions is not
+// started twice; a finished one (WAIT, FAIL) is run again at the next antigravity launch.
 function agyVersionLines(stampFile = path.join(os.homedir(), '.gemini', 'config', 'bridge-fixtures', 'tested-versions.json'),
   runtimesDir = path.join(orcaDataDir(), 'agent-runtimes', 'antigravity'),
-  cli = (() => { try { return run('agy', ['--version']); } catch (_) { return ''; } })()) {
+  cli = (() => { try { return run('agy', ['--version']); } catch (_) { return ''; } })(),
+  start = startReplay) {
   let tested;
   try { tested = JSON.parse(fs.readFileSync(stampFile, 'utf8')); } catch (_) { tested = null; }
   if (!tested || typeof tested !== 'object' || !Array.isArray(tested.runtimes)) tested = { cli: '', runtimes: [] };
@@ -134,23 +143,59 @@ function agyVersionLines(stampFile = path.join(os.homedir(), '.gemini', 'config'
   try { runtimes = fs.readdirSync(runtimesDir).filter((d) => !d.startsWith('.')).sort(); } catch (_) { runtimes = []; }
   const same = tested.cli === cli && JSON.stringify(tested.runtimes || []) === JSON.stringify(runtimes);
   if (same) return [];
-  // A new version: replay the fixtures and compare the payload shapes the bridge has seen since. Green
-  // records the versions; nothing seen yet stays quiet (a later dispatch checks again); a fail is told.
-  const runner = path.join(path.dirname(stampFile), 'run.cjs');
-  let r;
-  // 8 s: inside this hook's own timeout and the agy bridge's 12 s for it; a stall stays quiet (null).
-  try { r = spawnSync(process.execPath, [runner], { encoding: 'utf8', timeout: 8000 }); } catch (_) { return []; }
-  if (!r || r.status === 0 || r.status === 3 || r.status === null) return [];
-  const tail = String(r.stdout || '').split('\n').filter((l) => /^(FAIL|  )/.test(l)).slice(0, 8).join('\n');
+  const dir = path.dirname(stampFile);
+  const resultFile = path.join(dir, 'last-run.json');
+  if (!replayRunning(readResult(resultFile))) {
+    try { start(path.join(dir, 'run.cjs'), resultFile, { cli, runtimes, tested: { cli: tested.cli || '', runtimes: tested.runtimes || [] } }); } catch (_) { /* fail-open */ }
+  }
+  return [];
+}
+
+function readResult(file) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { return null; }
+}
+
+function alive(pid) {
+  try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
+}
+
+// A replay still going: its process lives and it has not outrun fixture-replay's own limit.
+function replayRunning(r, now = Date.now()) {
+  return !!r && r.state === 'running' && Number.isInteger(r.pid) && alive(r.pid) &&
+    now - Date.parse(r.at) < REPLAY_LIMIT_MS + 60000;
+}
+
+// Starts fixture-replay.cjs detached and records it as running before returning, so the next call does
+// not start a second one.
+function startReplay(runner, resultFile, versions) {
+  const child = spawn(process.execPath, [REPLAY, runner, resultFile, JSON.stringify(versions)],
+    { detached: true, stdio: 'ignore', windowsHide: true });
+  child.unref();
+  fs.writeFileSync(resultFile, JSON.stringify({ state: 'running', pid: child.pid, versions, at: new Date().toISOString() }, null, 2) + '\n');
+}
+
+// The verdict of a finished replay nobody has been told yet, once: a FAIL, or the runner itself broken.
+// Green and WAIT (no payload of the new version seen yet) stay quiet.
+function pendingReplayLines(resultFile = path.join(os.homedir(), '.gemini', 'config', 'bridge-fixtures', 'last-run.json')) {
+  const r = readResult(resultFile);
+  if (!r || r.state !== 'done' || r.reported) return [];
+  try { fs.writeFileSync(resultFile, JSON.stringify({ ...r, reported: true }, null, 2) + '\n'); } catch (_) { return []; }
+  if (r.status === 0 || r.status === 3) return [];
+  const v = r.versions || {};
+  const tested = v.tested || {};
+  const runner = path.join(path.dirname(resultFile), 'run.cjs');
+  const stdout = String(r.stdout || '');
+  const tail = stdout.split('\n').filter((l) => /^(FAIL|  )/.test(l)).slice(0, 8).join('\n');
   // No FAIL line: the runner itself broke before judging anything, which says nothing of the guards.
-  if (!/^FAIL/m.test(String(r.stdout || ''))) {
+  if (!/^FAIL/m.test(stdout)) {
     const errLines = String(r.stderr || '').split('\n');
-    const err = errLines.find((l) => /^\w*Error\b/.test(l)) || errLines.find((l) => /\S/.test(l)) || `exit ${r.status}`;
-    return [`agy đổi bản (CLI ${tested.cli || '?'} → ${cli || '?'}) nhưng fixture bridge không chạy được, nên chưa kiểm được ` +
+    const err = errLines.find((l) => /^\w*Error\b/.test(l)) || errLines.find((l) => /\S/.test(l)) ||
+      (r.status === null ? `bị dừng (${r.signal || 'timeout'})` : `exit ${r.status}`);
+    return [`agy đổi bản (CLI ${tested.cli || '?'} → ${v.cli || '?'}) nhưng fixture bridge không chạy được, nên chưa kiểm được ` +
       `guard của agy: \`node ${runner}\` lỗi: ${err.trim().slice(0, 200)}`];
   }
-  return [`agy đổi bản (CLI ${tested.cli || '?'} → ${cli || '?'}, runtime chat ${(tested.runtimes || []).join(',') || '?'} → ` +
-    `${runtimes.join(',') || '?'}) và fixture bridge FAIL: guard của agy có thể bỏ sót mà không báo. ` +
+  return [`agy đổi bản (CLI ${tested.cli || '?'} → ${v.cli || '?'}, runtime chat ${(tested.runtimes || []).join(',') || '?'} → ` +
+    `${(v.runtimes || []).join(',') || '?'}) và fixture bridge FAIL: guard của agy có thể bỏ sót mà không báo. ` +
     `\`node ${runner}\` cho chi tiết:\n${tail}`];
 }
 
@@ -350,7 +395,7 @@ function watchLines(ids, launch = '') {
   });
 }
 
-module.exports = { dispatches, DISPATCH, HELP, SEND, sendTargets, sendLines, receipts, agyConfigLines, agyVersionLines, watchLines, launchArgs, launchesFor, segments, acpHomes, codexDocCap, codexDocLines };
+module.exports = { dispatches, DISPATCH, HELP, SEND, sendTargets, sendLines, receipts, agyConfigLines, agyVersionLines, pendingReplayLines, replayRunning, watchLines, launchArgs, launchesFor, segments, acpHomes, codexDocCap, codexDocLines };
 if (require.main !== module) return;
 
 let raw = '';
@@ -363,15 +408,22 @@ process.stdin.on('end', () => {
     const output = event === 'PostToolUseFailure'
       ? String(error || '')
       : typeof resp === 'string' ? resp : `${resp.stdout || ''}\n${resp.stderr || ''}`;
+    // A fixture replay started by an earlier launch may have finished since: told on whatever Bash call comes next.
+    let replay = [];
+    try { replay = pendingReplayLines(); } catch (_) { replay = []; }
+    const replayContext = replay.length ? 'worker-start-receipt (fixture agy):\n' + replay.map((l) => `- ${l}`).join('\n') : '';
     if (event !== 'PostToolUseFailure' && !dispatches(command)) {
       const sent = sendLines(command, output);
-      if (sent.length) {
-        process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PostToolUse',
-          additionalContext: 'worker-start-receipt (send):\n' + sent.map((l) => `- ${l}`).join('\n') } }));
+      const parts = [sent.length ? 'worker-start-receipt (send):\n' + sent.map((l) => `- ${l}`).join('\n') : '', replayContext].filter(Boolean);
+      if (parts.length) {
+        process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: parts.join('\n') } }));
       }
       process.exit(0);
     }
-    if (!dispatches(command) || HELP.test(command)) process.exit(0);
+    if (!dispatches(command) || HELP.test(command)) {
+      if (replayContext) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: event || 'PostToolUse', additionalContext: replayContext } }));
+      process.exit(0);
+    }
     const { ids, errors, codes } = receipts(output);
     let lines = ids.map((d) => { try { return describe(d); } catch (_) { return null; } }).filter(Boolean);
     if (!ids.length) lines = [`Output không có dispatchId của receipt (bị lọc, hay lệnh lỗi trước khi giao): ${FALLBACK}`];
@@ -392,7 +444,7 @@ process.stdin.on('end', () => {
         ? `. Guide nhắc tới lỗi này, đọc trước mọi bước khác:\n${refs.map((r) => `    ${r}`).join('\n')}`
         : '. Guide không nhắc tới lỗi này.'));
     }
-    const context = 'worker-start-receipt:\n' + lines.map((l) => `- ${l}`).join('\n');
+    const context = 'worker-start-receipt:\n' + lines.map((l) => `- ${l}`).join('\n') + (replayContext ? `\n${replayContext}` : '');
     process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: event || 'PostToolUse', additionalContext: context } }));
   } catch (_) { /* fail-open */ }
   process.exit(0);
