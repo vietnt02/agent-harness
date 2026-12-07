@@ -32,13 +32,15 @@ norm() {
     *) (cd "$1" 2>/dev/null && pwd -P) || printf '%s\n' "$1" ;;
   esac
 }
+# GNU timeout only: Windows' own timeout.exe (System32 first on PATH) is another program, and would make every
+# probe fail, so the script would take over without asking. macOS has none: no limit there.
 limit=""
-command -v timeout >/dev/null 2>&1 && limit="timeout 10"
+timeout --version >/dev/null 2>&1 && limit="timeout 10"
 others=""
 for cmd in python3 python; do
   command -v "$cmd" >/dev/null 2>&1 || continue
-  # shellcheck disable=SC2086
   rc=0
+  # shellcheck disable=SC2086
   out=$(PYTHONIOENCODING=utf-8 $limit "$cmd" -c 'import sys; print(sys.prefix); print(sys.executable, sys.version.split()[0])' 2>/dev/null) || rc=$?
   # Treo quá 10 s: có một Python ở đó, chỉ không trả lời; như mọi Python khác, hỏi trước khi thay.
   if [ "$rc" = 124 ]; then others="$others
@@ -60,7 +62,7 @@ fi
 [ -z "$others" ] && take_over=yes
 
 if [ "$take_over" != yes ]; then
-  echo "Giữ Python đang có. Venv chung vẫn ở $venv; muốn thay sau: sh $dir/setup.sh --take-over"
+  echo "Giữ Python đang có. Venv chung vẫn ở $venv; muốn thay sau: sh '$dir/setup.sh' --take-over"
   echo "Script của skill gọi \`python3\` và có thể cần package trong $dir/pyproject.toml: cài package còn thiếu vào Python đang có."
 else
 case "$(uname -s)" in
