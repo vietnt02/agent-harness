@@ -7,7 +7,7 @@ change can be undone and changes nothing the user feels (what users see, the cos
 line with its reason (a choice needing intent, one that cannot be undone or one that changes what the
 user feels was parked, never listed here), then `**Đã park:**`, each item with why and the exact command or decision
 it needs, then `**Ngoài phạm vi:**` and `**CHƯA kiểm:**` (`templates/report.md`): each defect left
-outside the block goes in the ask below as its own question (open an issue in its repo, or leave it).
+(one in what the block changes is fixed in it) goes in the ask below as its own question (open an issue in its repo, or leave it).
 Every listed action done → `status: done`.
 
 Anything parked or surfaced: in the same turn, the report as text, then one AskUserQuestion

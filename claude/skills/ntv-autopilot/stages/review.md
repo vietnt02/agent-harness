@@ -22,10 +22,10 @@ tác giả chấm).
   ở log phiên mới nhất dưới `~/.codex/sessions/` (log không ghi số lượt reset tài khoản còn lại: mỗi cửa sổ
   `used_percent` dưới 100 là còn quota, kể cả khi thấp); không đọc được thì giao, gặp lỗi hết quota thì chuyển model kế.
   Đổi theo quota làm luôn, ghi vào report. Effort high ở mọi model, mọi vòng.
-- **PR vào repo `agent-harness`** (repo nguồn cài ra `~/.claude`: hook, `rules/`, skill), dù ai viết:
-  reviewer là một Claude subagent `general-purpose` context mới, effort high — chỉ agent chạy harness
-  này đọc được hợp đồng của hook. Brief nêu các lệnh agent thật sự gõ, không săn đường vòng qua hook
-  (`ntv-kaizen`). `CLAUDE.md`, `AGENTS.md`, `.claude/` của repo khác: reviewer theo mức trên.
+- **Chữ Claude Code tự nạp** ở `agent-harness` (nguồn của `~/.claude`): `CLAUDE.md`, `rules/`, skill, câu
+  nhắc hook gửi agent, dù ai viết: reviewer là Claude subagent `general-purpose` context mới, effort high —
+  chỉ agent nạp chữ đó đọc nó như agent nhận. Code harness (hook, script, test) theo mức trên. Review hook:
+  brief nêu lệnh agent thật sự gõ, không săn đường vòng (`ntv-kaizen`). `CLAUDE.md`, `AGENTS.md`, `.claude/` của repo khác: reviewer theo mức trên.
 - **Đường nhạy cảm**: một worker (mức trên), nghiệm thu so số với nguồn trên bản sao dữ liệu thay cho
   reviewer thứ hai: phép so cơ học bắt sai số chắc hơn một lượt đọc diff nữa.
 - Docs: phần kể lại một sự cố hay cuộc điều tra không cần reviewer; phần nói một dự án hay code của nó

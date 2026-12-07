@@ -5,8 +5,8 @@ when it applies a file. A row at 2 means that stage is redesigned, not given ano
 
 | Stage or field | Count |
 |---|---|
-| `turn-guard` (report fields) | 1 |
-| report `Ngoài phạm vi:` (defect outside the block) | 1 |
+| `turn-guard` (report fields) | 2 |
+| report `Ngoài phạm vi:` (known defect left) | 2 |
 | plan `## Method` (`Vấn đề:`, premise, root in another component) | 1 |
 | spec `Lệnh test của repo:` | 1 |
 | spec `Mâu thuẫn:` (repo docs against the design) | 1 |
@@ -17,4 +17,5 @@ when it applies a file. A row at 2 means that stage is redesigned, not given ano
 | build § 2 (a shell command on a paired host) | 1 |
 | `communication-style` (when an ask is sent) | 1 |
 | plan § Approve (what approves a plan) | 1 |
-| build § 2 Chọn model (Claude unasked, quota before a dispatch) | 2 |
+| build § 2 Chọn model (Claude unasked, quota before a dispatch) | 3 |
+| `claude/python/setup.sh` (no safe trial run) | 1 |
