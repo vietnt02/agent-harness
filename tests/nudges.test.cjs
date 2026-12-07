@@ -10,6 +10,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+require('./lib/isolated-temp.cjs');
 const { spawnSync, execFileSync } = require('child_process');
 
 const HOOKS = path.join(__dirname, '..', 'claude', 'hooks');
@@ -717,7 +718,7 @@ test('ask-format-guard: thinking is no context, even a block whose signature mar
   assert.equal(hasContext([typed, block('thinking')]), false);
 });
 
-test('ask-format-guard: a transcript that lags behind the ask is read again before holding it', async () => {
+test('ask-format-guard: a transcript that lags behind the ask is read again before holding it', { timeout: 60000 }, async () => {
   const { spawn } = require('child_process');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'afg-lag-'));
   const transcript = path.join(tmp, 't.jsonl');
