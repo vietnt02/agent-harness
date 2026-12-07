@@ -17,6 +17,7 @@ case "$(uname -s)" in
     # Đưa venv\Scripts lên đầu PATH user (bỏ bản ở chỗ khác), giữ nguyên %BIẾN% và kiểu của giá trị
     # registry, rồi báo cho Windows để app mở sau đó thấy PATH mới. In PATH cũ khi đổi: gỡ là đặt lại nó.
     CLAUDE_PY_SCRIPTS=$(cygpath -w "$scripts") powershell.exe -NoProfile -Command '
+      $ErrorActionPreference = "Stop"
       $want = $env:CLAUDE_PY_SCRIPTS
       $key = Get-Item "HKCU:\Environment"
       $old = [string]$key.GetValue("Path", "", "DoNotExpandEnvironmentNames")

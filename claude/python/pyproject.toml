@@ -1,4 +1,4 @@
-# Python dùng chung của máy (`python3` trong ~/.local/bin), cho script của skill và lệnh chạy lẻ.
+# Python dùng chung của máy (`python3` trong ~/.local/bin; Windows: venv\Scripts đầu PATH user), cho script của skill và lệnh chạy lẻ.
 # Chỉ giữ package mà script của skill import; code của một repo dùng venv của repo đó (`uv run`).
 # Thêm package: sửa danh sách dưới đây trong repo agent-harness, `uv lock`, rồi chạy `sh setup.sh`.
 [project]
