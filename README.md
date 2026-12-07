@@ -72,13 +72,9 @@ Bộ cài không chạy bước này. Làm theo thứ tự, trên Windows trong 
    ```bash
    sh ~/.claude/python/setup.sh
    ```
-   Cuối lượt chạy, script in `claude-python OK: <đường dẫn venv>`, rồi một dòng `poppler OK…`. Máy chưa có poppler (skill pdf
-   cần) thì script cài: Windows bằng `winget` (gói cần VC++ runtime: máy chưa có thì Windows có thể hỏi quyền admin một
-   lần), macOS bằng `brew`; Linux thì script in lệnh cài `poppler-utils` để bạn chạy. Cài poppler lỗi thì script chỉ báo,
-   kèm lệnh chạy lại tay; phần Python vẫn xong.
-4. Mở lại Orca, Claude và terminal. Kiểm trong terminal mới:
-   - `python3 -c "import sys; print(sys.prefix)"` in đường dẫn venv (`~/.local/share/claude-python/.venv`);
-   - `pdftoppm -v` in bản poppler (skill pdf chạy được).
+   Cuối lượt chạy, script in `claude-python OK: <đường dẫn venv>`.
+4. Mở lại Orca, Claude và terminal. Kiểm trong terminal mới: `python3 -c "import sys; print(sys.prefix)"` in đường dẫn
+   venv (`~/.local/share/claude-python/.venv`).
 
 Script làm gì trên từng hệ:
 - macOS/Linux: `python3`, `python` trong `~/.local/bin` gọi vào venv dùng chung.
