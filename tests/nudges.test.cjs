@@ -591,7 +591,7 @@ test('agy bridge: a coordinator is told the verdict of the replay it launched on
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
 
-test('bridge fixtures: a run leaves no dir in temp; the next run removes the dir of a run stopped midway, keeps one still going', () => {
+test('bridge fixtures: a run leaves no dir in temp; the next run removes the dir of a run stopped midway, keeps one still going', async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-fx-'));
   try {
     const tmp = path.join(home, 'tmp');
@@ -600,17 +600,19 @@ test('bridge fixtures: a run leaves no dir in temp; the next run removes the dir
     const env = { ...process.env, HOME: home, USERPROFILE: home, TMPDIR: tmp, TEMP: tmp, TMP: tmp };
     const runner = path.join(__dirname, '..', 'agy', 'bridge-fixtures', 'run.cjs');
     // Stopped midway: killed as soon as its pid file shows, however fast the machine.
+    // The event loop keeps running while it waits, so the killed run is reaped (a zombie would still look alive).
     const k = require('child_process').spawn(process.execPath, [runner], { env, stdio: 'ignore' });
+    const exited = new Promise((resolve) => k.on('exit', resolve));
     const end = Date.now() + 20000;
     let pidFile = '';
     while (!pidFile && Date.now() < end) {
       const d = dirs()[0];
       if (d && fs.existsSync(path.join(tmp, d, 'run.pid'))) pidFile = path.join(tmp, d, 'run.pid');
-      else Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+      else await new Promise((resolve) => setTimeout(resolve, 10));
     }
     assert.ok(pidFile, 'the run wrote its pid file');
     k.kill('SIGKILL');
-    while (k.exitCode === null && k.signalCode === null && Date.now() < end) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+    await exited;
     assert.equal(dirs().length, 1, 'a run stopped midway leaves its dir');
     // Another run going (its pid alive: this test), one an hour old with no pid file, one fresh with no pid file.
     const live = path.join(tmp, 'bridge-fixtures-live');
