@@ -847,6 +847,7 @@ function handlePostToolUse(payload) {
           hookName,
           {
             hook_event_name: 'PostToolUse',
+            session_id: payload.conversationId,
             tool_name: 'Bash',
             tool_input: { command },
             tool_response: { stdout: toolOutput, stderr: '' },

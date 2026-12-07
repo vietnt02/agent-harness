@@ -15,7 +15,8 @@
  *   of the worktree's `AGENTS.md` and drops the rest; its own warning shows only in the worker's
  *   chat, so a longer file is named here with the setting to raise.
  * - an antigravity worker while agy's versions differ from the last green fixture run: the fixtures replay
- *   detached (lib/fixture-replay.cjs); a FAIL is told on the first Bash call after the replay ends.
+ *   detached (lib/fixture-replay.cjs); a FAIL is told on the launching session's first Bash call after the replay
+ *   ends (any session's once it has waited 30 minutes).
  * After `orca orchestration send --to dispatch:<ctx>` to a worker not yet finished: the receipt only
  * says the message reached the mailbox. Whether a chat worker mid-turn gets it at once depends on
  * the Orca version (knowledge/orca.md: since 1.4.249 a send interrupts the turn of an agy chat
@@ -36,7 +37,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { orcaDataDir, samePath, toSlash } = require('./lib/platform.cjs');
-const { LIMIT_MS: REPLAY_LIMIT_MS } = require('./lib/fixture-replay.cjs');
+const { claim, writeJson } = require('./lib/fixture-replay.cjs');
 const REPLAY = path.join(__dirname, 'lib', 'fixture-replay.cjs');
 
 const GUIDE = path.join(os.homedir(), '.claude', 'skills', 'ntv-autopilot');
@@ -130,12 +131,12 @@ function agyConfigLines(homes = acpHomes(), target = AGY_CONFIG) {
 // ~/.gemini/config/bridge-fixtures last passed on: a new version can change the hook payload, so the
 // fixtures are replayed, detached (lib/fixture-replay.cjs), and this returns at once: a worker launch never
 // waits on the run. The runner records the versions when green; its verdict lands in last-run.json, which
-// `pendingReplayLines` tells on the hook's next call. A run already going for these versions is not
-// started twice; a finished one (WAIT, FAIL) is run again at the next antigravity launch.
+// `pendingReplayLines` tells the session that launched it. One replay at a time (a lock file, so two launches
+// at once start one); a finished one (WAIT, FAIL) is run again at the next antigravity launch.
 function agyVersionLines(stampFile = path.join(os.homedir(), '.gemini', 'config', 'bridge-fixtures', 'tested-versions.json'),
   runtimesDir = path.join(orcaDataDir(), 'agent-runtimes', 'antigravity'),
   cli = (() => { try { return run('agy', ['--version']); } catch (_) { return ''; } })(),
-  start = startReplay) {
+  session = '') {
   let tested;
   try { tested = JSON.parse(fs.readFileSync(stampFile, 'utf8')); } catch (_) { tested = null; }
   if (!tested || typeof tested !== 'object' || !Array.isArray(tested.runtimes)) tested = { cli: '', runtimes: [] };
@@ -144,42 +145,32 @@ function agyVersionLines(stampFile = path.join(os.homedir(), '.gemini', 'config'
   const same = tested.cli === cli && JSON.stringify(tested.runtimes || []) === JSON.stringify(runtimes);
   if (same) return [];
   const dir = path.dirname(stampFile);
-  const resultFile = path.join(dir, 'last-run.json');
-  if (!replayRunning(readResult(resultFile))) {
-    try { start(path.join(dir, 'run.cjs'), resultFile, { cli, runtimes, tested: { cli: tested.cli || '', runtimes: tested.runtimes || [] } }); } catch (_) { /* fail-open */ }
-  }
+  const lock = path.join(dir, 'replay.lock');
+  const started = claim(lock);
+  if (!started) return [];
+  try {
+    const versions = { cli, runtimes, tested: { cli: tested.cli || '', runtimes: tested.runtimes || [] } };
+    const child = spawn(process.execPath, [REPLAY, path.join(dir, 'run.cjs'), path.join(dir, 'last-run.json'), lock,
+      JSON.stringify({ versions, session })], { detached: true, stdio: 'ignore', windowsHide: true });
+    child.unref();
+    started(child.pid);
+  } catch (_) { try { fs.rmSync(lock, { force: true }); } catch (_e) { /* a later claim takes it over */ } }
   return [];
 }
 
-function readResult(file) {
-  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { return null; }
-}
+// A verdict waits this long for the session that launched the replay; after it, any session is told.
+const REPLAY_OWNER_MS = 30 * 60 * 1000;
 
-function alive(pid) {
-  try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
-}
-
-// A replay still going: its process lives and it has not outrun fixture-replay's own limit.
-function replayRunning(r, now = Date.now()) {
-  return !!r && r.state === 'running' && Number.isInteger(r.pid) && alive(r.pid) &&
-    now - Date.parse(r.at) < REPLAY_LIMIT_MS + 60000;
-}
-
-// Starts fixture-replay.cjs detached and records it as running before returning, so the next call does
-// not start a second one.
-function startReplay(runner, resultFile, versions) {
-  const child = spawn(process.execPath, [REPLAY, runner, resultFile, JSON.stringify(versions)],
-    { detached: true, stdio: 'ignore', windowsHide: true });
-  child.unref();
-  fs.writeFileSync(resultFile, JSON.stringify({ state: 'running', pid: child.pid, versions, at: new Date().toISOString() }, null, 2) + '\n');
-}
-
-// The verdict of a finished replay nobody has been told yet, once: a FAIL, or the runner itself broken.
-// Green and WAIT (no payload of the new version seen yet) stay quiet.
-function pendingReplayLines(resultFile = path.join(os.homedir(), '.gemini', 'config', 'bridge-fixtures', 'last-run.json')) {
-  const r = readResult(resultFile);
+// The verdict of a finished replay nobody has been told yet, once, to the session that launched it: a FAIL,
+// or the runner itself broken. Green and WAIT (no payload of the new version seen yet) stay quiet.
+function pendingReplayLines(resultFile = path.join(os.homedir(), '.gemini', 'config', 'bridge-fixtures', 'last-run.json'),
+  session = '', now = Date.now()) {
+  let r;
+  try { r = JSON.parse(fs.readFileSync(resultFile, 'utf8')); } catch (_) { return []; }
   if (!r || r.state !== 'done' || r.reported) return [];
-  try { fs.writeFileSync(resultFile, JSON.stringify({ ...r, reported: true }, null, 2) + '\n'); } catch (_) { return []; }
+  const mine = !r.session || r.session === session || now - Date.parse(r.at) > REPLAY_OWNER_MS;
+  if (!mine) return [];
+  try { writeJson(resultFile, { ...r, reported: true }); } catch (_) { return []; }
   if (r.status === 0 || r.status === 3) return [];
   const v = r.versions || {};
   const tested = v.tested || {};
@@ -395,14 +386,14 @@ function watchLines(ids, launch = '') {
   });
 }
 
-module.exports = { dispatches, DISPATCH, HELP, SEND, sendTargets, sendLines, receipts, agyConfigLines, agyVersionLines, pendingReplayLines, replayRunning, watchLines, launchArgs, launchesFor, segments, acpHomes, codexDocCap, codexDocLines };
+module.exports = { dispatches, DISPATCH, HELP, SEND, sendTargets, sendLines, receipts, agyConfigLines, agyVersionLines, pendingReplayLines, watchLines, launchArgs, launchesFor, segments, acpHomes, codexDocCap, codexDocLines };
 if (require.main !== module) return;
 
 let raw = '';
 process.stdin.on('data', (c) => (raw += c));
 process.stdin.on('end', () => {
   try {
-    const { hook_event_name: event, tool_name: tool, tool_input: input = {}, tool_response: resp = {}, error } = JSON.parse(raw);
+    const { hook_event_name: event, tool_name: tool, tool_input: input = {}, tool_response: resp = {}, error, session_id: session = '' } = JSON.parse(raw);
     const command = input.command || '';
     if (tool !== 'Bash') process.exit(0);
     const output = event === 'PostToolUseFailure'
@@ -410,7 +401,7 @@ process.stdin.on('end', () => {
       : typeof resp === 'string' ? resp : `${resp.stdout || ''}\n${resp.stderr || ''}`;
     // A fixture replay started by an earlier launch may have finished since: told on whatever Bash call comes next.
     let replay = [];
-    try { replay = pendingReplayLines(); } catch (_) { replay = []; }
+    try { replay = pendingReplayLines(undefined, session); } catch (_) { replay = []; }
     const replayContext = replay.length ? 'worker-start-receipt (fixture agy):\n' + replay.map((l) => `- ${l}`).join('\n') : '';
     if (event !== 'PostToolUseFailure' && !dispatches(command)) {
       const sent = sendLines(command, output);
@@ -428,7 +419,7 @@ process.stdin.on('end', () => {
     let lines = ids.map((d) => { try { return describe(d); } catch (_) { return null; } }).filter(Boolean);
     if (!ids.length) lines = [`Output không có dispatchId của receipt (bị lọc, hay lệnh lỗi trước khi giao): ${FALLBACK}`];
     else if (!lines.length) lines = [`Không đọc được ${ids.join(', ')} từ Orca: ${FALLBACK}`];
-    if (ANTIGRAVITY.test(command)) lines.push(...agyConfigLines(), ...agyVersionLines());
+    if (ANTIGRAVITY.test(command)) lines.push(...agyConfigLines(), ...agyVersionLines(undefined, undefined, undefined, session));
     if (CODEX.test(command)) {
       const trees = ids.map((d) => { try { return worktreeOf(d); } catch (_) { return null; } }).filter(Boolean);
       lines.push(...codexDocLines(trees));

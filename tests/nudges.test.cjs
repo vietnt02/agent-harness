@@ -415,15 +415,15 @@ function waitDone(file, ms = 30000) {
   assert.fail(`no verdict in ${file} after ${ms} ms`);
 }
 
-// The hook as Claude Code runs it after any Bash call, with HOME at `home`.
-function receiptHook(home, command) {
+// The hook as Claude Code runs it after any Bash call, with HOME at `home`, in session `session`.
+function receiptHook(home, command, session = 'sess-a') {
   return spawnSync(process.execPath, [path.join(HOOKS, 'worker-start-receipt.cjs')], {
-    input: JSON.stringify({ hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command }, tool_response: { stdout: '', stderr: '' } }),
+    input: JSON.stringify({ hook_event_name: 'PostToolUse', session_id: session, tool_name: 'Bash', tool_input: { command }, tool_response: { stdout: '', stderr: '' } }),
     encoding: 'utf8', timeout: 20000, env: { ...process.env, HOME: home, USERPROFILE: home },
   });
 }
 
-test('worker-start-receipt: a new agy version replays the fixtures detached; the launch does not wait and a FAIL is told once, on a later Bash call', () => {
+test('worker-start-receipt: a new agy version replays the fixtures detached; the launch does not wait and a FAIL is told once, to the session that launched it', () => {
   const { agyVersionLines } = require('../claude/hooks/worker-start-receipt.cjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-agy-'));
   try {
@@ -433,24 +433,44 @@ test('worker-start-receipt: a new agy version replays the fixtures detached; the
     const result = path.join(dir, 'last-run.json');
     const starts = path.join(home, 'starts.txt');
     fs.writeFileSync(stamp, JSON.stringify({ cli: '1.0.0', runtimes: [] }));
-    // A runner longer than any launch may wait (the Mac's real one takes about 13 s), counting its starts.
+    // A runner longer than any launch may wait (a real one takes 13-17 s), counting its starts.
     fs.writeFileSync(path.join(dir, 'run.cjs'), `require('fs').appendFileSync(${JSON.stringify(starts)}, 'x');
       setTimeout(() => { process.stdout.write('FAIL  the installed agy sent payload shapes payloads.json does not replay:\\n  a,b|c\\n'); process.exit(1); }, 3000);`);
-    const launch = () => agyVersionLines(stamp, path.join(home, 'no-runtimes'), '1.0.1');
+    const launch = () => agyVersionLines(stamp, path.join(home, 'no-runtimes'), '1.0.1', 'sess-a');
     const t0 = Date.now();
     assert.deepEqual(launch(), []);
     assert.ok(Date.now() - t0 < 1500, `the launch waited ${Date.now() - t0} ms`);
+    // Two more launches at the same moment, from other processes: still one replay.
+    const lib = JSON.stringify(path.join(HOOKS, 'worker-start-receipt.cjs'));
+    const others = [1, 2].map(() => require('child_process').spawn(process.execPath, ['-e',
+      `require(${lib}).agyVersionLines(${JSON.stringify(stamp)}, ${JSON.stringify(path.join(home, 'no-runtimes'))}, '1.0.1', 'sess-b')`]));
+    for (const c of others) c.unref();
     assert.deepEqual(launch(), [], 'a second launch while the replay runs');
     assert.doesNotMatch(receiptHook(home, 'ls').stdout, /fixture bridge FAIL/, 'nothing to tell before the verdict');
     waitDone(result);
-    assert.equal(fs.readFileSync(starts, 'utf8'), 'x', 'one replay for two launches');
-    const told = receiptHook(home, 'git status');
+    assert.equal(fs.readFileSync(starts, 'utf8'), 'x', 'one replay for four launches');
+    assert.equal(receiptHook(home, 'ls', 'another-session').stdout, '', 'another session is not told');
+    const told = receiptHook(home, 'git status', 'sess-a');
     assert.equal(told.status, 0, told.stderr);
     const ctx = JSON.parse(told.stdout).hookSpecificOutput.additionalContext;
     assert.match(ctx, /1\.0\.0 → 1\.0\.1.*fixture bridge FAIL/);
     assert.match(ctx, /a,b\|c/);
-    assert.equal(receiptHook(home, 'ls').stdout, '', 'told once');
+    assert.equal(receiptHook(home, 'ls', 'sess-a').stdout, '', 'told once');
+    assert.equal(fs.existsSync(path.join(dir, 'replay.lock')), false, 'the lock is freed');
+    assert.deepEqual(fs.readdirSync(dir).filter((f) => f.endsWith('.tmp')), [], 'no temp file left');
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});
+
+test('worker-start-receipt: a verdict nobody from the launching session picked up in 30 minutes goes to any session', () => {
+  const { pendingReplayLines } = require('../claude/hooks/worker-start-receipt.cjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-agy-'));
+  try {
+    const result = path.join(dir, 'last-run.json');
+    const at = new Date().toISOString();
+    fs.writeFileSync(result, JSON.stringify({ state: 'done', session: 'gone', at, status: 1, stdout: 'FAIL  x\n', versions: { cli: '2' } }));
+    assert.deepEqual(pendingReplayLines(result, 'other'), []);
+    assert.match(pendingReplayLines(result, 'other', Date.now() + 31 * 60 * 1000)[0], /fixture bridge FAIL/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('worker-start-receipt: a replay tells a broken runner apart from a guard that missed; green and WAIT stay quiet; the same version replays nothing', () => {
@@ -462,6 +482,7 @@ test('worker-start-receipt: a replay tells a broken runner apart from a guard th
     fs.writeFileSync(stamp, JSON.stringify({ cli: '1.0.0', runtimes: [] }));
     const verdict = (src) => {
       fs.writeFileSync(path.join(dir, 'run.cjs'), src);
+      fs.rmSync(result, { force: true });
       agyVersionLines(stamp, path.join(dir, 'no-runtimes'), '1.0.1');
       waitDone(result);
       return pendingReplayLines(result);
@@ -478,28 +499,30 @@ test('worker-start-receipt: a replay tells a broken runner apart from a guard th
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('bridge fixtures: a run leaves no dir in temp, removes the dir of a run killed an hour ago, and keeps one still going', () => {
+test('bridge fixtures: a run leaves no dir in temp; the next run removes the dir of a run stopped midway, keeps one still going', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-fx-'));
   try {
     const tmp = path.join(home, 'tmp');
     fs.mkdirSync(tmp);
-    const old = path.join(tmp, 'bridge-fixtures-old');
-    const fresh = path.join(tmp, 'bridge-fixtures-fresh');
-    fs.mkdirSync(old);
-    fs.mkdirSync(fresh);
-    const hourAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
-    fs.utimesSync(old, hourAgo, hourAgo);
+    const dirs = () => fs.readdirSync(tmp).filter((d) => d.startsWith('bridge-fixtures-')).sort();
     const env = { ...process.env, HOME: home, USERPROFILE: home, TMPDIR: tmp, TEMP: tmp, TMP: tmp };
     const runner = path.join(__dirname, '..', 'agy', 'bridge-fixtures', 'run.cjs');
+    // Stopped midway, as fixture-replay's timeout stops it (SIGTERM on macOS/Linux, TerminateProcess on Windows).
+    const k = spawnSync(process.execPath, [runner], { encoding: 'utf8', timeout: 1500, env });
+    assert.ok(k.status === null || k.signal, `cut off: status ${k.status} signal ${k.signal}`);
+    assert.equal(dirs().length, 1, 'a run stopped midway leaves its dir');
+    // Another run going (its pid alive: this test), one an hour old with no pid file, one fresh with no pid file.
+    const live = path.join(tmp, 'bridge-fixtures-live');
+    fs.mkdirSync(live);
+    fs.writeFileSync(path.join(live, 'run.pid'), String(process.pid));
+    const old = path.join(tmp, 'bridge-fixtures-old');
+    fs.mkdirSync(old);
+    const hoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
+    fs.utimesSync(old, hoursAgo, hoursAgo);
+    fs.mkdirSync(path.join(tmp, 'bridge-fixtures-fresh'));
     const r = spawnSync(process.execPath, [runner], { encoding: 'utf8', timeout: 120000, env });
     assert.notEqual(r.status, null, 'the run finished');
-    assert.deepEqual(fs.readdirSync(tmp).filter((d) => d.startsWith('bridge-fixtures-')).sort(), ['bridge-fixtures-fresh']);
-    if (process.platform !== 'win32') {
-      // SIGTERM (a timeout of spawnSync on macOS/Linux) mid-run.
-      const k = spawnSync(process.execPath, [runner], { encoding: 'utf8', timeout: 1500, killSignal: 'SIGTERM', env });
-      assert.ok(k.status === 143 || k.signal === 'SIGTERM', `cut off: status ${k.status} signal ${k.signal}`);
-      assert.deepEqual(fs.readdirSync(tmp).filter((d) => d.startsWith('bridge-fixtures-')).sort(), ['bridge-fixtures-fresh']);
-    }
+    assert.deepEqual(dirs(), ['bridge-fixtures-fresh', 'bridge-fixtures-live']);
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
 

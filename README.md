@@ -88,5 +88,7 @@ Repo này chủ động loại trừ các thành phần mang tính nội bộ ho
   `run.cjs` chỉ ghi `tested-versions.json` khi mọi payload thấy được từ lúc cài bản agy hiện tại có dạng mà
   `payloads.json` phát lại (exit 3: chưa thấy payload nào của bản mới). Hook `worker-start-receipt` tự chạy
   `run.cjs` ở nền khi giao worker agy mà agy đổi bản (lần giao không chờ), ghi kết quả vào
-  `~/.gemini/config/bridge-fixtures/last-run.json`, và chỉ báo khi FAIL, ở lệnh Bash đầu tiên sau khi lượt chạy xong.
-  Thư mục tạm của `run.cjs` được xoá khi nó thoát hay bị dừng; lượt bị kill cứng để lại thư mục thì lượt sau xoá khi nó quá 1 giờ.
+  `~/.gemini/config/bridge-fixtures/last-run.json`, và chỉ báo khi FAIL, ở lệnh Bash đầu tiên sau khi lượt chạy xong của
+  phiên đã giao worker (quá 30 phút chưa báo thì phiên nào chạy Bash trước nhận). Mỗi lúc chỉ một lượt chạy (khoá
+  `replay.lock`). Thư mục tạm của `run.cjs` được xoá khi lượt chạy xong; lượt bị dừng giữa chừng để lại thư mục thì
+  lượt sau xoá nó (tiến trình ghi trong `run.pid` đã chết, hay thư mục quá 1 giờ).

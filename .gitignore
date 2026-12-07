@@ -2,5 +2,3 @@ agy/bridge-fixtures/local.json
 agy/bridge-fixtures/tested-versions.json
 .DS_Store
 *.pyc
-agy/bridge-fixtures/last-run.json
-agy/bridge-fixtures/last-run.json.*.tmp
