@@ -1719,6 +1719,8 @@ test('Claude unasked: a call from another cwd passes when its text targets agent
       'worktree path in prompt');
     assert.equal(agent(`${s}-url`, { ...base, prompt: 'Review https://github.com/vietnt02/agent-harness/pull/12' }).status, 0,
       'GitHub repo URL in prompt');
+    assert.equal(agent(`${s}-slug`, { ...base, prompt: 'review vietnt02/agent-harness#136' }).status, 0,
+      'owner/repo shorthand in prompt');
     assert.equal(agent(`${s}-win`, { ...base, prompt: 'Check C:\\Users\\v\\agent-harness\\claude\\hooks' }, winUmbrella).status, 0,
       'Windows path in prompt from Windows umbrella cwd');
     assert.equal(agent(`${s}-desc`, { ...base, description: 'review /Users/x/agent-harness', prompt: 'check diff' }).status, 0,
