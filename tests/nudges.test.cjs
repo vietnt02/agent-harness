@@ -56,6 +56,11 @@ test('rules-budget after Bash: a rule file over budget gets no nudge; CI holds t
     const res = hook('rules-budget.cjs', { hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'ls' }, session_id: sid('rb') }, home);
     assert.equal(res.status, 0, res.stderr);
     assert.equal(res.stdout.trim(), '');
+    // Nor an Edit or Write of a rule file over budget: CI holds it (tools/rules-budget.cjs).
+    const rule = hook('rules-budget.cjs', { hook_event_name: 'PreToolUse', tool_name: 'Write',
+      tool_input: { file_path: path.join(home, '.claude', 'CLAUDE.md'), content: 'x'.repeat(30000) } }, home);
+    assert.equal(rule.status, 0, rule.stderr);
+    assert.equal(rule.stdout.trim(), '', 'a rule file is not this hook\'s business');
     // What it still guards: a session note's sections (rules/agent-harness/session-notes.md).
     const note = path.join(home, '.claude', 'session-notes', 'slug', 'n.md');
     fs.mkdirSync(path.dirname(note), { recursive: true });
@@ -222,7 +227,15 @@ test('answer-first: a mid-turn question is answered now and again in the last te
       JSON.stringify({ type: 'attachment', attachment: { type: 'queued_command', prompt: 'sao không hỏi tôi triển khai luôn không?', origin: { kind: 'human' } } })].join('\n'));
     const said = hook('answer-first.cjs', { hook_event_name: 'PreToolUse', transcript_path: t });
     assert.equal(said.status, 0, 'a reminder, never a block');
-    assert.notEqual(context(said), '', 'the question typed mid-turn is named');
+    const asked = 'sao không hỏi tôi triển khai luôn không?';
+    assert.ok(context(said).includes(asked), 'the question typed mid-turn is named');
+    // A statement typed mid-turn is named too, but told apart from a question: work goes on.
+    const told = path.join(dir, 's.jsonl');
+    const stated = 'nhớ dùng nhánh mới';
+    fs.writeFileSync(told, fs.readFileSync(t, 'utf8').replace(asked, stated));
+    const statement = context(hook('answer-first.cjs', { hook_event_name: 'PreToolUse', transcript_path: told }));
+    assert.ok(statement.includes(stated));
+    assert.notEqual(statement.replace(stated, 'X'), context(said).replace(asked, 'X'), 'a question is not handled as a statement');
     // No question typed since the turn began: nothing to say.
     const quiet = path.join(dir, 'q.jsonl');
     fs.writeFileSync(quiet, fs.readFileSync(t, 'utf8').split('\n').slice(0, 2).join('\n'));
@@ -729,6 +742,11 @@ test('ask-format-guard: a transcript that lags behind the ask is read again befo
     const some = await timed('1500');
     assert.equal(none.status, 0);
     assert.ok(some.ms - none.ms > 1000, `0 waited ${none.ms} ms, 1500 waited ${some.ms} ms`);
+    // Empty or not a number: the default wait (1000 ms), not none.
+    for (const bad of ['', 'soon']) {
+      const d = await timed(bad);
+      assert.ok(d.ms - none.ms > 600, `"${bad}" waited ${d.ms} ms, 0 waited ${none.ms} ms`);
+    }
     // Text and the ask land during the wait: read again, they pass.
     fs.writeFileSync(transcript, line(result));
     const late = run(sid('afg-lag-b'), { ASK_GUARD_WAIT_MS: '3000', ASK_GUARD_POLL_MS: '50' });

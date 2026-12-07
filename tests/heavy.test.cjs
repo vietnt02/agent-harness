@@ -328,7 +328,8 @@ test('with no HEAVY_SLOTS the slot count follows the machine RAM: 8 GB kept, 4 G
   // The machine's RAM as heavy.cjs reads it (os.totalmem), set by a preload so each size is fixed.
   const preload = path.join(tmp('heavy-ram-'), 'ram.cjs');
   fs.writeFileSync(preload, "require('os').totalmem = () => Number(process.env.FAKE_RAM_GB) * 2 ** 30;\n");
-  for (const [gb, slots] of [[16, 2], [32, 6], [8, 1]]) {
+  // 14 and 15 GB tell an 8 GB reserve from a 6 or 7 GB one (those give 2).
+  for (const [gb, slots] of [[16, 2], [32, 6], [8, 1], [14, 1], [15, 1]]) {
     const log = path.join(tmp('heavy-logdir-'), 'heavy-log.jsonl');
     const r = await done(run(tmp('heavy-wt-'), tmp('heavy-slots-'), '', [process.execPath, '-e', '0'],
       { HEAVY_LOG: log, FAKE_RAM_GB: String(gb), NODE_OPTIONS: `--require ${JSON.stringify(preload)}` }));

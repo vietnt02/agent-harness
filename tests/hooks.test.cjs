@@ -39,6 +39,16 @@ test('platform.cjs: orcaDataDir is where Orca keeps its data on each OS', () => 
   assert.equal(platform.orcaDataDir('linux', { HOME: '/home/alice' }), '/home/alice/.config/orca', 'no XDG_CONFIG_HOME: its default');
 });
 
+// samePath is how hooks tell one path from another (agy config link, the main checkout): Windows paths
+// ignore case and slash style (NTFS default), POSIX paths do not.
+test('platform.cjs: samePath matches a path the way the OS does', () => {
+  assert.ok(platform.samePath('C:\\Users\\Foo\\Bar', 'c:/users/foo/bar', 'win32'));
+  assert.ok(platform.samePath('C:\\Users\\Foo\\Bar\\', 'C:\\users\\foo\\bar', 'win32'), 'a trailing separator');
+  assert.ok(!platform.samePath('C:\\Users\\Foo\\Bar', 'C:\\Users\\Foo\\Baz', 'win32'));
+  assert.ok(platform.samePath('/Users/foo/bar/', '/Users/foo/bar', 'darwin'));
+  assert.ok(!platform.samePath('/Users/foo/bar', '/Users/foo/baz', 'darwin'));
+});
+
 // ---------------------------------------------------------------------------
 // 3. rules budget (CI) and push-after-pr-guard
 // ---------------------------------------------------------------------------
@@ -1306,7 +1316,9 @@ test('session-notes: a write that drops another session id from the session: lin
 test('watch-guard: the hook holds a background loop or sleep inside bash -c, sh -c or eval, and a foreground remote loop over a list not written out or that sleeps', () => {
   // [command, run_in_background, held]: each run once in a new session, so a hold is the first one (block-once).
   // Cases nudges.test.cjs already runs through the hook (three listed reads, a $(…) list, a sleep after the
-  // call, six items, `while read` over ids, a local loop over $(cat hosts)) are not repeated here.
+  // call, six items, a local loop over $(cat hosts)) are not repeated here. The hook's block-once memory goes
+  // to a temp dir of this test's own, never the one live sessions share.
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wg-shape-'));
   const cases = [
     ["nohup bash -c 'while true; do sleep 5; done' &", true, true],
     ["sh -c 'sleep 600; gh pr checks 1'", true, true],
@@ -1338,12 +1350,15 @@ test('watch-guard: the hook holds a background loop or sleep inside bash -c, sh 
     ['for n in 1 2 3; do echo $n; done; sleep 1; glab api y', false, false],
     ['while IFS= read -r f; do ln -s "$f" x; done < list', true, false],
   ];
-  cases.forEach(([command, bg, held], i) => {
-    const r = spawnSync(process.execPath, [path.join(HOOKS_DIR, 'watch-guard.cjs')], {
-      input: JSON.stringify({ session_id: `wg-shape-${process.pid}-${Date.now()}-${i}`, cwd: os.tmpdir(), tool_name: 'Bash',
-        tool_input: bg ? { command, run_in_background: true } : { command } }), encoding: 'utf8' });
-    assert.equal(r.status, held ? 2 : 0, `${held ? 'held' : 'passed'}${bg ? ' (background)' : ''}: ${command}\n${r.stderr}`);
-  });
+  try {
+    cases.forEach(([command, bg, held], i) => {
+      const r = spawnSync(process.execPath, [path.join(HOOKS_DIR, 'watch-guard.cjs')], {
+        input: JSON.stringify({ session_id: `wg-shape-${i}`, cwd: tmp, tool_name: 'Bash',
+          tool_input: bg ? { command, run_in_background: true } : { command } }),
+        encoding: 'utf8', env: { ...process.env, TMPDIR: tmp, TEMP: tmp, TMP: tmp } });
+      assert.equal(r.status, held ? 2 : 0, `${held ? 'held' : 'passed'}${bg ? ' (background)' : ''}: ${command}\n${r.stderr}`);
+    });
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
 
 test('secret-file-guard: a relative dotenv loaded after a `cd` counts every variable an echo names', () => {
@@ -1564,9 +1579,12 @@ test('main-checkout-guard: core.hooksPath counts only when git runs with it', ()
 
 test('watch-guard: a background sleep is held only as the first work or inside a loop; a pipe after watch.sh is held and named', () => {
   const W = '~/.claude/scripts/watch.sh --check "node x" --ok done --wait running';
+  // The hook's block-once memory goes to a temp dir of this test's own, never the one live sessions share.
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wg-sleep-'));
   const run = (command, i) => spawnSync(process.execPath, [path.join(HOOKS_DIR, 'watch-guard.cjs')], {
-    input: JSON.stringify({ session_id: `wg-sleep-${process.pid}-${Date.now()}-${i}`, cwd: os.tmpdir(), tool_name: 'Bash',
-      tool_input: { command, run_in_background: true, timeout: 3300000 } }), encoding: 'utf8' });
+    input: JSON.stringify({ session_id: `wg-sleep-${i}`, cwd: tmp, tool_name: 'Bash',
+      tool_input: { command, run_in_background: true, timeout: 3300000 } }),
+    encoding: 'utf8', env: { ...process.env, TMPDIR: tmp, TEMP: tmp, TMP: tmp } });
   const passed = ['S=1; export P=x; pg_ctl start >/dev/null; sleep 2; pg_isready; sh build.sh',
     'make build; sleep 3; curl -s localhost:8080', 'python3 mutate.py',
     'echo "$(date)"; make build; sleep 3; curl -s localhost:8080', // a $(…) of a setup command is setup, the build is work
@@ -1575,13 +1593,15 @@ test('watch-guard: a background sleep is held only as the first work or inside a
     '(sleep 600; gh run view 1)', 'for i in 1 2; do make; sleep 5; done',
     'export GH_TOKEN=$(gh auth token --user u); sleep 600; gh pr checks 78', 'cd "$(git rev-parse --show-toplevel)" && sleep 600 && gh run view 1',
     'echo "waiting for CI"; sleep 900; gh run view 123', 'mkdir -p /tmp/x; now=$(date +%s); echo "chờ 60 s"; sleep 60; python3 run.py'];
-  passed.forEach((t, i) => assert.equal(run(t, `p${i}`).status, 0, t));
-  held.forEach((t, i) => assert.equal(run(t, `h${i}`).status, 2, t));
-  for (const [t, i] of [[`${W} 2>&1 | tail -5`, 'w1'], [`${W} | grep WATCH`, 'w2']]) {
-    const r = run(t, i);
-    assert.equal(r.status, 2, t);
-    assert.match(r.stderr, /pipe after watch\.sh/, t);
-  }
+  try {
+    passed.forEach((t, i) => assert.equal(run(t, `p${i}`).status, 0, t));
+    held.forEach((t, i) => assert.equal(run(t, `h${i}`).status, 2, t));
+    for (const [t, i] of [[`${W} 2>&1 | tail -5`, 'w1'], [`${W} | grep WATCH`, 'w2']]) {
+      const r = run(t, i);
+      assert.equal(r.status, 2, t);
+      assert.match(r.stderr, /pipe after watch\.sh/, t);
+    }
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
 
 test('shell-words: `2>&1`, `>&2` and `&>file` stay inside their command', () => {
