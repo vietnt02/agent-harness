@@ -914,8 +914,8 @@ function handleStop(payload) {
     if (gap.length) {
       state.reportNudged = true;
       notes.push(
-        `the report lacks ${gap.map((f) => `\`${f}:\``).join(' and ')}: add \`Ngoài phạm vi:\` (each defect left outside the work, ` +
-          'one line, or "không") and `CHƯA kiểm:` (each claim not checked, or "không").'
+        `the report lacks ${gap.map((f) => `\`${f}:\``).join(' and ')}: add \`Ngoài phạm vi:\` (each known defect in another repo or needing someone else\'s call, which wins, one line each, asked in the block\'s last question; one in the repo or system the block changes is fixed now; ` +
+          'or "không" if none) and `CHƯA kiểm:` (each claim not checked, or "không").'
       );
     }
   } catch (_) {}
