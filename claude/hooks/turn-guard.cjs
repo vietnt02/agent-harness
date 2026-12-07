@@ -64,7 +64,7 @@ const ENGLISH_NOTE =
 const reportNote = (missing) =>
   `the report lacks ${missing.map((f) => `\`${f}:\``).join(' and ')} (ntv-autopilot templates/report.md). ` +
   'Add each: `Ngoài phạm vi:` lists every known defect in another repo or needing someone else\'s ' +
-  'call (that wins; one in the repo you change is fixed now), one line each, put to the user in the ' +
+  'call (that wins; one in the repo or system you change is fixed now), one line each, put to the user in the ' +
   'block\'s one ask (open an issue or not; CLAUDE.md § Mutation gate), or says "không"; `CHƯA kiểm:` lists every ' +
   'claim not checked at its own layer, or says "không".';
 

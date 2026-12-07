@@ -24,7 +24,7 @@ tác giả chấm).
   Đổi theo quota làm luôn, ghi vào report. Effort high ở mọi model, mọi vòng.
 - **Chữ Claude Code tự nạp** ở `agent-harness`: `CLAUDE.md`, `rules/`, skill, câu
   nhắc hook gửi agent, dù ai viết: reviewer là Claude subagent `general-purpose` context mới, effort high —
-  chỉ Claude đọc nó như agent nhận. Code harness (hook, script, test) theo mức trên; PR có cả hai thì tách. Review hook:
+  chỉ Claude đọc nó như agent. Code harness (hook, script, test) theo mức trên; PR có cả hai thì tách thành hai PR. Review hook:
   brief nêu lệnh agent thật sự gõ, không săn đường vòng (`ntv-kaizen`). `CLAUDE.md`, `AGENTS.md`, `.claude/` của repo khác: reviewer theo mức trên.
 - **Đường nhạy cảm**: một worker (mức trên), nghiệm thu so số với nguồn trên bản sao dữ liệu thay cho
   reviewer thứ hai: phép so cơ học bắt sai số chắc hơn một lượt đọc diff nữa.

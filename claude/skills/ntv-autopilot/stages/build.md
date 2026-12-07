@@ -156,7 +156,7 @@ vậy thành một PR/MR để pipeline chạy một lần: gộp nhánh, không
 
 - Builder là Gemini qua Antigravity (mọi model Gemini trên `agy` chung một quota: hết thì không đổi sang
   Gemini khác); Claude (worker, kongming, subagent ngoài `ntv-scout`) hay codex chỉ khi user yêu cầu, hết khối
-  đó, hay cho chữ Claude Code tự nạp. Reviewer: `stages/review.md`.
+  đó, hay cho chữ tự nạp của `agent-harness`. Reviewer: `stages/review.md`.
 - Trước mỗi lần giao (trừ `ntv-scout`) đọc quota model định dùng, ghi ở Prerequisites (sau duyệt: report); hết → hỏi user.
 - **Builder** chọn theo dấu hiệu đọc được trong spec lúc giao, không theo khó/dễ (lúc giao chưa biết):
   - `agy gemini-4-neon high` khi việc có một trong hai dấu hiệu: (1) code mới hay sửa có trạng thái
