@@ -1,15 +1,45 @@
 #!/bin/sh
 # Dựng Python dùng chung: Python do uv quản, venv theo uv.lock ở thư mục này, và hai lệnh
-# python3, python trong ~/.local/bin gọi vào venv đó. Chạy lại bao nhiêu lần cũng ra cùng kết quả.
+# python3, python gọi vào venv đó. Chạy lại bao nhiêu lần cũng ra cùng kết quả.
+# macOS/Linux: wrapper trong ~/.local/bin. Windows (chạy trong Git Bash): venv\Scripts có thêm
+# python3.exe và đứng đầu PATH user, trước Python cài cho riêng user và lối tắt Microsoft Store
+# (WindowsApps; Python cài cho mọi user ở PATH hệ thống vẫn đứng trước); mở lại Orca, Claude và terminal
+# để PATH mới có hiệu lực.
 set -eu
 dir=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 venv="${CLAUDE_PYTHON_VENV:-$HOME/.local/share/claude-python/.venv}"
-bin="$HOME/.local/bin"
 uv python install "$(cat "$dir/.python-version")"
 UV_PROJECT_ENVIRONMENT="$venv" uv sync --frozen --project "$dir"
-mkdir -p "$bin"
-for name in python3 python; do
-  # Wrapper thay vì symlink: Python chỉ nhận ra venv khi chạy từ chính bin/ của venv.
-  printf '#!/bin/sh\nexec "%s/bin/python3" "$@"\n' "$venv" > "$bin/$name"
-  chmod +x "$bin/$name"
-done
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*)
+    scripts="$venv/Scripts"
+    # Bản chép, không symlink: launcher của venv tìm pyvenv.cfg theo đường nó được gọi.
+    cp -f "$scripts/python.exe" "$scripts/python3.exe"
+    # Đưa venv\Scripts lên đầu PATH user (bỏ bản ở chỗ khác), giữ nguyên %BIẾN% và kiểu của giá trị
+    # registry, rồi báo cho Windows để app mở sau đó thấy PATH mới. In PATH cũ khi đổi: gỡ là đặt lại nó.
+    CLAUDE_PY_SCRIPTS=$(cygpath -w "$scripts") powershell.exe -NoProfile -Command '
+      $ErrorActionPreference = "Stop"
+      $want = $env:CLAUDE_PY_SCRIPTS
+      $key = Get-Item "HKCU:\Environment"
+      $old = [string]$key.GetValue("Path", "", "DoNotExpandEnvironmentNames")
+      $kind = if ($old) { $key.GetValueKind("Path") } else { "ExpandString" }
+      $rest = @($old -split ";" | Where-Object { $_ -and ($_.TrimEnd("\") -ne $want.TrimEnd("\")) })
+      $new = (@($want) + $rest) -join ";"
+      if ($new -ne $old) {
+        Write-Output "old user PATH (to undo, set it back): $old"
+        New-ItemProperty -Path "HKCU:\Environment" -Name Path -Value $new -PropertyType $kind -Force | Out-Null
+        Add-Type -Namespace Win32 -Name Env -MemberDefinition "[DllImport(""user32.dll"", CharSet = CharSet.Unicode)] public static extern System.IntPtr SendMessageTimeout(System.IntPtr h, uint m, System.UIntPtr w, string l, uint f, uint t, out System.UIntPtr r);"
+        $r = [UIntPtr]::Zero
+        [Win32.Env]::SendMessageTimeout([IntPtr]0xffff, 0x1A, [UIntPtr]::Zero, "Environment", 2, 5000, [ref]$r) | Out-Null
+      }'
+    ;;
+  *)
+    bin="$HOME/.local/bin"
+    mkdir -p "$bin"
+    for name in python3 python; do
+      # Wrapper thay vì symlink: Python chỉ nhận ra venv khi chạy từ chính bin/ của venv.
+      printf '#!/bin/sh\nexec "%s/bin/python3" "$@"\n' "$venv" > "$bin/$name"
+      chmod +x "$bin/$name"
+    done
+    ;;
+esac

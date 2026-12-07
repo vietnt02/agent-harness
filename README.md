@@ -59,6 +59,18 @@ Bộ cấu hình và harness dùng chung cho Claude Code và Antigravity (`agy`)
 3. `~/.claude/rules/mine/knowledge-index.md`: Chỉ mục kiến thức khi cần kích hoạt các file trong `~/.claude/knowledge/`.
 4. `~/.gemini/config/GEMINI.md`: Phần riêng của agy (bạn là ai, bảng tài khoản, chỉ mục knowledge). agy nạp file này cùng `~/.gemini/config/AGENTS.md`, là rule chung được symlink từ `agy/AGENTS.md` của repo. Máy đã có một `~/.gemini/config/AGENTS.md` tự viết: bộ cài chuyển nó vào thư mục sao lưu, nên chép ngay phần riêng của bạn (bạn là ai, bảng tài khoản, chỉ mục knowledge) từ bản sao lưu sang `GEMINI.md`; tới lúc đó agy chạy với bảng tài khoản để trống.
 
+### Python dùng chung cho script của skill
+
+Bộ cài không chạy bước này. Cần `uv` (đúng bản `required-version` trong `claude/python/pyproject.toml`), rồi:
+```bash
+sh ~/.claude/python/setup.sh
+```
+- macOS/Linux: `python3`, `python` trong `~/.local/bin` gọi vào venv dùng chung.
+- Windows (chạy trong Git Bash): `venv\Scripts` (có thêm `python3.exe`) được đưa lên đầu PATH user, trước Python cài cho
+  riêng user và lối tắt Microsoft Store (Python cài cho mọi user nằm ở PATH hệ thống, đứng trước PATH user, nên vẫn thắng);
+  script in PATH user cũ để gỡ. Mở lại Orca, Claude và terminal để PATH mới có hiệu lực.
+  Khi không có Python cài cho mọi user, `python` lúc đó cũng là venv này: package cài bằng `pip` vào Python của user không còn thấy qua `python`.
+
 ### Máy mới: các bước agy phải làm tay
 
 Bộ cài không làm được các bước dưới; thiếu bước nào thì worker agy không chạy được khi không có người:
