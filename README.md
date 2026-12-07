@@ -61,13 +61,14 @@ Bộ cấu hình và harness dùng chung cho Claude Code và Antigravity (`agy`)
 
 ### Python dùng chung
 
-Harness không cài phụ thuộc không phải requirement của chính nó (package Python cho skill ngoài, poppler, LibreOffice);
-venv chung chỉ là Python 3.12 do `uv` quản, skill cần package thì người dùng tự cài (script tự viết khai báo phụ thuộc
-theo PEP 723 và chạy bằng `uv run`).
+Harness không kèm phụ thuộc không phải requirement của chính nó (package Python cho skill ngoài, poppler, LibreOffice):
+venv chung do `uv` quản, ban đầu chỉ có Python 3.12. Cần package thì tự thêm vào venv chung
+(`uv pip install --python ~/.local/share/claude-python/.venv/bin/python3 <package>`, Windows: `…/.venv/Scripts/python.exe`; venv không có `pip`); chạy lại
+`setup.sh` giữ nguyên các package đó.
 
 Bước tuỳ chọn, dành cho máy chưa có Python dùng được (máy mới, hay Windows mà cả `python3` lẫn `python` chỉ là lối tắt
 Microsoft Store). Máy đã có Python thì cứ dùng Python đó. Python cài từ python.org trên Windows chỉ có `python`, nên
-`python3` vẫn là lối tắt Store; khi đó hoặc trả lời có ở bước 3, hoặc tự tạo `python3` cho Python của bạn.
+`python3` vẫn là lối tắt Store; khi đó hoặc chạy bước 3 với `--take-over`, hoặc tự tạo `python3` cho Python của bạn.
 Bộ cài không chạy bước này. Làm theo thứ tự, trên Windows trong Git Bash:
 1. Cài `uv` đúng bản `required-version` của `claude/python/pyproject.toml` (hiện là 0.12.14):
    - macOS/Linux: `curl -LsSf https://astral.sh/uv/0.12.14/install.sh | sh`
@@ -79,9 +80,8 @@ Bộ cài không chạy bước này. Làm theo thứ tự, trên Windows trong 
    ```bash
    sh ~/.claude/python/setup.sh
    ```
-   Máy đã có một `python3` hay `python` chạy được (không phải venv này) thì script in đó là Python nào và hỏi trước khi
-   thay; mặc định, và khi không có người trả lời, là không thay: venv vẫn được dựng, Python của máy giữ nguyên. Muốn thay
-   luôn không hỏi: `sh ~/.claude/python/setup.sh --take-over`. Cuối lượt chạy, script in `claude-python OK: <đường dẫn venv>`.
+   Máy đã có một `python3` hay `python` chạy được (không phải venv này) thì script in đó là Python nào và giữ nguyên,
+   không hỏi: venv vẫn được dựng, Python của máy không bị đụng tới. Muốn thay: `sh ~/.claude/python/setup.sh --take-over`. Cuối lượt chạy, script in `claude-python OK: <đường dẫn venv>`.
 4. Nếu đã thay: mở lại Orca, Claude và terminal, rồi kiểm trong terminal mới `python3 -c "import sys; print(sys.prefix)"`
    in đường dẫn venv (`~/.local/share/claude-python/.venv`).
 
