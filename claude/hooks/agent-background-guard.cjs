@@ -22,7 +22,7 @@ process.stdin.on('end', () => {
     }
     const EXEMPT = new Set(['ntv-scout', 'web-fetch', 'claude-code-guide', 'statusline-setup']);
     if (transcript && !EXEMPT.has(input?.subagent_type)) {
-      const why = require('./lib/user-intent.cjs').claudeUnasked(transcript, cwd);
+      const why = require('./lib/user-intent.cjs').claudeUnasked(transcript, cwd, [input?.prompt, input?.description].join('\n'));
       const { firstTime, again } = require('./lib/block-once.cjs');
       if (why && firstTime(sessionId, 'agent-claude-unasked', JSON.stringify(input))) {
         process.stderr.write(`agent-background-guard: ${why}${again(sessionId)}\n`);
