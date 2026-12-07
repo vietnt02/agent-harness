@@ -10,7 +10,7 @@ dependencies = [
     "defusedxml",     # skill docx, xlsx, pptx (office/validate.py)
     "lxml",           # skill docx, xlsx, pptx
     "openpyxl",       # skill xlsx
-    "pdf2image",      # skill pdf (cần poppler: setup.sh cài bằng winget hay brew, Linux: poppler-utils)
+    "pdf2image",      # skill pdf
     "pdfplumber",     # skill pdf
     "pillow",         # skill pdf
     "pypdf",          # skill pdf
