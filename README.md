@@ -69,7 +69,7 @@ sh ~/.claude/python/setup.sh
 - Windows (chạy trong Git Bash): `venv\Scripts` (có thêm `python3.exe`) được đưa lên đầu PATH user, trước Python cài cho
   riêng user và lối tắt Microsoft Store (Python cài cho mọi user nằm ở PATH hệ thống, đứng trước PATH user, nên vẫn thắng);
   script in PATH user cũ để gỡ. Mở lại Orca, Claude và terminal để PATH mới có hiệu lực.
-  `python` lúc đó cũng là venv này: package cài bằng `pip` vào Python hệ thống không còn thấy qua `python`.
+  Khi không có Python cài cho mọi user, `python` lúc đó cũng là venv này: package cài bằng `pip` vào Python của user không còn thấy qua `python`.
 
 ### Máy mới: các bước agy phải làm tay
 

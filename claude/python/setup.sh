@@ -2,8 +2,9 @@
 # Dựng Python dùng chung: Python do uv quản, venv theo uv.lock ở thư mục này, và hai lệnh
 # python3, python gọi vào venv đó. Chạy lại bao nhiêu lần cũng ra cùng kết quả.
 # macOS/Linux: wrapper trong ~/.local/bin. Windows (chạy trong Git Bash): venv\Scripts có thêm
-# python3.exe và đứng đầu PATH user, trước Python cài sẵn và lối tắt Microsoft Store (WindowsApps);
-# mở lại Orca, Claude và terminal để PATH mới có hiệu lực.
+# python3.exe và đứng đầu PATH user, trước Python cài cho riêng user và lối tắt Microsoft Store
+# (WindowsApps; Python cài cho mọi user ở PATH hệ thống vẫn đứng trước); mở lại Orca, Claude và terminal
+# để PATH mới có hiệu lực.
 set -eu
 dir=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 venv="${CLAUDE_PYTHON_VENV:-$HOME/.local/share/claude-python/.venv}"
