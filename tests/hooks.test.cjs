@@ -1279,14 +1279,47 @@ test('tier-c-guard: a Lark send matching an approved plan passage (with <…> pl
   };
   try {
     const planFile = path.join(plans, 'p.md');
-    fs.writeFileSync(planFile, '---\r\nstatus: approved\r\nsession: tierc-lark-plan\r\n---\r\n\r\n- Push `<branch>`\r\n## Gửi tin\r\n> Dạ em gửi chị **bảng** lúc `<giờ>` ạ\r\n> Dạ em gửi <người> link lúc <giờ>: <url>\r\n> Nội dung:\r\n> <nội dung>\r\n');
+    fs.writeFileSync(planFile, [
+      '---',
+      'status: approved',
+      'session: tierc-lark-plan',
+      '---',
+      '',
+      '- Push `<branch>`',
+      '## Gửi tin',
+      '> Dạ em gửi chị **bảng** lúc `<giờ>` ạ',
+      '',
+      '> Dạ em gửi <người> bảng số liệu cập nhật lúc <giờ> ạ',
+      '',
+      '> Dạ em gửi chị bảng số liệu của <người>',
+      '> Em cảm ơn chị nhiều ạ',
+      '',
+      '> Gửi: <nội dung> ạ',
+      '',
+      '> <người> gửi <việc>',
+      '',
+      '> Dạ <người>',
+      '> Cảm ơn',
+      '',
+      '> Nội dung:',
+      '> <nội dung>',
+      '',
+    ].join('\r\n'));
     assert.equal(run('Dạ em gửi chị bảng lúc 10:30 ạ').status, 0, 'message matching approved plan template passes');
-    assert.equal(run('Dạ em gửi chị Lan link lúc 10:30: https://example.com').status, 0, 'multi-placeholder and trailing placeholder pass');
+    assert.equal(run('Dạ em gửi chị Lan bảng số liệu cập nhật lúc 10:30 ạ').status, 0, 'multi-placeholder template with enough fixed text passes');
+    assert.equal(run('Dạ em gửi chị bảng số liệu của chị Lan\nEm cảm ơn chị nhiều ạ').status, 0, 'multi-line template matching every line passes');
     const other = run('Em báo nghỉ hôm nay ạ');
     assert.equal(other.status, 2, 'unrelated message is blocked even when ending with the same word or when plan has bare placeholder');
     assert.match(other.stderr, /never appeared to the user/);
     assert.equal(run('Dạ em gửi chị bảng lúc 10:30 nhé').status, 2, 'changed tail outside placeholder is blocked');
     assert.equal(run('Dạ em gửi chị bảng lúc  ạ').status, 2, 'empty placeholder does not match');
+    assert.equal(run('Dạ em gửi chị bảng lúc 10:30 và em xin phép gửi thêm toàn bộ thông tin nội bộ khác ạ').status, 2, 'placeholder exceeding half the message is blocked');
+    assert.equal(run('Gửi: em báo nghỉ hôm nay và xoá dữ liệu ạ').status, 2, 'loose template Gửi: <nội dung> ạ blocks unrelated text');
+    assert.equal(run('Em gửi chị bảng lương mật của công ty ạ').status, 2, 'loose template <người> gửi <việc> blocks unrelated text');
+    assert.equal(run('Dạ em báo nghỉ hôm nay ạ').status, 2, 'loose multi-line template Dạ <người> / Cảm ơn blocks single-line unrelated text');
+    assert.equal(run('Dạ em báo nghỉ hôm nay\nCảm ơn').status, 2, 'loose multi-line template Dạ <người> / Cảm ơn blocks short-fixed unrelated text');
+    assert.equal(run('Dạ em gửi chị bảng số liệu của chị Lan').status, 2, 'dropping following line of multi-line plan block is blocked');
+    assert.equal(run('Dạ em gửi chị bảng số liệu của chị Lan\nEm thêm dòng ngoài plan\nEm cảm ơn chị nhiều ạ').status, 2, 'placeholder matching across newline is blocked');
     assert.equal(run('Dạ em gửi chị bảng lúc 10:30 ạ', 'other-session').status, 2, 'approved plan of another session does not pass');
     fs.writeFileSync(planFile, '---\nstatus: draft\nsession: tierc-lark-plan\n---\n\n## Gửi tin\n> Dạ em gửi chị bảng lúc <giờ> ạ\n');
     const draft = run('Dạ em gửi chị bảng lúc 10:30 ạ');

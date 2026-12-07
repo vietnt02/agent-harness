@@ -346,10 +346,11 @@ test('worker-stall: an agy terminal paused on a survey or intro card ends the wa
     assert.match(w.status({ ...o, dispatch: 'ctx_p2', model: '' }, { ...base, readTerminal: () => survey }), /^blocked-prompt survey\b/, 'survey card detected without --model too');
     const intro = '╭─ Introducing Gemini 4 Neon ─╮\n│ Press Esc to continue │\n╰─────────────────────────────╯\n';
     assert.match(w.status({ ...o, dispatch: 'ctx_p3' }, { ...base, readTerminal: () => intro }), /^blocked-prompt intro\b/, 'intro card stops the watch');
-    // An older card scrolled above normal work, or prose quoting "Introducing", is not a live prompt.
+    // An older card scrolled above normal work, a lone log line mentioning the survey question, or prose quoting "Introducing", is not a live prompt.
     const oldSurvey = `${survey}${'running tests\n'.repeat(30)}`;
     assert.match(w.status({ ...o, dispatch: 'ctx_p4', model: '' }, { ...base, readTerminal: () => oldSurvey }), /^running/, 'dismissed card above tail does not retrigger');
     assert.match(w.status({ ...o, dispatch: 'ctx_p5', model: '' }, { ...base, readTerminal: () => 'Mở agy và tắt thẻ "Introducing <model>" (Esc)\n' }), /^running/, 'prose mentioning Introducing is not a card');
+    assert.match(w.status({ ...o, dispatch: 'ctx_p6', model: '' }, { ...base, readTerminal: () => "Reading adapters/antigravity.md: How's the CLI experience\n" }), /^running/, 'log line mentioning survey question without [0] Skip is not a card');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

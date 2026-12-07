@@ -30,9 +30,9 @@
  * at once, the loop after two such checks).
  * A match is remembered beside the cursor so the model is not compared again; no banner yet, or no terminal, judges nothing.
  * Whenever a worker has a terminal, its tail is also checked for agy interactive cards waiting on a keypress:
- * the CLI survey card ("How's the CLI experience…") prints `blocked-prompt survey`, and a model intro card
- * ("Introducing …") prints `blocked-prompt intro` — both outside every --ok/--wait list so watch.sh stops
- * immediately, without sending keys.
+ * the CLI survey card ("How's the CLI experience…" with `[0] Skip`) prints `blocked-prompt survey`, and a model intro card
+ * ("Introducing …") prints `blocked-prompt intro` — both outside every --ok/--wait list so the watch ends
+ * (`--once` at once, the loop after two such checks), without sending keys.
  *
  *   node ~/.claude/scripts/worker-stall.cjs --dispatch <ctx_id> [--idle-min 10] [--api-errors 3] [--ask-max 60] [--model <slug> [--effort <e>]]
  */
@@ -237,10 +237,11 @@ function bannerOf(text) {
 // Only the last TAIL_LINES non-empty lines are checked so dismissed cards or docs above do not match.
 const TAIL_LINES = 25;
 const SURVEY_PROMPT = /How['’]s the CLI experience/;
+const SURVEY_CHOICES = /\[0\]\s*Skip/;
 const INTRO_PROMPT = /^[\s\u2500-\u257f|✨✦★]*Introducing\b/;
 function blockedPrompt(text) {
   const tail = String(text || '').split('\n').filter((l) => l.trim()).slice(-TAIL_LINES);
-  if (tail.some((l) => SURVEY_PROMPT.test(l))) return 'survey';
+  if (tail.some((l) => SURVEY_PROMPT.test(l)) && tail.some((l) => SURVEY_CHOICES.test(l))) return 'survey';
   if (tail.some((l) => INTRO_PROMPT.test(l))) return 'intro';
   return '';
 }

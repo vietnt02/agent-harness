@@ -102,74 +102,146 @@ function shownToUser(records, text) {
     return p !== null && plain(p).includes(want);
   });
 }
-// Line-preserving form of plain(): same markdown/quote/fence stripping and horizontal space collapse,
-// keeping '\n' so placeholder template matching knows where lines start and end.
-const plainLines = (t) => String(t).normalize('NFC').replace(/^```.*$/gm, '').replace(/^[ \t]*>[ \t]?/gm, '')
-  .replace(/[*_`~#]/g, '').replace(/[ \t]+/g, ' ').split('\n').map((l) => l.trim()).filter(Boolean).join('\n');
+const cleanLine = (l) => l.replace(/[*_`~#]/g, '').replace(/[ \t]+/g, ' ').trim();
+const plainLines = (t) => String(t).normalize('NFC').replace(/\r\n?/g, '\n').replace(/^```.*$/gm, '')
+  .replace(/^[ \t]*>[ \t]?/gm, '').split('\n').map(cleanLine).filter(Boolean);
 const PLACEHOLDER = /<[^<>\s](?:[^<>]*[^<>\s])?>/g;
 const START_BOUNDARY = /[\s:"'«(\[•-]/;
 const END_BOUNDARY = /[\s"'»)\]}.,;!?]/;
-// Whether `text` (through plain()) matches a passage in `planText` (also through plain()), where
-// each `<…>` placeholder in the plan matches any non-empty string.
-function matchesPlan(planText, text) {
-  const want = plain(text);
-  if (!want) return true;
-  if (plain(planText).includes(want)) return true;
-  const norm = plainLines(planText);
-  const parts = norm.split(PLACEHOLDER);
-  if (parts.length < 2) return false;
-  const flat = parts.map((p) => p.replace(/\n/g, ' '));
-  const k = parts.length - 1;
-  for (let i = 0; i < k; i++) {
-    const rawL = parts[i];
-    const flatL = flat[i];
-    const prefixes = [];
-    const from = Math.max(0, flatL.length - want.length);
-    for (let s = from; s < flatL.length; s++) {
-      if (s === 0 || START_BOUNDARY.test(rawL[s - 1])) {
-        const pre = flatL.slice(s);
-        if (want.startsWith(pre)) prefixes.push(pre);
-      }
+const MIN_FIXED_CHARS = 15;
+// Split a plan into contiguous blocks (paragraphs, blockquotes, fenced code blocks, list items)
+// so multi-line drafts stay together while headings, blank lines and surrounding sections stay separate.
+function planBlocks(planText) {
+  const blocks = [];
+  let cur = [];
+  let mode = '';
+  const flush = () => { if (cur.length) { blocks.push(cur); cur = []; } };
+  for (const raw of String(planText).normalize('NFC').replace(/\r\n?/g, '\n').split('\n')) {
+    if (/^\s*```/.test(raw)) { flush(); mode = mode === 'fence' ? '' : 'fence'; continue; }
+    if (mode === 'fence') { const c = cleanLine(raw); if (c) cur.push(c); continue; }
+    if (!raw.trim()) { flush(); mode = ''; continue; }
+    if (/^\s*#{1,6}\s/.test(raw)) { flush(); mode = ''; const c = cleanLine(raw); if (c) blocks.push([c]); continue; }
+    if (/^[ \t]*>/.test(raw)) {
+      if (mode !== 'quote') { flush(); mode = 'quote'; }
+      const stripped = raw.replace(/^[ \t]*>[ \t]?/, '');
+      if (!stripped.trim()) { flush(); continue; }
+      const c = cleanLine(stripped);
+      if (c) cur.push(c);
+      continue;
     }
-    if (rawL === '' || /(?:^|[\n:"'«(\[])\s*$/.test(rawL)) prefixes.push('');
-    if (!prefixes.length) continue;
-    let minFixed = 0;
-    for (let j = i; j < k; j++) {
-      if (j > i) {
-        minFixed += flat[j].length;
-        if (minFixed >= want.length) break;
-      }
-      const rawR = parts[j + 1];
-      const flatR = flat[j + 1];
-      const suffixes = [];
-      const to = Math.min(flatR.length, want.length);
-      for (let e = 1; e <= to; e++) {
-        if (e === rawR.length || END_BOUNDARY.test(rawR[e])) {
-          const suf = flatR.slice(0, e);
-          if (want.endsWith(suf)) suffixes.push(suf);
+    if (mode === 'quote') { flush(); mode = ''; }
+    if (/^\s*(?:[-*+]|\d+[.)])\s/.test(raw)) { flush(); mode = 'text'; }
+    else if (mode !== 'text') mode = 'text';
+    const c = cleanLine(raw);
+    if (c) cur.push(c);
+  }
+  flush();
+  return blocks;
+}
+// Match one single-line plan pattern against one single-line message line, returning the max fixed
+// non-space char count matched (or -1). Placeholders never cross newlines because inputs are single lines.
+function matchLine(pLine, mLine, allowLeading, allowTrailing) {
+  const parts = pLine.split(PLACEHOLDER);
+  if (parts.length < 2) {
+    if (pLine === mLine) return mLine.replace(/\s+/g, '').length;
+    if (allowLeading && allowTrailing && pLine.includes(mLine)) return mLine.replace(/\s+/g, '').length;
+    if (allowLeading && !allowTrailing && pLine.endsWith(mLine)) {
+      const idx = pLine.length - mLine.length;
+      if (idx === 0 || START_BOUNDARY.test(pLine[idx - 1])) return mLine.replace(/\s+/g, '').length;
+    }
+    if (!allowLeading && allowTrailing && pLine.startsWith(mLine)) {
+      const end = mLine.length;
+      if (end === pLine.length || END_BOUNDARY.test(pLine[end])) return mLine.replace(/\s+/g, '').length;
+    }
+    return -1;
+  }
+  const k = parts.length - 1;
+  let best = -1;
+  const iMax = allowLeading ? k - 1 : 0;
+  for (let i = 0; i <= iMax; i++) {
+    const rawL = parts[i];
+    const prefixes = [];
+    if (!allowLeading) {
+      if (mLine.startsWith(rawL)) prefixes.push(rawL);
+    } else {
+      const from = Math.max(0, rawL.length - mLine.length);
+      for (let s = from; s < rawL.length; s++) {
+        if (s === 0 || START_BOUNDARY.test(rawL[s - 1])) {
+          const pre = rawL.slice(s);
+          if (mLine.startsWith(pre)) prefixes.push(pre);
         }
       }
-      if (rawR === '' || /^\s*(?:$|[\n"'»)\]}.,;!?])/.test(rawR)) suffixes.push('');
+      if (rawL === '' || /(?:^|[:\"'«(\[])\s*$/.test(rawL)) prefixes.push('');
+    }
+    if (!prefixes.length) continue;
+    let minFixed = 0;
+    const jMin = allowTrailing ? i : k - 1;
+    for (let j = i; j < k; j++) {
+      if (j > i) {
+        minFixed += parts[j].length;
+        if (minFixed >= mLine.length) break;
+      }
+      if (j < jMin) continue;
+      const rawR = parts[j + 1];
+      const suffixes = [];
+      if (!allowTrailing) {
+        if (mLine.endsWith(rawR)) suffixes.push(rawR);
+      } else {
+        const to = Math.min(rawR.length, mLine.length);
+        for (let e = 1; e <= to; e++) {
+          if (e === rawR.length || END_BOUNDARY.test(rawR[e])) {
+            const suf = rawR.slice(0, e);
+            if (mLine.endsWith(suf)) suffixes.push(suf);
+          }
+        }
+        if (rawR === '' || /^\s*(?:$|["'»)\]}.,;!?])/.test(rawR)) suffixes.push('');
+      }
       if (!suffixes.length) continue;
-      const midLitLen = flat.slice(i + 1, j + 1).reduce((n, x) => n + x.trim().length, 0);
+      const midFixed = parts.slice(i + 1, j + 1).join('').replace(/\s+/g, '').length;
       for (const pre of prefixes) {
         for (const suf of suffixes) {
-          if (!pre.trim() && !suf.trim() && midLitLen === 0) continue;
-          if (pre.length + suf.length >= want.length) continue;
-          const mid = want.slice(pre.length, want.length - suf.length);
+          if (pre.length + suf.length >= mLine.length) continue;
+          const mid = mLine.slice(pre.length, mLine.length - suf.length);
           let pos = 0;
           let ok = true;
           for (let m = i + 1; m <= j; m++) {
-            const lit = flat[m];
+            const lit = parts[m];
             if (!lit) { pos += 1; if (pos > mid.length) { ok = false; break; } continue; }
             const at = mid.indexOf(lit, pos + 1);
             if (at < 0) { ok = false; break; }
             pos = at + lit.length;
           }
-          if (ok && pos < mid.length) return true;
+          if (ok && pos < mid.length) {
+            const fixed = pre.replace(/\s+/g, '').length + midFixed + suf.replace(/\s+/g, '').length;
+            if (fixed > best) best = fixed;
+          }
         }
       }
     }
+  }
+  return best;
+}
+// Whether `text` matches a passage in `planText` where each `<…>` placeholder matches non-empty
+// text within its line, every following line of that plan block is present, and the fixed text
+// (without placeholders or spaces) is at least MIN_FIXED_CHARS and at least half the message.
+function matchesPlan(planText, text) {
+  const want = plain(text);
+  if (!want) return true;
+  if (plain(planText).includes(want)) return true;
+  const wantLines = plainLines(text);
+  if (!wantLines.length) return true;
+  const wantChars = wantLines.join('').replace(/\s+/g, '').length;
+  for (const block of planBlocks(planText)) {
+    if (block.length < wantLines.length) continue;
+    const start = block.length - wantLines.length;
+    let totalFixed = 0;
+    let ok = true;
+    for (let r = 0; r < wantLines.length; r++) {
+      const f = matchLine(block[start + r], wantLines[r], r === 0, r === wantLines.length - 1);
+      if (f < 0) { ok = false; break; }
+      totalFixed += f;
+    }
+    if (ok && totalFixed >= MIN_FIXED_CHARS && totalFixed * 2 >= wantChars) return true;
   }
   return false;
 }
