@@ -406,6 +406,10 @@ test('(b) PATH có python3 giả khác venv, không tty -> giữ, in "Giữ Pyth
   assert.equal(res.status, 0, `setup.sh failed:\nSTDOUT:\n${res.stdout}\nSTDERR:\n${res.stderr}`);
   assert.match(res.stdout, /Giữ Python đang có/);
   assert.match(res.stdout, /claude-python OK:/);
+  // Keeping the machine's Python (conda, Homebrew…) adds no command at all: uv puts no python3.12 on the PATH dir.
+  const userBin = path.join(home, '.local', 'bin');
+  const added = fs.existsSync(userBin) ? fs.readdirSync(userBin).filter((f) => /^python/i.test(f)) : [];
+  assert.deepEqual(added, [], 'no python command may be added when keeping existing Python');
 
   if (isWin) {
     const reg = readRegPath(regKey);

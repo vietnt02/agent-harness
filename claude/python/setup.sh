@@ -20,7 +20,8 @@ dir=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 venv="${CLAUDE_PYTHON_VENV:-$HOME/.local/share/claude-python/.venv}"
 # Đường dẫn tuyệt đối: PATH, wrapper và phép so ở dưới đều cần nó.
 case "$venv" in /*|[A-Za-z]:*) ;; *) venv="$PWD/$venv" ;; esac
-uv python install "$(cat "$dir/.python-version")"
+# --no-bin, --no-registry: Python do uv cài chỉ để venv dùng, không thêm lệnh hay mục registry nào cho máy.
+uv python install --no-bin --no-registry "$(cat "$dir/.python-version")"
 UV_PROJECT_ENVIRONMENT="$venv" uv sync --frozen --inexact --project "$dir"
 
 # Python đang có của máy: `python3` hay `python` nào chạy được (exit 0) mà không phải chính venv này thì giữ
