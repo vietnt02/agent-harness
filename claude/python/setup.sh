@@ -21,7 +21,7 @@ venv="${CLAUDE_PYTHON_VENV:-$HOME/.local/share/claude-python/.venv}"
 # Đường dẫn tuyệt đối: PATH, wrapper và phép so ở dưới đều cần nó.
 case "$venv" in /*|[A-Za-z]:*) ;; *) venv="$PWD/$venv" ;; esac
 uv python install "$(cat "$dir/.python-version")"
-UV_PROJECT_ENVIRONMENT="$venv" uv sync --frozen --project "$dir"
+UV_PROJECT_ENVIRONMENT="$venv" uv sync --frozen --inexact --project "$dir"
 
 # Python đang có của máy: `python3` hay `python` nào chạy được (exit 0) mà không phải chính venv này thì hỏi
 # trước khi thay. Lối tắt Microsoft Store (in "Python was not found", exit khác 0) không tính. Python cài từ

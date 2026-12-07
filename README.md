@@ -61,9 +61,10 @@ Bộ cấu hình và harness dùng chung cho Claude Code và Antigravity (`agy`)
 
 ### Python dùng chung
 
-Harness không cài phụ thuộc không phải requirement của chính nó (package Python cho skill ngoài, poppler, LibreOffice);
-venv chung chỉ là Python 3.12 do `uv` quản, skill cần package thì người dùng tự cài (script tự viết khai báo phụ thuộc
-theo PEP 723 và chạy bằng `uv run`).
+Harness không kèm phụ thuộc không phải requirement của chính nó (package Python cho skill ngoài, poppler, LibreOffice):
+venv chung do `uv` quản, ban đầu chỉ có Python 3.12. Cần package thì tự thêm vào venv chung
+(`uv pip install --python ~/.local/share/claude-python/.venv/bin/python3 <package>`; venv không có `pip`); chạy lại
+`setup.sh` giữ nguyên các package đó.
 
 Bước tuỳ chọn, dành cho máy chưa có Python dùng được (máy mới, hay Windows mà cả `python3` lẫn `python` chỉ là lối tắt
 Microsoft Store). Máy đã có Python thì cứ dùng Python đó. Python cài từ python.org trên Windows chỉ có `python`, nên

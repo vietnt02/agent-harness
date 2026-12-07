@@ -464,7 +464,17 @@ test('(c)+(d) --take-over rồi chạy lại', withCaseSandbox(async ({ t, caseD
     }
   });
 
-  await t.test('(d) chạy lại sau (c) -> không hỏi, kết quả như cũ', () => {
+  await t.test('(d) chạy lại sau (c) -> không hỏi, kết quả như cũ, giữ package người dùng tự thêm', () => {
+    // A package the user added to the shared venv (an installed distribution uv did not put there).
+    const venvPy = isWin ? path.join(venv, 'Scripts', 'python.exe') : path.join(venv, 'bin', 'python3');
+    const purelib = child_process.spawnSync(venvPy, ['-c', 'import sysconfig; print(sysconfig.get_paths()["purelib"])'], { encoding: 'utf8' }).stdout.trim();
+    assert.ok(purelib, 'venv purelib');
+    const info = path.join(purelib, 'user_added_pkg-0.1.dist-info');
+    fs.mkdirSync(info, { recursive: true });
+    fs.writeFileSync(path.join(purelib, 'user_added_pkg.py'), 'X = 1\n');
+    fs.writeFileSync(path.join(info, 'METADATA'), 'Metadata-Version: 2.1\nName: user-added-pkg\nVersion: 0.1\n');
+    fs.writeFileSync(path.join(info, 'INSTALLER'), 'pip\n');
+    fs.writeFileSync(path.join(info, 'RECORD'), 'user_added_pkg.py,,\nuser_added_pkg-0.1.dist-info/METADATA,,\nuser_added_pkg-0.1.dist-info/INSTALLER,,\nuser_added_pkg-0.1.dist-info/RECORD,,\n');
     const second = runSetup({
       sh: shPath,
       env: buildEnv({ home, venv, pathValue: pathAfterTakeOver, regKey, uvCacheDir, uvPythonDir }),
@@ -474,6 +484,8 @@ test('(c)+(d) --take-over rồi chạy lại', withCaseSandbox(async ({ t, caseD
     assert.match(second.stdout, /claude-python OK:/);
     assert.doesNotMatch(second.stdout, /Máy đã có Python/);
     assert.doesNotMatch(second.stdout, /Giữ Python đang có/);
+    assert.equal(child_process.spawnSync(venvPy, ['-c', 'import user_added_pkg'], { encoding: 'utf8' }).status, 0,
+      'a package the user added to the shared venv survives a rerun');
 
     if (isWin) {
       assert.doesNotMatch(second.stdout, /old user PATH/);
