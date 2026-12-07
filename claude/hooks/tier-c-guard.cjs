@@ -27,18 +27,19 @@
  *    a variable this command set, or an `@file`) never appeared to the user is blocked, every time:
  *    the message reaches another person and cannot be taken back (CLAUDE.md § Irreversible actions: a
  *    tier-C ask carries its drafts). "Appeared" means inside a text block of the assistant or a prompt
- *    of the user in the transcript, whitespace and markdown marks aside; thinking (narration
- *    included, which Orca folds) and a tool's input (an AskUserQuestion box) do not count. A run of an
- *    Orca automation (its first prompt is an automation's prompt: `orca automations list`, read only
- *    before a block) has no one to show a draft to and passes; so do a subagent and text this hook
- *    cannot resolve.
+ *    of the user in the transcript, or matching a passage of an approved plan of this session
+ *    (lib/approved-plan.cjs, where each `<…>` placeholder matches any non-empty string), whitespace
+ *    and markdown marks aside; thinking (narration included, which Orca folds) and a tool's input (an
+ *    AskUserQuestion box) do not count. A run of an Orca automation (its first prompt is an
+ *    automation's prompt: `orca automations list`, read only before a block) has no one to show a
+ *    draft to and passes; so do a subagent and text this hook cannot resolve.
  * Fails open when the transcript cannot be read.
  */
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { DECISION_RE, isQuestion, promptText, dispatchedWorker } = require('./lib/user-intent.cjs');
-const { approvedPlan } = require('./lib/approved-plan.cjs');
+const { approvedPlan, approvedPlans } = require('./lib/approved-plan.cjs');
 const { commands, program, innerScript, assignments, scriptsRun } = require('./lib/shell-words.cjs');
 
 const TAIL_BYTES = 1024 * 1024;
@@ -100,6 +101,80 @@ function shownToUser(records, text) {
     const p = promptText(r);
     return p !== null && plain(p).includes(want);
   });
+}
+// Line-preserving form of plain(): same markdown/quote/fence stripping and horizontal space collapse,
+// keeping '\n' so placeholder template matching knows where lines start and end.
+const plainLines = (t) => String(t).normalize('NFC').replace(/^```.*$/gm, '').replace(/^[ \t]*>[ \t]?/gm, '')
+  .replace(/[*_`~#]/g, '').replace(/[ \t]+/g, ' ').split('\n').map((l) => l.trim()).filter(Boolean).join('\n');
+const PLACEHOLDER = /<[^<>\s](?:[^<>]*[^<>\s])?>/g;
+const START_BOUNDARY = /[\s:"'«(\[•-]/;
+const END_BOUNDARY = /[\s"'»)\]}.,;!?]/;
+// Whether `text` (through plain()) matches a passage in `planText` (also through plain()), where
+// each `<…>` placeholder in the plan matches any non-empty string.
+function matchesPlan(planText, text) {
+  const want = plain(text);
+  if (!want) return true;
+  if (plain(planText).includes(want)) return true;
+  const norm = plainLines(planText);
+  const parts = norm.split(PLACEHOLDER);
+  if (parts.length < 2) return false;
+  const flat = parts.map((p) => p.replace(/\n/g, ' '));
+  const k = parts.length - 1;
+  for (let i = 0; i < k; i++) {
+    const rawL = parts[i];
+    const flatL = flat[i];
+    const prefixes = [];
+    const from = Math.max(0, flatL.length - want.length);
+    for (let s = from; s < flatL.length; s++) {
+      if (s === 0 || START_BOUNDARY.test(rawL[s - 1])) {
+        const pre = flatL.slice(s);
+        if (want.startsWith(pre)) prefixes.push(pre);
+      }
+    }
+    if (rawL === '' || /(?:^|[\n:"'«(\[])\s*$/.test(rawL)) prefixes.push('');
+    if (!prefixes.length) continue;
+    let minFixed = 0;
+    for (let j = i; j < k; j++) {
+      if (j > i) {
+        minFixed += flat[j].length;
+        if (minFixed >= want.length) break;
+      }
+      const rawR = parts[j + 1];
+      const flatR = flat[j + 1];
+      const suffixes = [];
+      const to = Math.min(flatR.length, want.length);
+      for (let e = 1; e <= to; e++) {
+        if (e === rawR.length || END_BOUNDARY.test(rawR[e])) {
+          const suf = flatR.slice(0, e);
+          if (want.endsWith(suf)) suffixes.push(suf);
+        }
+      }
+      if (rawR === '' || /^\s*(?:$|[\n"'»)\]}.,;!?])/.test(rawR)) suffixes.push('');
+      if (!suffixes.length) continue;
+      const midLitLen = flat.slice(i + 1, j + 1).reduce((n, x) => n + x.trim().length, 0);
+      for (const pre of prefixes) {
+        for (const suf of suffixes) {
+          if (!pre.trim() && !suf.trim() && midLitLen === 0) continue;
+          if (pre.length + suf.length >= want.length) continue;
+          const mid = want.slice(pre.length, want.length - suf.length);
+          let pos = 0;
+          let ok = true;
+          for (let m = i + 1; m <= j; m++) {
+            const lit = flat[m];
+            if (!lit) { pos += 1; if (pos > mid.length) { ok = false; break; } continue; }
+            const at = mid.indexOf(lit, pos + 1);
+            if (at < 0) { ok = false; break; }
+            pos = at + lit.length;
+          }
+          if (ok && pos < mid.length) return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+function shownInApprovedPlan(sessionId, cwd, transcript, text) {
+  return approvedPlans(sessionId, cwd, transcript).some((p) => matchesPlan(p, text));
 }
 // Whether this session is a run of an Orca automation: its first user record starts like an automation's
 // prompt (a slash command too). An Orca that cannot answer counts as yes: a guardrail, and no one is there
@@ -314,7 +389,7 @@ function latestHuman(records) {
   return { prompt, askAnswered, sinceInterrupt: Infinity };
 }
 
-module.exports = { chainedProdWrite, latestHuman, remoteDockerWrite, READ_INSTEAD, readHint, larkSendText, shownToUser };
+module.exports = { chainedProdWrite, latestHuman, remoteDockerWrite, READ_INSTEAD, readHint, larkSendText, shownToUser, matchesPlan };
 if (require.main !== module) return;
 
 let input = '';
@@ -334,7 +409,9 @@ process.stdin.on('end', () => {
     if (data.agent_id) process.exit(0);
     const larkText = data.transcript_path ? larkSendText(raw, data.cwd) : null;
     if (larkText !== null && !shownToUser(tailRecords(data.transcript_path), larkText) &&
-      !shownToUser(allRecords(data.transcript_path), larkText) && !automationRun(data.transcript_path)) {
+      !shownToUser(allRecords(data.transcript_path), larkText) &&
+      !shownInApprovedPlan(data.session_id, data.cwd, data.transcript_path, larkText) &&
+      !automationRun(data.transcript_path)) {
       process.stderr.write(
         'tier-c-guard: the message this command sends never appeared to the user as text: not in your replies ' +
           '(thinking, a summary the server keeps as narration, and an AskUserQuestion box are not seen) nor in ' +
