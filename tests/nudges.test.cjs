@@ -564,8 +564,30 @@ test('fixture replay lock: a lock still being written or held by a live replay i
     fs.writeFileSync(path.join(lock, 'pid'), String(process.pid));
     fs.utimesSync(lock, old, old);
     assert.ok(claim(lock), 'overdue, even with a live pid (a reused one)');
+    // A replay whose overdue lock was taken over frees only its own lock.
+    fs.writeFileSync(path.join(lock, 'pid'), String(process.pid));
+    release(lock, process.pid + 1);
+    assert.equal(fs.existsSync(lock), true, 'the newer replay keeps its lock');
     release(lock);
     assert.equal(fs.existsSync(lock), false);
+    // Another launch takes the stale lock over between this launch's judging and its rename: the fresh lock
+    // it made is put back, and this launch stands down.
+    fs.mkdirSync(lock);
+    fs.writeFileSync(path.join(lock, 'pid'), '999999999');
+    const rename = fs.renameSync;
+    let raced = false;
+    fs.renameSync = (from, to) => {
+      if (!raced && from === lock) {
+        raced = true;
+        fs.rmSync(lock, { recursive: true });
+        fs.mkdirSync(lock);
+        fs.writeFileSync(path.join(lock, 'pid'), String(process.pid));
+      }
+      return rename(from, to);
+    };
+    try { assert.equal(claim(lock), null, 'the other launch holds it'); } finally { fs.renameSync = rename; }
+    assert.equal(fs.readFileSync(path.join(lock, 'pid'), 'utf8'), String(process.pid), 'its lock is back in place');
+    release(lock);
     assert.deepEqual(fs.readdirSync(dir), [], 'nothing left beside it');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

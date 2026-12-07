@@ -45,21 +45,37 @@ function claim(lockDir, now = Date.now()) {
       return (pid) => { try { fs.writeFileSync(path.join(lockDir, 'pid'), String(pid)); } catch (_) { /* judged by age */ } };
     } catch (e) {
       if (e.code !== 'EEXIST') return null;
-      let age = 0;
-      try { age = now - fs.statSync(lockDir).mtimeMs; } catch (_) { continue; /* freed meanwhile: try again */ }
+      let judged;
+      try { judged = fs.statSync(lockDir, { bigint: true }); } catch (_) { continue; /* freed meanwhile: try again */ }
+      const age = now - Number(judged.mtimeMs);
       let pid = 0;
       try { pid = Number(fs.readFileSync(path.join(lockDir, 'pid'), 'utf8')); } catch (_) { /* not written yet */ }
       const stale = age > LIMIT_MS + 60000 || (pid > 0 ? !alive(pid) : age > 30000);
       if (!stale) return null;
       const away = `${lockDir}.stale-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
       try { fs.renameSync(lockDir, away); } catch (_) { return null; /* another launch took it over */ }
+      // Between judging and renaming, another launch may have taken the stale lock over and made a fresh one:
+      // what was renamed is then that fresh lock, so it goes back and this launch stands down.
+      let moved = null;
+      try { moved = fs.statSync(away, { bigint: true }); } catch (_) { /* gone */ }
+      if (moved && (moved.ino !== judged.ino || moved.birthtimeNs !== judged.birthtimeNs)) {
+        try { fs.renameSync(away, lockDir); } catch (_) { /* a third launch holds it now: both are fresh locks */ }
+        return null;
+      }
       try { fs.rmSync(away, { recursive: true, force: true }); } catch (_) { /* a leftover, harmless */ }
     }
   }
   return null;
 }
 
-const release = (lockDir) => { try { fs.rmSync(lockDir, { recursive: true, force: true }); } catch (_) { /* a later claim takes it over */ } };
+// Frees the lock only if it is still this replay's: an overdue lock (a machine asleep mid-replay) may have
+// been taken over by another replay, whose lock stays.
+function release(lockDir, owner = process.pid) {
+  let pid = 0;
+  try { pid = Number(fs.readFileSync(path.join(lockDir, 'pid'), 'utf8')); } catch (_) { /* not written: ours, if any */ }
+  if (pid > 0 && pid !== owner) return;
+  try { fs.rmSync(lockDir, { recursive: true, force: true }); } catch (_) { /* a later claim takes it over */ }
+}
 
 // The lock is freed before the verdict is written: whoever sees the verdict can start the next replay.
 function replay(runner, resultFile, lockDir, meta, limitMs = LIMIT_MS) {

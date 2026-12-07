@@ -16,7 +16,7 @@
  *   chat, so a longer file is named here with the setting to raise.
  * - an antigravity worker while agy's versions differ from the last green fixture run: the fixtures replay
  *   detached (lib/fixture-replay.cjs); a FAIL is told on the launching session's first command after the replay
- *   ends (an agy coordinator: through the bridge, on any command; any session once it has waited 30 minutes).
+ *   ends (an agy coordinator: through the bridge, on any run_command; any session once it has waited 30 minutes).
  * After `orca orchestration send --to dispatch:<ctx>` to a worker not yet finished: the receipt only
  * says the message reached the mailbox. Whether a chat worker mid-turn gets it at once depends on
  * the Orca version (knowledge/orca.md: since 1.4.249 a send interrupts the turn of an agy chat
