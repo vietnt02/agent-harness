@@ -1,8 +1,8 @@
 #!/bin/sh
 # Dựng Python dùng chung: Python do uv quản, venv theo uv.lock ở thư mục này, và hai lệnh
 # python3, python gọi vào venv đó. Chạy lại bao nhiêu lần cũng ra cùng kết quả. Tuỳ chọn: dành cho máy chưa
-# có python3 dùng được. Máy đã có thì script hỏi trước khi thay python3, python (mặc định không thay, và không
-# thay khi không có người trả lời); `--take-over` thay luôn không hỏi. Không thay thì venv vẫn được dựng.
+# có Python dùng được. Máy đã có (python3 hay python) thì script hỏi trước khi thay python3, python (mặc định
+# không thay, và không thay khi không có người trả lời); `--take-over` thay luôn không hỏi. Venv luôn được dựng.
 # macOS/Linux: wrapper trong ~/.local/bin. Windows (chạy trong Git Bash): venv\Scripts có thêm
 # python3.exe và đứng đầu PATH user, trước Python cài cho riêng user và lối tắt Microsoft Store
 # (WindowsApps; Python cài cho mọi user ở PATH hệ thống vẫn đứng trước); mở lại Orca, Claude và terminal
@@ -17,11 +17,14 @@ for a in "$@"; do
 done
 dir=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 venv="${CLAUDE_PYTHON_VENV:-$HOME/.local/share/claude-python/.venv}"
+# Đường dẫn tuyệt đối: PATH, wrapper và phép so ở dưới đều cần nó.
+case "$venv" in /*|[A-Za-z]:*) ;; *) venv="$PWD/$venv" ;; esac
 uv python install "$(cat "$dir/.python-version")"
 UV_PROJECT_ENVIRONMENT="$venv" uv sync --frozen --project "$dir"
 
-# python3 đang có của máy: chạy được và không phải chính venv này thì hỏi trước khi thay. Lối tắt Microsoft
-# Store (in "Python was not found") không chạy được nên không tính.
+# Python đang có của máy: `python3` hay `python` nào chạy được (exit 0) mà không phải chính venv này thì hỏi
+# trước khi thay. Lối tắt Microsoft Store (in "Python was not found", exit khác 0) không tính. Python cài từ
+# python.org trên Windows chỉ có `python`, nên dò cả hai. Dò với UTF-8 (đường dẫn có dấu) và tối đa 10 s.
 # Hai đường dẫn so được với nhau: Windows bỏ phân biệt hoa thường và dấu \ cuối; nơi khác theo đường thật.
 norm() {
   case "$(uname -s)" in
@@ -29,25 +32,36 @@ norm() {
     *) (cd "$1" 2>/dev/null && pwd -P) || printf '%s\n' "$1" ;;
   esac
 }
-current=$(python3 -c 'import sys; print(sys.prefix); print(sys.executable, sys.version.split()[0])' 2>/dev/null) || current=""
-if [ -n "$current" ] && [ -z "$take_over" ]; then
-  prefix=$(printf '%s\n' "$current" | sed -n 1p)
-  if [ "$(norm "$prefix")" = "$(norm "$venv")" ]; then
-    take_over=yes
-  else
-    echo "Máy đã có python3: $(printf '%s\n' "$current" | sed -n 2p)"
-    if [ -t 0 ]; then
-      printf 'Thay python3, python bằng venv chung %s? [y/N] ' "$venv"
-      read -r answer || answer=""
-      case "$answer" in y|Y|yes|có|co) take_over=yes ;; esac
-    fi
+limit=""
+command -v timeout >/dev/null 2>&1 && limit="timeout 10"
+others=""
+for cmd in python3 python; do
+  command -v "$cmd" >/dev/null 2>&1 || continue
+  # shellcheck disable=SC2086
+  rc=0
+  out=$(PYTHONIOENCODING=utf-8 $limit "$cmd" -c 'import sys; print(sys.prefix); print(sys.executable, sys.version.split()[0])' 2>/dev/null) || rc=$?
+  # Treo quá 10 s: có một Python ở đó, chỉ không trả lời; như mọi Python khác, hỏi trước khi thay.
+  if [ "$rc" = 124 ]; then others="$others
+  $cmd: $(command -v "$cmd") (không trả lời trong 10 s)"; continue; fi
+  [ "$rc" = 0 ] || continue
+  prefix=$(printf '%s\n' "$out" | tail -n 2 | sed -n 1p)
+  [ -n "$prefix" ] && [ "$(norm "$prefix")" = "$(norm "$venv")" ] && continue
+  others="$others
+  $cmd: $(printf '%s\n' "$out" | tail -n 1)"
+done
+if [ -n "$others" ] && [ -z "$take_over" ]; then
+  echo "Máy đã có Python:$others"
+  if [ -t 0 ]; then
+    printf 'Thay python3, python bằng venv chung %s? [y/N] ' "$venv"
+    read -r answer || answer=""
+    case "$answer" in y|Y|yes|có|co) take_over=yes ;; esac
   fi
 fi
-[ -z "$current" ] && take_over=yes
+[ -z "$others" ] && take_over=yes
 
 if [ "$take_over" != yes ]; then
-  echo "Giữ python3 đang có. Venv chung vẫn ở $venv; muốn thay sau: sh setup.sh --take-over."
-  echo "Script của skill thiếu package thì cài vào Python đang có (danh sách: $dir/pyproject.toml)."
+  echo "Giữ Python đang có. Venv chung vẫn ở $venv; muốn thay sau: sh $dir/setup.sh --take-over"
+  echo "Script của skill gọi \`python3\` và có thể cần package trong $dir/pyproject.toml: cài package còn thiếu vào Python đang có."
 else
 case "$(uname -s)" in
   MINGW*|MSYS*|CYGWIN*)
