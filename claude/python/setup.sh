@@ -1,15 +1,70 @@
 #!/bin/sh
 # Dựng Python dùng chung: Python do uv quản, venv theo uv.lock ở thư mục này, và hai lệnh
-# python3, python gọi vào venv đó. Chạy lại bao nhiêu lần cũng ra cùng kết quả.
+# python3, python gọi vào venv đó. Chạy lại bao nhiêu lần cũng ra cùng kết quả. Tuỳ chọn: dành cho máy chưa
+# có Python dùng được. Máy đã có (python3 hay python) thì script hỏi trước khi thay python3, python (mặc định
+# không thay, và không thay khi không có người trả lời); `--take-over` thay luôn không hỏi. Venv luôn được dựng.
 # macOS/Linux: wrapper trong ~/.local/bin. Windows (chạy trong Git Bash): venv\Scripts có thêm
 # python3.exe và đứng đầu PATH user, trước Python cài cho riêng user và lối tắt Microsoft Store
 # (WindowsApps; Python cài cho mọi user ở PATH hệ thống vẫn đứng trước); mở lại Orca, Claude và terminal
 # để PATH mới có hiệu lực. Cuối cùng kiểm venv import được các package.
 set -eu
+take_over=""
+for a in "$@"; do
+  case "$a" in
+    --take-over) take_over=yes ;;
+    *) echo "setup.sh: không biết tuỳ chọn '$a' (chỉ có --take-over)" >&2; exit 2 ;;
+  esac
+done
 dir=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 venv="${CLAUDE_PYTHON_VENV:-$HOME/.local/share/claude-python/.venv}"
+# Đường dẫn tuyệt đối: PATH, wrapper và phép so ở dưới đều cần nó.
+case "$venv" in /*|[A-Za-z]:*) ;; *) venv="$PWD/$venv" ;; esac
 uv python install "$(cat "$dir/.python-version")"
 UV_PROJECT_ENVIRONMENT="$venv" uv sync --frozen --project "$dir"
+
+# Python đang có của máy: `python3` hay `python` nào chạy được (exit 0) mà không phải chính venv này thì hỏi
+# trước khi thay. Lối tắt Microsoft Store (in "Python was not found", exit khác 0) không tính. Python cài từ
+# python.org trên Windows chỉ có `python`, nên dò cả hai. Dò với UTF-8 (đường dẫn có dấu) và tối đa 10 s.
+# Hai đường dẫn so được với nhau: Windows bỏ phân biệt hoa thường và dấu \ cuối; nơi khác theo đường thật.
+norm() {
+  case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*) cygpath -w "$1" | tr 'A-Z' 'a-z' | sed 's/[\\]*$//' ;;
+    *) (cd "$1" 2>/dev/null && pwd -P) || printf '%s\n' "$1" ;;
+  esac
+}
+# GNU timeout only: Windows' own timeout.exe (System32 first on PATH) is another program, and would make every
+# probe fail, so the script would take over without asking. macOS has none: no limit there.
+limit=""
+timeout --version >/dev/null 2>&1 && limit="timeout 10"
+others=""
+for cmd in python3 python; do
+  command -v "$cmd" >/dev/null 2>&1 || continue
+  rc=0
+  # shellcheck disable=SC2086
+  out=$(PYTHONIOENCODING=utf-8 $limit "$cmd" -c 'import sys; print(sys.prefix); print(sys.executable, sys.version.split()[0])' 2>/dev/null) || rc=$?
+  # Treo quá 10 s: có một Python ở đó, chỉ không trả lời; như mọi Python khác, hỏi trước khi thay.
+  if [ "$rc" = 124 ]; then others="$others
+  $cmd: $(command -v "$cmd") (không trả lời trong 10 s)"; continue; fi
+  [ "$rc" = 0 ] || continue
+  prefix=$(printf '%s\n' "$out" | tail -n 2 | sed -n 1p)
+  [ -n "$prefix" ] && [ "$(norm "$prefix")" = "$(norm "$venv")" ] && continue
+  others="$others
+  $cmd: $(printf '%s\n' "$out" | tail -n 1)"
+done
+if [ -n "$others" ] && [ -z "$take_over" ]; then
+  echo "Máy đã có Python:$others"
+  if [ -t 0 ]; then
+    printf 'Thay python3, python bằng venv chung %s? [y/N] ' "$venv"
+    read -r answer || answer=""
+    case "$answer" in y|Y|yes|có|co) take_over=yes ;; esac
+  fi
+fi
+[ -z "$others" ] && take_over=yes
+
+if [ "$take_over" != yes ]; then
+  echo "Giữ Python đang có. Venv chung vẫn ở $venv; muốn thay sau: sh '$dir/setup.sh' --take-over"
+  echo "Script của skill gọi \`python3\` và có thể cần package trong $dir/pyproject.toml: cài package còn thiếu vào Python đang có."
+else
 case "$(uname -s)" in
   MINGW*|MSYS*|CYGWIN*)
     scripts="$venv/Scripts"
@@ -43,6 +98,7 @@ case "$(uname -s)" in
     done
     ;;
 esac
+fi
 
 # Kiểm: venv import được mọi package của pyproject.toml (cùng danh sách, theo tên import).
 py="$venv/bin/python3"
