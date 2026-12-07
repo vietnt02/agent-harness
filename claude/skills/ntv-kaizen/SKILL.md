@@ -82,7 +82,8 @@ the loop this stops.
   rule left where that system keeps it (its repo, never a hook or rule of the harness, which runs on
   every machine), and Viet hears in one line where that rule lives; a clear rule broken, a premise
   the transcript disproves, or a hook that did its job is closed with no change too; only a step the
-  harness itself gave wrong is fixed in the harness. Each fix is judged on the mechanism, so it holds for
+  harness itself gave wrong, within what the harness owns (the repo README, `## Phạm vi của harness`),
+  is fixed in the harness. Each fix is judged on the mechanism, so it holds for
   cases the file never saw; its `## Hướng kaizen` is a lead, never the plan.
 - The open files are one topic: discuss every file with Viet and settle them all first (he
   decides), then apply every fix under one plan, one PR per repo it touches, never file by file:
