@@ -113,8 +113,8 @@ function dispatchedWorker(transcript) {
 }
 
 // Claude does work as a worker, a subagent (`ntv-scout` and the tool stand-ins aside) or kongming only when
-// the user asked for it in this block (ntv-autopilot stages/build.md § 2), or on the harness itself, whose loaded
-// text only Claude reads as an agent does (from its cwd, or a call whose text targets the repo URL or a path segment `agent-harness`). A reminder that
+// the user asked for it in this block (ntv-autopilot stages/build.md § 2), or on the harness itself (meant for its loaded text,
+// which only Claude reads as an agent does; the check cannot tell text from code) (from its cwd, or a call whose text targets the repo URL or a path segment `agent-harness`). A reminder that
 // must land before the spawn, said once (lib/block-once.cjs); null when it need not be said.
 // A word, not a `.claude` path or CLAUDE.md.
 const CLAUDE_ASKED = /(?<![\w./-])(?:claude|opus|sonnet|fable|haiku|kongming|subagents?)(?!\w|\.\w)/i;

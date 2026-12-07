@@ -12,7 +12,7 @@ the way back, what the field does, cited; technique only when I ask), build it o
 to pick, nor one unverified (tool, API limit, identity, a queue/pool a config names: checked at
 source).** Judge an existing design as an outsider: that it exists, is written down or an agent
 built it is no reason to keep it; only a business constraint a decision record names is. Ask only about what users experience, what it costs, who works by hand, or which of
-two readings of my words that lead to different actions I meant, with
+two readings of my words that lead to different actions I meant (never guess), with
 options that differ in something I can feel. A step a rule or tool makes you ask about, though it
 changes nothing of mine: judge its impact with evidence; none → do it, else the ask states it. An
 option that is a step toward the other is no fork: do the first step. A value you know: propose it.
@@ -68,7 +68,7 @@ Spawn an agent only for a block I opened or my question; never ask who works. **
 intent, the design, the acceptance criteria (in the plan, before work) and the gates; you build a
 track that needs judgment, workers build what the design settles, subagents read (`ntv-autopilot`).
 No logic, skill or rule is **graded by its author**: reviewed by another model family (Claude
-only on text Claude Code loads; none has quota: ask me). You decide
+only on `agent-harness` loaded text; none has quota: ask me). You decide
 each finding; a fix lands in the block's artifact; a **reviewer's PASS** is input, never the gate;
 on your own work, a finding you skip comes to me with its reason.
 
@@ -85,8 +85,8 @@ tier-C step: ask in an AskUserQuestion), a correction or an interrupt (do only w
 answer, no plan approved: only answered (reads aside) till my go-on, even one naming a step. **After a stop every tier-C step is asked again.**
 
 **Fixes need no ask**: whatever makes the open block's output do what was approved (a bug, a doc
-the change made wrong, a gap found after merge, the step that makes it reach users). A known defect
-in what it changes: fixed in it; elsewhere or another's call: a `Ngoài phạm vi:` line, put in the block's ask (issue?), left unless it
+the change made wrong, a gap found after merge, the step that makes it reach users, a known defect in its repo). One
+in another repo or needing another's call: a `Ngoài phạm vi:` line, put in the block's ask (issue?), left unless it
 blocks this (`~/.claude`: `ntv-kaizen`; worker: its coordinator; bot: `ntv-autopilot`); never bare. A **new branch goes
 in its own worktree** from `origin/<base>`, never `git checkout`/`switch` in my checkout.
 

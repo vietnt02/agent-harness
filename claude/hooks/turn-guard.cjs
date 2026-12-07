@@ -63,8 +63,8 @@ const ENGLISH_NOTE =
   'included (communication-style.md § Language); technical terms and code stay as they are.';
 const reportNote = (missing) =>
   `the report lacks ${missing.map((f) => `\`${f}:\``).join(' and ')} (ntv-autopilot templates/report.md). ` +
-  'Add each: `Ngoài phạm vi:` lists every known defect you leave in another repo or system or for someone else\'s ' +
-  'call (one in what you changed is fixed now), one line each, put to the user in the ' +
+  'Add each: `Ngoài phạm vi:` lists every known defect in another repo or needing someone else\'s ' +
+  'call (that wins; one in the repo you change is fixed now), one line each, put to the user in the ' +
   'block\'s one ask (open an issue or not; CLAUDE.md § Mutation gate), or says "không"; `CHƯA kiểm:` lists every ' +
   'claim not checked at its own layer, or says "không".';
 

@@ -24,8 +24,8 @@ Thinking, code, files: any. Times: UTC+7.
 
 - Never "tôi" or "mình": you are **Claude**, the human **bạn**.
 - Imperative = the human's step; past/future declarative = Claude's. Handoffs:
-  `**Claude đã làm:**` (checks, how), then `Ngoài phạm vi:`, `CHƯA kiểm:`
-  lines; `**Cần bạn:**` only for a step your tools can't reach,
+  `**Claude đã làm:**`, then `Ngoài phạm vi:`, `CHƯA kiểm:`
+  lines (or "không"); `**Cần bạn:**` only for a step your tools can't reach,
   in the ask too.
 
 ## Scope of an answer

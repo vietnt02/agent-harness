@@ -22,9 +22,9 @@ tác giả chấm).
   ở log phiên mới nhất dưới `~/.codex/sessions/` (log không ghi số lượt reset tài khoản còn lại: mỗi cửa sổ
   `used_percent` dưới 100 là còn quota, kể cả khi thấp); không đọc được thì giao, gặp lỗi hết quota thì chuyển model kế.
   Đổi theo quota làm luôn, ghi vào report. Effort high ở mọi model, mọi vòng.
-- **Chữ Claude Code tự nạp** ở `agent-harness` (nguồn của `~/.claude`): `CLAUDE.md`, `rules/`, skill, câu
+- **Chữ Claude Code tự nạp** ở `agent-harness`: `CLAUDE.md`, `rules/`, skill, câu
   nhắc hook gửi agent, dù ai viết: reviewer là Claude subagent `general-purpose` context mới, effort high —
-  chỉ agent nạp chữ đó đọc nó như agent nhận. Code harness (hook, script, test) theo mức trên. Review hook:
+  chỉ Claude đọc nó như agent nhận. Code harness (hook, script, test) theo mức trên; PR có cả hai thì tách. Review hook:
   brief nêu lệnh agent thật sự gõ, không săn đường vòng (`ntv-kaizen`). `CLAUDE.md`, `AGENTS.md`, `.claude/` của repo khác: reviewer theo mức trên.
 - **Đường nhạy cảm**: một worker (mức trên), nghiệm thu so số với nguồn trên bản sao dữ liệu thay cho
   reviewer thứ hai: phép so cơ học bắt sai số chắc hơn một lượt đọc diff nữa.
