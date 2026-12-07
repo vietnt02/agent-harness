@@ -331,6 +331,29 @@ test('worker-stall: an agy worker whose banner shows another model than the one 
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('worker-stall: an agy terminal paused on a survey or intro card ends the watch as blocked-prompt; a normal tail keeps running', () => {
+  const w = require('../claude/scripts/worker-stall.cjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-prompt-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'a.txt'), 'x');
+    const show = () => ({ state: 'ready', workspace: `id::${dir}`, terminal: 'term_p1' });
+    const base = { show, newErrors: () => 0, stateDir: path.join(dir, 'state') };
+    const o = { dispatch: 'ctx_p1', idle: 10, errors: 3, model: 'gemini-4-neon', effort: 'high' };
+    // Model matches on the first poll and is remembered; a survey card later between turns still stops the watch.
+    assert.match(w.status(o, { ...base, readTerminal: () => 'Gemini 4 Neon (High)\nworking...' }), /^running/, 'normal tail keeps running');
+    const survey = "Gemini 4 Neon (High)\nHow's the CLI experience so far?\nHelp us improve: [1] Good [2] Fine [3] Bad [0] Skip\n";
+    assert.match(w.status(o, { ...base, readTerminal: () => survey }), /^blocked-prompt survey\b/, 'survey card after model match stops the watch');
+    assert.match(w.status({ ...o, dispatch: 'ctx_p2', model: '' }, { ...base, readTerminal: () => survey }), /^blocked-prompt survey\b/, 'survey card detected without --model too');
+    const intro = '╭─ Introducing Gemini 4 Neon ─╮\n│ Press Esc to continue │\n╰─────────────────────────────╯\n';
+    assert.match(w.status({ ...o, dispatch: 'ctx_p3' }, { ...base, readTerminal: () => intro }), /^blocked-prompt intro\b/, 'intro card stops the watch');
+    // An older card scrolled above normal work, a lone log line mentioning the survey question, or prose quoting "Introducing", is not a live prompt.
+    const oldSurvey = `${survey}${'running tests\n'.repeat(30)}`;
+    assert.match(w.status({ ...o, dispatch: 'ctx_p4', model: '' }, { ...base, readTerminal: () => oldSurvey }), /^running/, 'dismissed card above tail does not retrigger');
+    assert.match(w.status({ ...o, dispatch: 'ctx_p5', model: '' }, { ...base, readTerminal: () => 'Mở agy và tắt thẻ "Introducing <model>" (Esc)\n' }), /^running/, 'prose mentioning Introducing is not a card');
+    assert.match(w.status({ ...o, dispatch: 'ctx_p6', model: '' }, { ...base, readTerminal: () => "Reading adapters/antigravity.md: How's the CLI experience\n" }), /^running/, 'log line mentioning survey question without [0] Skip is not a card');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('worker-stall: a worker waiting on its ask is running, not stale; a reply ends the wait', () => {
   const w = require('../claude/scripts/worker-stall.cjs');
   const o = { dispatch: 'ctx_a', idle: 10, errors: 3 };

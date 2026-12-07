@@ -28,7 +28,11 @@
  * records no model for agy) is compared once it shows: a different model prints
  * `model-mismatch want=<slug> <effort> got=<banner>`, outside every --ok/--wait list, so the watch ends (`--once`
  * at once, the loop after two such checks).
- * A match is remembered beside the cursor and not read again; no banner yet, or no terminal, judges nothing.
+ * A match is remembered beside the cursor so the model is not compared again; no banner yet, or no terminal, judges nothing.
+ * Whenever a worker has a terminal, its tail is also checked for agy interactive cards waiting on a keypress:
+ * the CLI survey card ("How's the CLI experience…" with `[0] Skip`) prints `blocked-prompt survey`, and a model intro card
+ * ("Introducing …") prints `blocked-prompt intro` — both outside every --ok/--wait list so the watch ends
+ * (`--once` at once, the loop after two such checks), without sending keys.
  *
  *   node ~/.claude/scripts/worker-stall.cjs --dispatch <ctx_id> [--idle-min 10] [--api-errors 3] [--ask-max 60] [--model <slug> [--effort <e>]]
  */
@@ -229,18 +233,38 @@ function bannerOf(text) {
   return m ? { slug: `gemini-${m[1]}-${m[2].toLowerCase()}`, effort: m[3].toLowerCase(), text: m[0] } : null;
 }
 
+// agy CLI interactive prompt cards at the tail of a terminal waiting on a keypress.
+// Only the last TAIL_LINES non-empty lines are checked so dismissed cards or docs above do not match.
+const TAIL_LINES = 25;
+const SURVEY_PROMPT = /How['’]s the CLI experience/;
+const SURVEY_CHOICES = /\[0\]\s*Skip/;
+const INTRO_PROMPT = /^[\s\u2500-\u257f|✨✦★]*Introducing\b/;
+function blockedPrompt(text) {
+  const tail = String(text || '').split('\n').filter((l) => l.trim()).slice(-TAIL_LINES);
+  if (tail.some((l) => SURVEY_PROMPT.test(l)) && tail.some((l) => SURVEY_CHOICES.test(l))) return 'survey';
+  if (tail.some((l) => INTRO_PROMPT.test(l))) return 'intro';
+  return '';
+}
+
+// Read the worker's terminal output; returns '' when Orca cannot read it (`orca terminal read` exits
+// non-zero when the terminal handle is closed/released or temporarily unreachable).
+function readTerm(terminal, deps = {}) {
+  if (!terminal) return '';
+  try {
+    return String((deps.readTerminal || ((h) => execFileSync('orca', ['terminal', 'read', '--terminal', h],
+      { encoding: 'utf8', timeout: 30000, stdio: ['ignore', 'pipe', 'ignore'] })))(terminal) || '');
+  } catch (_) { return ''; }
+}
+
 // The mismatch line, or '' when the banner matches, has not shown, or cannot be read. A match is saved.
 function modelCheck(o, terminal, state, deps = {}, stateDir = path.join(os.tmpdir(), 'claude-worker-stall')) {
   if (!o.model || !terminal) return '';
   const file = path.join(stateDir, `${o.dispatch.replace(/[^\w-]/g, '_')}.model`);
   if (fs.existsSync(file)) return '';
-  let text = '';
-  try {
-    text = (deps.readTerminal || ((h) => execFileSync('orca', ['terminal', 'read', '--terminal', h],
-      { encoding: 'utf8', timeout: 30000, stdio: ['ignore', 'pipe', 'ignore'] })))(terminal);
-  } catch (_) { return ''; }
+  const text = readTerm(terminal, deps);
+  if (!text) return '';
   // The last banner: the agent's own output may quote a model name above it.
-  const all = String(text || '').match(new RegExp(BANNER.source, 'gi')) || [];
+  const all = text.match(new RegExp(BANNER.source, 'gi')) || [];
   const b = bannerOf(all[all.length - 1]);
   if (!b) return '';
   const suffix = /-(low|medium|high|xhigh)$/i.exec(o.model);
@@ -249,6 +273,8 @@ function modelCheck(o, terminal, state, deps = {}, stateDir = path.join(os.tmpdi
   if (b.slug !== want || (effort && b.effort !== effort)) {
     return `model-mismatch want=${want}${effort ? ` ${effort}` : ''} got="${b.text}" state=${state}`;
   }
+  // Cache write errors (EACCES/ENOSPC from fs.mkdirSync/writeFileSync) are handled separately from
+  // terminal reads; skipping the cache just re-reads on the next poll.
   try {
     fs.mkdirSync(stateDir, { recursive: true });
     fs.writeFileSync(file, b.text);
@@ -261,7 +287,10 @@ function status(o, deps = {}) {
   const r = show(o.dispatch);
   const state = r.state || 'unknown';
   if (DONE.has(state)) return `done ${state}`;
-  const mismatch = modelCheck(o, r.terminal, state, deps, deps.stateDir);
+  const termText = r.terminal ? readTerm(r.terminal, deps) : '';
+  const blocked = blockedPrompt(termText);
+  if (blocked) return `blocked-prompt ${blocked} state=${state}`;
+  const mismatch = modelCheck(o, r.terminal, state, { ...deps, readTerminal: () => termText }, deps.stateDir);
   if (mismatch) return mismatch;
   let errors = 0;
   let terminal = false;
@@ -299,7 +328,7 @@ function status(o, deps = {}) {
   return `stale idle>${o.idle}m${step}${(deps.heldBy || heldBy)(workspace)} state=${state}`;
 }
 
-module.exports = { args, status, bannerOf, modelCheck, newErrors, waitingAsk, lastMessage, workerText, changedSince, agyLastStep, heldBy, minutesOf, API_ERROR, ASK_SENT };
+module.exports = { args, status, bannerOf, blockedPrompt, modelCheck, newErrors, waitingAsk, lastMessage, workerText, changedSince, agyLastStep, heldBy, minutesOf, API_ERROR, ASK_SENT };
 if (require.main !== module) return;
 
 const o = args(process.argv.slice(2));

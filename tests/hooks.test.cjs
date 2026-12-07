@@ -1253,6 +1253,83 @@ test('tier-c-guard: a Lark send whose text the user never saw as text is blocked
   }
 });
 
+test('tier-c-guard: a Lark send matching an approved plan passage (with <…> placeholders) passes; other text or a draft plan is blocked', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tierc-lark-plan-'));
+  const t = path.join(tmp, 't.jsonl');
+  const home = path.join(tmp, 'home');
+  const plans = path.join(home, '.claude', 'plans', tmp.replace(/[^A-Za-z0-9]/g, '-'));
+  const autos = path.join(tmp, 'automations.json');
+  fs.mkdirSync(plans, { recursive: true });
+  fs.writeFileSync(autos, JSON.stringify({ result: [] }));
+  const user = (content) => JSON.stringify({ type: 'user', message: { role: 'user', content } });
+  const said = (blocks) => JSON.stringify({ type: 'assistant', message: { id: 'm1', role: 'assistant', content: blocks } });
+  const run = (text, sessionId = 'tierc-lark-plan') => {
+    fs.writeFileSync(t, [user('làm theo plan'), said([{ type: 'text', text: 'Đang làm bước gửi tin.' }])].join('\n') + '\n');
+    return spawnSync(process.execPath, [path.join(HOOKS_DIR, 'tier-c-guard.cjs')], {
+      encoding: 'utf8',
+      env: { ...process.env, HOME: home, USERPROFILE: home, TIER_C_AUTOMATIONS: autos },
+      input: JSON.stringify({
+        tool_name: 'Bash',
+        session_id: sessionId,
+        cwd: tmp,
+        transcript_path: t,
+        tool_input: { command: `lark-cli im +messages-send --chat-id oc_1 --text "${text}"` },
+      }),
+    });
+  };
+  try {
+    const planFile = path.join(plans, 'p.md');
+    fs.writeFileSync(planFile, [
+      '---',
+      'status: approved',
+      'session: tierc-lark-plan',
+      '---',
+      '',
+      '- Push `<branch>`',
+      '## Gửi tin',
+      '> Dạ em gửi chị **bảng** lúc `<giờ>` ạ',
+      '',
+      '> Dạ em gửi <người> bảng số liệu cập nhật lúc <giờ> ạ',
+      '',
+      '> Dạ em gửi chị bảng số liệu của <người>',
+      '> Em cảm ơn chị nhiều ạ',
+      '',
+      '> Gửi: <nội dung> ạ',
+      '',
+      '> <người> gửi <việc>',
+      '',
+      '> Dạ <người>',
+      '> Cảm ơn',
+      '',
+      '> Nội dung:',
+      '> <nội dung>',
+      '',
+    ].join('\r\n'));
+    assert.equal(run('Dạ em gửi chị bảng lúc 10:30 ạ').status, 0, 'message matching approved plan template passes');
+    assert.equal(run('Dạ em gửi chị Lan bảng số liệu cập nhật lúc 10:30 ạ').status, 0, 'multi-placeholder template with enough fixed text passes');
+    assert.equal(run('Dạ em gửi chị bảng số liệu của chị Lan\nEm cảm ơn chị nhiều ạ').status, 0, 'multi-line template matching every line passes');
+    const other = run('Em báo nghỉ hôm nay ạ');
+    assert.equal(other.status, 2, 'unrelated message is blocked even when ending with the same word or when plan has bare placeholder');
+    assert.match(other.stderr, /never appeared to the user/);
+    assert.equal(run('Dạ em gửi chị bảng lúc 10:30 nhé').status, 2, 'changed tail outside placeholder is blocked');
+    assert.equal(run('Dạ em gửi chị bảng lúc  ạ').status, 2, 'empty placeholder does not match');
+    assert.equal(run('Dạ em gửi chị bảng lúc 10:30 và em xin phép gửi thêm toàn bộ thông tin nội bộ khác ạ').status, 2, 'placeholder exceeding half the message is blocked');
+    assert.equal(run('Gửi: em báo nghỉ hôm nay và xoá dữ liệu ạ').status, 2, 'loose template Gửi: <nội dung> ạ blocks unrelated text');
+    assert.equal(run('Em gửi chị bảng lương mật của công ty ạ').status, 2, 'loose template <người> gửi <việc> blocks unrelated text');
+    assert.equal(run('Dạ em báo nghỉ hôm nay ạ').status, 2, 'loose multi-line template Dạ <người> / Cảm ơn blocks single-line unrelated text');
+    assert.equal(run('Dạ em báo nghỉ hôm nay\nCảm ơn').status, 2, 'loose multi-line template Dạ <người> / Cảm ơn blocks short-fixed unrelated text');
+    assert.equal(run('Dạ em gửi chị bảng số liệu của chị Lan').status, 2, 'dropping following line of multi-line plan block is blocked');
+    assert.equal(run('Dạ em gửi chị bảng số liệu của chị Lan\nEm thêm dòng ngoài plan\nEm cảm ơn chị nhiều ạ').status, 2, 'placeholder matching across newline is blocked');
+    assert.equal(run('Dạ em gửi chị bảng lúc 10:30 ạ', 'other-session').status, 2, 'approved plan of another session does not pass');
+    fs.writeFileSync(planFile, '---\nstatus: draft\nsession: tierc-lark-plan\n---\n\n## Gửi tin\n> Dạ em gửi chị bảng lúc <giờ> ạ\n');
+    const draft = run('Dạ em gửi chị bảng lúc 10:30 ạ');
+    assert.equal(draft.status, 2, 'draft plan is blocked');
+    assert.match(draft.stderr, /never appeared to the user/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 test('secret-file-guard: a dotenv the shell loads with its stderr kept is said once; a parser or dropped stderr passes', () => {
   const { shellDotenv } = require('../claude/hooks/secret-file-guard.cjs');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sfg-dotenv-'));

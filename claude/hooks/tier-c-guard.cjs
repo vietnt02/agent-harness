@@ -27,18 +27,19 @@
  *    a variable this command set, or an `@file`) never appeared to the user is blocked, every time:
  *    the message reaches another person and cannot be taken back (CLAUDE.md § Irreversible actions: a
  *    tier-C ask carries its drafts). "Appeared" means inside a text block of the assistant or a prompt
- *    of the user in the transcript, whitespace and markdown marks aside; thinking (narration
- *    included, which Orca folds) and a tool's input (an AskUserQuestion box) do not count. A run of an
- *    Orca automation (its first prompt is an automation's prompt: `orca automations list`, read only
- *    before a block) has no one to show a draft to and passes; so do a subagent and text this hook
- *    cannot resolve.
+ *    of the user in the transcript, or matching a passage of an approved plan of this session
+ *    (lib/approved-plan.cjs, where each `<…>` placeholder matches any non-empty string), whitespace
+ *    and markdown marks aside; thinking (narration included, which Orca folds) and a tool's input (an
+ *    AskUserQuestion box) do not count. A run of an Orca automation (its first prompt is an
+ *    automation's prompt: `orca automations list`, read only before a block) has no one to show a
+ *    draft to and passes; so do a subagent and text this hook cannot resolve.
  * Fails open when the transcript cannot be read.
  */
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { DECISION_RE, isQuestion, promptText, dispatchedWorker } = require('./lib/user-intent.cjs');
-const { approvedPlan } = require('./lib/approved-plan.cjs');
+const { approvedPlan, approvedPlans } = require('./lib/approved-plan.cjs');
 const { commands, program, innerScript, assignments, scriptsRun } = require('./lib/shell-words.cjs');
 
 const TAIL_BYTES = 1024 * 1024;
@@ -100,6 +101,152 @@ function shownToUser(records, text) {
     const p = promptText(r);
     return p !== null && plain(p).includes(want);
   });
+}
+const cleanLine = (l) => l.replace(/[*_`~#]/g, '').replace(/[ \t]+/g, ' ').trim();
+const plainLines = (t) => String(t).normalize('NFC').replace(/\r\n?/g, '\n').replace(/^```.*$/gm, '')
+  .replace(/^[ \t]*>[ \t]?/gm, '').split('\n').map(cleanLine).filter(Boolean);
+const PLACEHOLDER = /<[^<>\s](?:[^<>]*[^<>\s])?>/g;
+const START_BOUNDARY = /[\s:"'«(\[•-]/;
+const END_BOUNDARY = /[\s"'»)\]}.,;!?]/;
+const MIN_FIXED_CHARS = 15;
+// Split a plan into contiguous blocks (paragraphs, blockquotes, fenced code blocks, list items)
+// so multi-line drafts stay together while headings, blank lines and surrounding sections stay separate.
+function planBlocks(planText) {
+  const blocks = [];
+  let cur = [];
+  let mode = '';
+  const flush = () => { if (cur.length) { blocks.push(cur); cur = []; } };
+  for (const raw of String(planText).normalize('NFC').replace(/\r\n?/g, '\n').split('\n')) {
+    if (/^\s*```/.test(raw)) { flush(); mode = mode === 'fence' ? '' : 'fence'; continue; }
+    if (mode === 'fence') { const c = cleanLine(raw); if (c) cur.push(c); continue; }
+    if (!raw.trim()) { flush(); mode = ''; continue; }
+    if (/^\s*#{1,6}\s/.test(raw)) { flush(); mode = ''; const c = cleanLine(raw); if (c) blocks.push([c]); continue; }
+    if (/^[ \t]*>/.test(raw)) {
+      if (mode !== 'quote') { flush(); mode = 'quote'; }
+      const stripped = raw.replace(/^[ \t]*>[ \t]?/, '');
+      if (!stripped.trim()) { flush(); continue; }
+      const c = cleanLine(stripped);
+      if (c) cur.push(c);
+      continue;
+    }
+    if (mode === 'quote') { flush(); mode = ''; }
+    if (/^\s*(?:[-*+]|\d+[.)])\s/.test(raw)) { flush(); mode = 'text'; }
+    else if (mode !== 'text') mode = 'text';
+    const c = cleanLine(raw);
+    if (c) cur.push(c);
+  }
+  flush();
+  return blocks;
+}
+// Match one single-line plan pattern against one single-line message line, returning the max fixed
+// non-space char count matched (or -1). Placeholders never cross newlines because inputs are single lines.
+function matchLine(pLine, mLine, allowLeading, allowTrailing) {
+  const parts = pLine.split(PLACEHOLDER);
+  if (parts.length < 2) {
+    if (pLine === mLine) return mLine.replace(/\s+/g, '').length;
+    if (allowLeading && allowTrailing && pLine.includes(mLine)) return mLine.replace(/\s+/g, '').length;
+    if (allowLeading && !allowTrailing && pLine.endsWith(mLine)) {
+      const idx = pLine.length - mLine.length;
+      if (idx === 0 || START_BOUNDARY.test(pLine[idx - 1])) return mLine.replace(/\s+/g, '').length;
+    }
+    if (!allowLeading && allowTrailing && pLine.startsWith(mLine)) {
+      const end = mLine.length;
+      if (end === pLine.length || END_BOUNDARY.test(pLine[end])) return mLine.replace(/\s+/g, '').length;
+    }
+    return -1;
+  }
+  const k = parts.length - 1;
+  let best = -1;
+  const iMax = allowLeading ? k - 1 : 0;
+  for (let i = 0; i <= iMax; i++) {
+    const rawL = parts[i];
+    const prefixes = [];
+    if (!allowLeading) {
+      if (mLine.startsWith(rawL)) prefixes.push(rawL);
+    } else {
+      const from = Math.max(0, rawL.length - mLine.length);
+      for (let s = from; s < rawL.length; s++) {
+        if (s === 0 || START_BOUNDARY.test(rawL[s - 1])) {
+          const pre = rawL.slice(s);
+          if (mLine.startsWith(pre)) prefixes.push(pre);
+        }
+      }
+      if (rawL === '' || /(?:^|[:\"'«(\[])\s*$/.test(rawL)) prefixes.push('');
+    }
+    if (!prefixes.length) continue;
+    let minFixed = 0;
+    const jMin = allowTrailing ? i : k - 1;
+    for (let j = i; j < k; j++) {
+      if (j > i) {
+        minFixed += parts[j].length;
+        if (minFixed >= mLine.length) break;
+      }
+      if (j < jMin) continue;
+      const rawR = parts[j + 1];
+      const suffixes = [];
+      if (!allowTrailing) {
+        if (mLine.endsWith(rawR)) suffixes.push(rawR);
+      } else {
+        const to = Math.min(rawR.length, mLine.length);
+        for (let e = 1; e <= to; e++) {
+          if (e === rawR.length || END_BOUNDARY.test(rawR[e])) {
+            const suf = rawR.slice(0, e);
+            if (mLine.endsWith(suf)) suffixes.push(suf);
+          }
+        }
+        if (rawR === '' || /^\s*(?:$|["'»)\]}.,;!?])/.test(rawR)) suffixes.push('');
+      }
+      if (!suffixes.length) continue;
+      const midFixed = parts.slice(i + 1, j + 1).join('').replace(/\s+/g, '').length;
+      for (const pre of prefixes) {
+        for (const suf of suffixes) {
+          if (pre.length + suf.length >= mLine.length) continue;
+          const mid = mLine.slice(pre.length, mLine.length - suf.length);
+          let pos = 0;
+          let ok = true;
+          for (let m = i + 1; m <= j; m++) {
+            const lit = parts[m];
+            if (!lit) { pos += 1; if (pos > mid.length) { ok = false; break; } continue; }
+            const at = mid.indexOf(lit, pos + 1);
+            if (at < 0) { ok = false; break; }
+            pos = at + lit.length;
+          }
+          if (ok && pos < mid.length) {
+            const fixed = pre.replace(/\s+/g, '').length + midFixed + suf.replace(/\s+/g, '').length;
+            if (fixed > best) best = fixed;
+          }
+        }
+      }
+    }
+  }
+  return best;
+}
+// Whether `text` matches a passage in `planText` where each `<…>` placeholder matches non-empty
+// text within its line, every following line of that plan block is present, and the fixed text
+// (without placeholders or spaces) is at least MIN_FIXED_CHARS and at least half the message.
+function matchesPlan(planText, text) {
+  const want = plain(text);
+  if (!want) return true;
+  if (plain(planText).includes(want)) return true;
+  const wantLines = plainLines(text);
+  if (!wantLines.length) return true;
+  const wantChars = wantLines.join('').replace(/\s+/g, '').length;
+  for (const block of planBlocks(planText)) {
+    if (block.length < wantLines.length) continue;
+    const start = block.length - wantLines.length;
+    let totalFixed = 0;
+    let ok = true;
+    for (let r = 0; r < wantLines.length; r++) {
+      const f = matchLine(block[start + r], wantLines[r], r === 0, r === wantLines.length - 1);
+      if (f < 0) { ok = false; break; }
+      totalFixed += f;
+    }
+    if (ok && totalFixed >= MIN_FIXED_CHARS && totalFixed * 2 >= wantChars) return true;
+  }
+  return false;
+}
+function shownInApprovedPlan(sessionId, cwd, transcript, text) {
+  return approvedPlans(sessionId, cwd, transcript).some((p) => matchesPlan(p, text));
 }
 // Whether this session is a run of an Orca automation: its first user record starts like an automation's
 // prompt (a slash command too). An Orca that cannot answer counts as yes: a guardrail, and no one is there
@@ -314,7 +461,7 @@ function latestHuman(records) {
   return { prompt, askAnswered, sinceInterrupt: Infinity };
 }
 
-module.exports = { chainedProdWrite, latestHuman, remoteDockerWrite, READ_INSTEAD, readHint, larkSendText, shownToUser };
+module.exports = { chainedProdWrite, latestHuman, remoteDockerWrite, READ_INSTEAD, readHint, larkSendText, shownToUser, matchesPlan };
 if (require.main !== module) return;
 
 let input = '';
@@ -334,7 +481,9 @@ process.stdin.on('end', () => {
     if (data.agent_id) process.exit(0);
     const larkText = data.transcript_path ? larkSendText(raw, data.cwd) : null;
     if (larkText !== null && !shownToUser(tailRecords(data.transcript_path), larkText) &&
-      !shownToUser(allRecords(data.transcript_path), larkText) && !automationRun(data.transcript_path)) {
+      !shownToUser(allRecords(data.transcript_path), larkText) &&
+      !shownInApprovedPlan(data.session_id, data.cwd, data.transcript_path, larkText) &&
+      !automationRun(data.transcript_path)) {
       process.stderr.write(
         'tier-c-guard: the message this command sends never appeared to the user as text: not in your replies ' +
           '(thinking, a summary the server keeps as narration, and an AskUserQuestion box are not seen) nor in ' +
