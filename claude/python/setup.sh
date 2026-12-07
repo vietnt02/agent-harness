@@ -35,7 +35,7 @@ norm() {
   esac
 }
 # GNU timeout only: Windows' own timeout.exe (System32 first on PATH) is another program, and would make every
-# probe fail, so the script would take over without asking. macOS has none: no limit there.
+# probe fail, so the script would treat the machine as having no Python and take it over. macOS has none: no limit there.
 limit=""
 timeout --version >/dev/null 2>&1 && limit="timeout 10"
 others=""

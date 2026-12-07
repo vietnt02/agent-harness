@@ -394,7 +394,7 @@ test('(a) PATH không có Python nào -> thay (wrapper / Path trong khoá thử)
   }
 }));
 
-test('(b) PATH có python3 giả khác venv, không tty -> giữ, in "Giữ Python đang có", không ghi', withCaseSandbox(({ caseDir, home, venv, regKey }) => {
+test('(b) PATH có python3 giả khác venv -> giữ, không thêm lệnh python nào, in "Giữ Python đang có", không ghi', withCaseSandbox(({ caseDir, home, venv, regKey }) => {
   const { fakeBin } = createFakePython(caseDir);
   const pathValue = [fakeBin, cleanPath].join(path.delimiter);
 
