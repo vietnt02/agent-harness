@@ -4,7 +4,8 @@
 # macOS/Linux: wrapper trong ~/.local/bin. Windows (chạy trong Git Bash): venv\Scripts có thêm
 # python3.exe và đứng đầu PATH user, trước Python cài cho riêng user và lối tắt Microsoft Store
 # (WindowsApps; Python cài cho mọi user ở PATH hệ thống vẫn đứng trước); mở lại Orca, Claude và terminal
-# để PATH mới có hiệu lực.
+# để PATH mới có hiệu lực. Cuối cùng kiểm venv import được các package, và cài poppler (cho skill pdf)
+# khi máy chưa có.
 set -eu
 dir=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 venv="${CLAUDE_PYTHON_VENV:-$HOME/.local/share/claude-python/.venv}"
@@ -41,5 +42,37 @@ case "$(uname -s)" in
       printf '#!/bin/sh\nexec "%s/bin/python3" "$@"\n' "$venv" > "$bin/$name"
       chmod +x "$bin/$name"
     done
+    ;;
+esac
+
+# Kiểm: venv import được mọi package của pyproject.toml (cùng danh sách, theo tên import).
+py="$venv/bin/python3"
+[ -x "$py" ] || py="$venv/Scripts/python.exe"
+"$py" -c 'import sys, boto3, defusedxml, lxml, openpyxl, pdf2image, pdfplumber, PIL, pypdf, dotenv, yaml; print("claude-python OK:", sys.prefix)'
+
+# Poppler: pdf2image (skill pdf) gọi pdftoppm, pdfinfo của nó. Thiếu thì cài bằng trình quản lý gói của máy.
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*)
+    # winget đưa thư mục bin của gói vào PATH user; shell đang chạy chưa thấy nó, nên tìm cả trong thư mục gói.
+    found=$(ls "$(cygpath -u "$LOCALAPPDATA")"/Microsoft/WinGet/Packages/oschwartz10612.Poppler_*/poppler-*/Library/bin/pdftoppm.exe 2>/dev/null | head -1 || true)
+    if command -v pdftoppm >/dev/null 2>&1 || [ -n "$found" ]; then
+      echo "poppler OK"
+    elif command -v winget >/dev/null 2>&1; then
+      winget install --id oschwartz10612.Poppler -e --scope user --accept-package-agreements --accept-source-agreements --disable-interactivity
+      echo "poppler: đã cài; mở lại terminal để có pdftoppm trên PATH"
+    else
+      echo "poppler thiếu: cài bằng 'winget install --id oschwartz10612.Poppler -e --scope user' rồi mở lại terminal" >&2
+    fi
+    ;;
+  Darwin)
+    if command -v pdftoppm >/dev/null 2>&1; then echo "poppler OK"
+    elif command -v brew >/dev/null 2>&1; then brew install poppler
+    else echo "poppler thiếu: cài Homebrew rồi 'brew install poppler'" >&2
+    fi
+    ;;
+  *)
+    if command -v pdftoppm >/dev/null 2>&1; then echo "poppler OK"
+    else echo "poppler thiếu: cài gói poppler-utils của bản phân phối (vd 'sudo apt install poppler-utils')" >&2
+    fi
     ;;
 esac
