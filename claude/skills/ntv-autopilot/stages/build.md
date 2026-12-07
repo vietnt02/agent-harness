@@ -27,8 +27,8 @@ Chỉ coordinator nói chuyện với user; worker chỉ hỏi coordinator (`ask
 | Việc cơ học (sweep, nhiều file giống nhau) | Worker | Agent độc lập |
 | Đọc, rà nhiều nơi | Subagent `ntv-scout` chạy nền | — |
 
-Luôn là coordinator: sửa harness (`~/.claude` và repo nguồn cài ra nó, `.claude/` hay rule agent của
-một repo), chỉ trong phiên user mở cho harness/kaizen hoặc khối gọi tên nó (gặp lỗi harness lúc làm
+Luôn là coordinator: sửa chữ Claude Code tự nạp (`~/.claude` và repo nguồn của nó, `.claude/`, rule agent
+của một repo; code harness giao worker), chỉ trong phiên user mở cho harness/kaizen hoặc khối gọi tên nó (gặp lỗi harness lúc làm
 việc khác → ghi kaizen, `ntv-kaizen`: không sửa, không PR, không hỏi mở); việc cần công cụ chỉ phiên này
 có (MCP, login); việc user chỉ đích danh Claude ("tự làm" hay lời cùng nghĩa: Claude tự viết trong phiên;
 rà chỉ đọc vẫn qua subagent, review vẫn giao theo `stages/review.md`); đổi một giá trị có sẵn, không logic mới; ghi không có cổng phía sau (Lark, n8n, DB, chạy job
@@ -156,7 +156,7 @@ vậy thành một PR/MR để pipeline chạy một lần: gộp nhánh, không
 
 - Builder là Gemini qua Antigravity (mọi model Gemini trên `agy` chung một quota: hết thì không đổi sang
   Gemini khác); Claude (worker, kongming, subagent ngoài `ntv-scout`) hay codex chỉ khi user yêu cầu, hết khối
-  đó, hay khi làm harness. Reviewer: `stages/review.md`.
+  đó, hay cho chữ Claude Code tự nạp. Reviewer: `stages/review.md`.
 - Trước mỗi lần giao (trừ `ntv-scout`) đọc quota model định dùng, ghi ở Prerequisites (sau duyệt: report); hết → hỏi user.
 - **Builder** chọn theo dấu hiệu đọc được trong spec lúc giao, không theo khó/dễ (lúc giao chưa biết):
   - `agy gemini-4-neon high` khi việc có một trong hai dấu hiệu: (1) code mới hay sửa có trạng thái
@@ -193,8 +193,8 @@ vậy thành một PR/MR để pipeline chạy một lần: gộp nhánh, không
   đọc `check`), vì worker lặp lỗi API hay đứng im thì Orca không đánh thức.
 - **Trả lời `ask` ngay.** Worker hỏi vì thiếu quyền hay credential → trả lời bằng đường đã ghi trong
   `AGENTS.md`/`docs/` của repo, không chạy hộ. Ngoại lệ: lệnh ghi production là việc của coordinator.
-  Worker báo lỗi ngoài việc → coordinator chỉ cách gỡ nếu nó chặn việc; lỗi còn để lại thành một dòng
-  `Ngoài phạm vi:` của báo cáo, user chọn mở issue hay bỏ trong ask của khối (`templates/report.md`).
+  Worker báo lỗi ngoài việc → chặn việc thì chỉ cách gỡ; ở repo khác hay cần người khác quyết: dòng
+  `Ngoài phạm vi:`, còn lại sửa trong khối.
 - **Session worker là tài sản** (~30–60k token nạp). Việc kế tiếp cụ thể cần đúng context của worker
   đó và tới trong TTL cache (codex 30 phút, Claude 1 giờ) → giao tiếp cho chính worker đó; builder của
   việc sẽ qua review luôn có việc kế tiếp (vòng sửa) → `worker-keep-open` ngay khi nhận `worker_done`
