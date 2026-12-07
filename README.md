@@ -61,7 +61,9 @@ Bộ cấu hình và harness dùng chung cho Claude Code và Antigravity (`agy`)
 
 ### Python dùng chung cho script của skill
 
-Bộ cài không chạy bước này. Làm theo thứ tự, trên Windows trong Git Bash:
+Bước tuỳ chọn, dành cho máy chưa có `python3` dùng được (máy mới, hay Windows mà `python3` chỉ là lối tắt Microsoft
+Store). Máy đã có Python thì cứ dùng Python đó: script của skill báo thiếu package nào thì cài package đó vào Python đang
+có (danh sách ở `claude/python/pyproject.toml`). Bộ cài không chạy bước này. Làm theo thứ tự, trên Windows trong Git Bash:
 1. Cài `uv` đúng bản `required-version` của `claude/python/pyproject.toml` (hiện là 0.12.14):
    - macOS/Linux: `curl -LsSf https://astral.sh/uv/0.12.14/install.sh | sh`
    - Windows (chạy được trong Git Bash hay PowerShell): `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/0.12.14/install.ps1 | iex"`
@@ -72,11 +74,13 @@ Bộ cài không chạy bước này. Làm theo thứ tự, trên Windows trong 
    ```bash
    sh ~/.claude/python/setup.sh
    ```
-   Cuối lượt chạy, script in `claude-python OK: <đường dẫn venv>`.
+   Máy đã có một `python3` chạy được (không phải venv này) thì script in đó là Python nào và hỏi trước khi thay; mặc định,
+   và khi không có người trả lời, là không thay: venv vẫn được dựng, `python3` của máy giữ nguyên. Muốn thay luôn không
+   hỏi: `sh ~/.claude/python/setup.sh --take-over`. Cuối lượt chạy, script in `claude-python OK: <đường dẫn venv>`.
 4. Mở lại Orca, Claude và terminal. Kiểm trong terminal mới: `python3 -c "import sys; print(sys.prefix)"` in đường dẫn
    venv (`~/.local/share/claude-python/.venv`).
 
-Script làm gì trên từng hệ:
+Khi thay, script làm gì trên từng hệ:
 - macOS/Linux: `python3`, `python` trong `~/.local/bin` gọi vào venv dùng chung.
 - Windows (chạy trong Git Bash): `venv\Scripts` (có thêm `python3.exe`) được đưa lên đầu PATH user, trước Python cài cho
   riêng user và lối tắt Microsoft Store (Python cài cho mọi user nằm ở PATH hệ thống, đứng trước PATH user, nên vẫn thắng);
