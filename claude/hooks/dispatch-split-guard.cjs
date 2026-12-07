@@ -412,7 +412,8 @@ process.stdin.on('end', () => {
     const { transcript_path: transcript, agent_id: agentId, tool_input: input, cwd, session_id: sessionId } = JSON.parse(raw);
     const command = String(input?.command || '');
     if (!transcript || agentId || !toWorker(command)) process.exit(0);
-    const writes = prodWrites(workerText(command, cwd));
+    const text = workerText(command, cwd);
+    const writes = prodWrites(text);
     let lines = null;
     if (writes.length) { try { lines = tailLines(transcript); } catch (_) { lines = []; } }
     let head = [];
@@ -447,7 +448,7 @@ process.stdin.on('end', () => {
       process.exit(2);
     }
     const claude = starts.segs.some((seg) => /--agent(?:\s+|=)['"]?claude\b/.test(seg) && !/\s--retry-of\b/.test(seg));
-    const unasked = claude && require('./lib/user-intent.cjs').claudeUnasked(transcript, cwd);
+    const unasked = claude && require('./lib/user-intent.cjs').claudeUnasked(transcript, cwd, text);
     if (unasked && firstTime(sessionId, 'dispatch-split-guard-claude', command)) {
       process.stderr.write(`dispatch-split-guard: ${unasked}${again(sessionId)}\n`);
       process.exit(2);

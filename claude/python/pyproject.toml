@@ -1,23 +1,11 @@
-# Python dùng chung, tuỳ chọn (`python3` trong ~/.local/bin; Windows: venv\Scripts đầu PATH user, khi máy chọn dùng nó), cho script của skill và lệnh chạy lẻ.
-# Chỉ giữ package mà script của skill import; code của một repo dùng venv của repo đó (`uv run`).
-# Thêm package: sửa danh sách dưới đây trong repo agent-harness, `uv lock`, rồi chạy `sh setup.sh`.
+# Python dùng chung, tuỳ chọn (`python3` trong ~/.local/bin; Windows: venv\Scripts đầu PATH user, khi máy chọn dùng nó):
+# chỉ là Python 3.12 do uv quản; harness không cài package cho skill ngoài.
+# Script tự viết khai báo phụ thuộc theo PEP 723 và chạy bằng `uv run`; code của một repo dùng venv của repo đó (`uv run`).
 [project]
 name = "claude-python"
 version = "0"
 requires-python = "==3.12.*"
-dependencies = [
-    "boto3",          # skill amazon-bedrock, aws-observability, launch-with-aws
-    "defusedxml",     # skill docx, xlsx, pptx (office/validate.py)
-    "lxml",           # skill docx, xlsx, pptx
-    "openpyxl",       # skill xlsx
-    "pdf2image",      # skill pdf
-    "pdfplumber",     # skill pdf
-    "pillow",         # skill pdf
-    "pypdf",          # skill pdf
-    "python-dotenv",  # ~/.claude/scripts/resolve_env.py (có fallback khi thiếu)
-    "python-pptx",    # skill pptx (scripts/slide_text.py)
-    "pyyaml",         # skill skill-creator
-]
+dependencies = []
 
 [tool.uv]
 package = false
