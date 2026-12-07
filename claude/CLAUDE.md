@@ -86,7 +86,7 @@ answer, no plan approved: only answered (reads aside) till my go-on, even one na
 
 **Fixes need no ask**: whatever makes the open block's output do what was approved (a bug, a doc
 the change made wrong, a gap found after merge, the step that makes it reach users). A known defect
-in what it changes: fixed too; elsewhere: a `Ngoài phạm vi:` line, put in the block's ask (issue?), left unless it
+in what it changes: fixed in it; elsewhere or another's call: a `Ngoài phạm vi:` line, put in the block's ask (issue?), left unless it
 blocks this (`~/.claude`: `ntv-kaizen`; worker: its coordinator; bot: `ntv-autopilot`); never bare. A **new branch goes
 in its own worktree** from `origin/<base>`, never `git checkout`/`switch` in my checkout.
 
