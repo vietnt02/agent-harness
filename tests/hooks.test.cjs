@@ -2190,6 +2190,12 @@ test('user-intent isApproval: approval read clause by clause; a stop, a negated 
   for (const t of ['chạy nhầm repo rồi, đừng merge', 'chạy nhầm repo rồi', 'chạy sai rồi, dừng lại', 'ok nhưng đừng merge', 'chạy job hôm qua bị lỗi',
     'chưa làm gì cả, cứ tổng hợp lại đã', 'đã đồng ý hay không đâu???????', 'cho tôi câu lệnh để tôi chạy, đừng để placeholder như thế',
     'chưa rõ thì phải hỏi tôi confirm, chưa gì đã merge rồi']) assert.equal(isApproval(t), false, t);
+  // "chạy" alone approves only as the first clause; a report ending in it does not.
+  for (const t of ['job đỏ, tôi sửa tay rồi chạy', 'hôm qua tôi tải về rồi chạy', 'tôi đã build và chạy']) assert.equal(isApproval(t), false, t);
+  // A stop or drop word, a negation two words from the verb, or a failure reported cancels an "ok".
+  for (const t of ['ok dừng lại', 'ok huỷ đi', 'ok khoan đã', 'ok để sau', 'ok thôi khỏi merge', 'ok bỏ đi, tôi cũng chưa thấy nó cần thiết',
+    'ok nhưng đừng tự ý merge', 'ok, không cần phải merge', 'merge bị conflict rồi', 'triển khai bị lỗi rồi']) assert.equal(isApproval(t), false, t);
+  for (const t of ['rồi merge đi', 'giờ merge đi', 'thế làm đi', 'oke làm đi', 'ok sửa sai đi']) assert.equal(isApproval(t), true, t);
 });
 
 test('tier-c-guard: right after an interrupt, a correction that names an approval word still stops a tier-C step', () => {
