@@ -17,10 +17,12 @@
  * narration (Orca reads no narration marker and folds it too), so no way of writing it is sure to
  * show; an option's description always shows in full. The hold asks for one step: copy the context
  * into the first option's description and send the ask again: the resend passes, its options changed or not
- * (said once per question text). Also held once, long descriptions or not: an ask in a turn that ran
- * tools since the user's message (an investigation) while no text of that turn opens with a `#` heading
- * (communication-style.md § Format: the answer comes before its ask); option descriptions that carry
- * only the proposal let the user be asked to decide before seeing the cause. Fails open on any error.
+ * (said once per question text). Reminded once, never held: an ask in a turn that ran tools since the
+ * user's message (an investigation) while no text of that turn opens with a `#` heading
+ * (communication-style.md § Format: the answer comes before its ask). Known limit: the server can store
+ * text written before a tool call as a narration thinking block, rewritten and without its `#`, and the
+ * hook cannot tell whether Orca folded it, so a hold here only made the same ask be sent again; the
+ * reminder reaches the model after the ask is shown and serves the next one. Fails open on any error.
  */
 'use strict';
 
@@ -160,10 +162,10 @@ function turnShape(records) {
 }
 
 const NO_ANSWER =
-  'ask-format-guard: this turn ran tools since the user\'s message, but none of its text opens with a `#` ' +
-  'heading, so the user has not seen the answer (what you found, its cause, the evidence) before being asked ' +
-  'to decide (communication-style.md § Format). Write the answer first (a `#` heading, the conclusion, the ' +
-  'evidence), then send this ask again.';
+  'ask-format-guard: this turn ran tools since the user\'s message, and no text of it the hook can read opens ' +
+  'with a `#` heading (text before a tool call may be stored as narration, so this can be a miss). If the user ' +
+  'has not seen the answer (what you found, its cause, the evidence) before this ask, give it next, and put what ' +
+  'decides the ask in its options\' descriptions (communication-style.md § Format).';
 
 module.exports = { runOnQuestions, hasContext, envMs, describedAsk, turnShape };
 if (require.main !== module) return;
@@ -182,17 +184,15 @@ process.stdin.on('end', () => {
     }
     const qText = (input.tool_input?.questions || []).map((q) => String(q?.question || '')).join('\n');
     const records = input.transcript_path ? settledRecords(input.transcript_path, input.tool_use_id) : null;
-    if (records) {
-      const shape = turnShape(records);
-      if (shape.ranTools && !shape.answered && firstTime(input.session_id, 'ask-format-guard-answer', qText)) {
-        process.stderr.write(`${NO_ANSWER}${input.session_id ? ' Said once: the same ask sent again passes.' : ''}\n`);
-        process.exit(2);
-      }
-    }
     if (records && !describedAsk(input.tool_input) && !hasContext(records, input.tool_use_id) &&
-      firstTime(input.session_id, 'ask-format-guard-context', (input.tool_input?.questions || []).map((q) => String(q?.question || '')).join('\n'))) {
+      firstTime(input.session_id, 'ask-format-guard-context', qText)) {
       process.stderr.write(`${NO_CONTEXT}${input.session_id ? ' Said once: the same ask sent again passes.' : ''}\n`);
       process.exit(2);
+    }
+    // Only an ask that goes through is reminded, so a hold above never spends the reminder.
+    const shape = records ? turnShape(records) : null;
+    if (shape && shape.ranTools && !shape.answered && firstTime(input.session_id, 'ask-format-guard-answer', qText)) {
+      process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: NO_ANSWER } }));
     }
   } catch (_) { /* fail-open */ }
   process.exit(0);
