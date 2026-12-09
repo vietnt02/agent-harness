@@ -108,3 +108,28 @@ test('worker-start-receipt: commands printed for a paired-server worker carry --
   assert.match(released, /worker-list --environment tebo-vietnt --json/);
   assert.match(released, /worker-show --environment tebo-vietnt --dispatch <id>/);
 });
+
+test('ask-format-guard: a turn that ran tools with no readable `#` answer is reminded once, never held', () => {
+  const { spawnSync } = require('child_process');
+  const fs = require('fs');
+  const os = require('os');
+  const path = require('path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'afg-remind-'));
+  const t = path.join(dir, 't.jsonl');
+  const recs = [user('sao task này vẫn ở todo nhỉ'), said([{ type: 'tool_use', id: 't1', name: 'Bash' }]), result('t1'),
+    said([{ type: 'thinking', thinking: 'narration rewritten' }]), said([{ type: 'tool_use', id: 'q1', name: 'AskUserQuestion' }])];
+  fs.writeFileSync(t, recs.map((r) => JSON.stringify(r)).join('\n') + '\n');
+  const sid = `afg-remind-${process.pid}-${Date.now()}`;
+  const run = () => spawnSync(process.execPath, [path.join(__dirname, '..', 'claude', 'hooks', 'ask-format-guard.cjs')], {
+    encoding: 'utf8', env: { ...process.env, ASK_GUARD_WAIT_MS: '0' }, input: JSON.stringify({ tool_name: 'AskUserQuestion', session_id: sid,
+      transcript_path: t, tool_use_id: 'q1', tool_input: { questions: [{ question: 'Sửa cổng này không?', options: [{ label: 'Sửa', description: 'x'.repeat(130) }] }] } }) });
+  try {
+    const first = run();
+    assert.equal(first.status, 0, first.stderr);
+    assert.match(first.stdout, /additionalContext/);
+    assert.match(first.stdout, /narration/);
+    assert.equal(run().stdout, '', 'said once');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
