@@ -47,7 +47,7 @@ input, a query plan on real data, a recorded-reply refresh) and the PR/MR carrie
 counts, pass/fail, record IDs, never row data. A check that costs money or spends a vendor's quota
 follows `CLAUDE.md` § Verification and claims: planned under one ceiling and approved, never run
 ad hoc. A repo with no such check for that layer: that layer is `CHƯA kiểm` in the report and the
-PR/MR names the missing check; it is never reported green.
+PR/MR names the missing check; it is never reported green, and never merged to production.
 
 A test is only a test, the suite and the reality check alike: it runs in an isolated environment,
 with its own copy of every state the live system reads (its ledger, lock, cursor, config), never

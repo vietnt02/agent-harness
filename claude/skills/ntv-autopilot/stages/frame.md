@@ -30,5 +30,6 @@ about a technical choice. Stop when you can predict his reaction to the finished
 
 Restate as: problem, exact requirements, goals, done means (observable end states, cleanup
 included), non-goals, constraints. Show the end state inline (a Mermaid diagram, a text mockup,
-a before/after table), labelled as proposed. Its confirmation is the final gate's (`stages/design.md` § 7), not
+a before/after), labelled as proposed; a mockup is feedback, sent with no ask; when
+chốt, the Hợp đồng đầu ra. Its confirmation is the final gate's (`stages/design.md` § 7), not
 a separate ask; a reply saying it is not quite right returns to step 3.

@@ -67,9 +67,13 @@ the loop this stops.
    repo and every line it prints, each with its fix or why it stays), `## Câu chưa chốt` (what the
    decision leaves open).
    The final report says how many files were written, or that the transcript held none.
+   A session that dispatched workers, a kaizen session too, writes `~/Desktop/kaizen-<yymmdd>-danh-gia-worker-<session id first 8>.md`,
+   read from the transcript and `worker-list`: per worker its model and effort, its answers to the
+   builder checklist (`ntv-autopilot` `stages/build.md` § 2), review rounds until it passed, and the
+   kind of each finding (wrong logic, missed edge case, off the spec). It is data, not a mistake, and adds nothing to `counts.md`.
 4. Never offer to apply a kaizen; Viet opens a session for that. A harness defect met during other
    work gets no fix, PR or ask to open one in that session.
-5. In a kaizen session no file is written: what step 2 would file, met there, is fixed in that
+5. In a kaizen session no kaizen file is written: what step 2 would file, met there, is fixed in that
    session, with no ask (anything else only in the task's output, step 1), once the topic at
    hand closes (Viet opened the session for this; a new file costs him another session).
 
@@ -110,6 +114,8 @@ the loop this stops.
   or Viet's setup in `~/.claude/knowledge/`, a skill only what holds on any machine;
   `tests/skills-generic.test.cjs` fails on the common marks (a home or app-data path, an Orca ID, a
   dated event, a numbered issue link, a name from the local denylist in `~/.claude/knowledge/`).
+- A worker evaluation file: add its counts to `ntv-autopilot` `adapters/models/<model>.md` (`source:`,
+  what it did well or badly), then delete it; a change to the builder checklist is proposed to Viet with those counts.
 - Check each fix at its own layer (a hook: fixtures that hit and miss), then delete that kaizen
   file. Only counts are kept: each incident adds one to its stage or field in `counts.md` (no story,
   no date); a second incident on the same stage or field redesigns that stage

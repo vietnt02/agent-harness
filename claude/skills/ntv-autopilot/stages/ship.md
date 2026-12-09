@@ -2,7 +2,8 @@
 
 **Merge và production** (§ Ship, dưới): coordinator đọc toàn bộ diff từ lần đọc trước tới
 đúng SHA sẽ merge và chạy check của repo trên SHA đó. "Đã deploy/đã ghi" chỉ nhận khi đọc lại đích
-(n8n: workflow trên instance; DAG: trạng thái task). Lệnh ghi production không giao worker (`stages/build.md` § 1).
+(n8n: workflow trên instance; DAG: trạng thái task). Còn `CHƯA kiểm` về hành vi chạy trên production: không
+merge, kiểm thật trước hay hỏi user. Lệnh ghi production không giao worker.
 
 **Gate và ship theo đợt** (repo mà push lên nhánh chính chạy pipeline, có deploy hay không; `lessons.md`):
 
