@@ -34,7 +34,13 @@
  * ("Introducing …") prints `blocked-prompt intro` — both outside every --ok/--wait list so the watch ends
  * (`--once` at once, the loop after two such checks), without sending keys.
  *
- *   node ~/.claude/scripts/worker-stall.cjs --dispatch <ctx_id> [--idle-min 10] [--api-errors 3] [--ask-max 60] [--model <slug> [--effort <e>]]
+ * With --environment <server>, the worker runs on a paired Orca: every orca call reads that server, and
+ * its worktree is on the other machine, so instead of file times the worker runs while its newest message
+ * or its terminal tail changed within --idle-min (`running said=<n>m`, `running tail=<n>m`; the tail is
+ * remembered beside the cursor), else `stale idle>`. A terminal that repaints (a spinner, a clock in a TUI)
+ * keeps the tail changing, so a stuck worker with one still reads `running`; a chat worker's tail is its
+ * transcript and holds still.
+ *   node ~/.claude/scripts/worker-stall.cjs --dispatch <ctx_id> [--environment <server>] [--idle-min 10] [--api-errors 3] [--ask-max 60] [--model <slug> [--effort <e>]]
  */
 'use strict';
 const fs = require('fs');
@@ -52,15 +58,17 @@ const NO_TRANSCRIPT = /transcript_required|provider_unsupported|session_not_repo
 const AGY_CONVERSATIONS = path.join(os.homedir(), '.gemini', 'antigravity-cli', 'conversations');
 
 function args(argv) {
-  const out = { dispatch: '', idle: 10, errors: 3, askMax: 60, model: '', effort: '' };
+  const out = { dispatch: '', idle: 10, errors: 3, askMax: 60, model: '', effort: '', env: '' };
   for (let i = 0; i < argv.length; i++) {
     const v = argv[i + 1];
-    if (argv[i] === '--dispatch') { out.dispatch = v || ''; i++; } else if (argv[i] === '--idle-min') { out.idle = Number(v); i++; } else if (argv[i] === '--api-errors') { out.errors = Number(v); i++; } else if (argv[i] === '--ask-max') { out.askMax = Number(v); i++; } else if (argv[i] === '--model') { out.model = v || ''; i++; } else if (argv[i] === '--effort') { out.effort = v || ''; i++; } else if (argv[i] === '-h' || argv[i] === '--help') { out.help = true; } else { out.bad = argv[i]; }
+    if (argv[i] === '--dispatch') { out.dispatch = v || ''; i++; } else if (argv[i] === '--idle-min') { out.idle = Number(v); i++; } else if (argv[i] === '--api-errors') { out.errors = Number(v); i++; } else if (argv[i] === '--ask-max') { out.askMax = Number(v); i++; } else if (argv[i] === '--model') { out.model = v || ''; i++; } else if (argv[i] === '--effort') { out.effort = v || ''; i++; } else if (argv[i] === '--environment') { if (!v || v.startsWith('-')) out.bad = argv[i]; else out.env = v; i++; } else if (argv[i] === '-h' || argv[i] === '--help') { out.help = true; } else { out.bad = argv[i]; }
   }
   return out;
 }
 
-const orca = (a) => JSON.parse(execFileSync('orca', a, { encoding: 'utf8', timeout: 30000, stdio: ['ignore', 'pipe', 'pipe'] }));
+// `--environment <server>` appended to every orca call when the worker runs on a paired Orca.
+const WHERE = [];
+const orca = (a) => JSON.parse(execFileSync('orca', [...a, ...WHERE], { encoding: 'utf8', timeout: 30000, stdio: ['ignore', 'pipe', 'pipe'] }));
 
 // The text of the blocks a worker message carries (its words, tool output), never a user message.
 function workerText(m) {
@@ -111,9 +119,18 @@ function newErrors(dispatch, read = (a) => orca(a), stateDir = path.join(os.tmpd
     if (next) cursor = next;
     if (!t.limited || !msgs.length || !moved) break;
   }
-  fs.mkdirSync(stateDir, { recursive: true });
-  fs.writeFileSync(file, JSON.stringify({ cursor, waiting, last }));
+  writeAtomic(stateDir, file, JSON.stringify({ cursor, waiting, last }));
   return count;
+}
+
+// A state file written whole (temp + rename): a reader never sees half of it, even with two watches on one dispatch.
+function writeAtomic(dir, file, text) {
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    const tmp = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, text);
+    fs.renameSync(tmp, file);
+  } catch (_) { /* judged again next run */ }
 }
 
 // How long after a worktree's birth its checkout may still be writing files.
@@ -251,7 +268,7 @@ function blockedPrompt(text) {
 function readTerm(terminal, deps = {}) {
   if (!terminal) return '';
   try {
-    return String((deps.readTerminal || ((h) => execFileSync('orca', ['terminal', 'read', '--terminal', h],
+    return String((deps.readTerminal || ((h) => execFileSync('orca', ['terminal', 'read', '--terminal', h, ...WHERE],
       { encoding: 'utf8', timeout: 30000, stdio: ['ignore', 'pipe', 'ignore'] })))(terminal) || '');
   } catch (_) { return ''; }
 }
@@ -299,6 +316,7 @@ function status(o, deps = {}) {
     terminal = true;
   }
   if (errors >= o.errors) return `stale api-errors=${errors} state=${state}`;
+  if (o.env && o.env !== 'local') return remoteStatus(o, state, termText, deps);
   const workspace = String(r.workspace || '').split('::').pop();
   if (!workspace || !fs.existsSync(workspace)) throw new Error(`no worktree on disk for ${o.dispatch} (state=${state})`);
   const now = deps.now || Date.now();
@@ -328,15 +346,44 @@ function status(o, deps = {}) {
   return `stale idle>${o.idle}m${step}${(deps.heldBy || heldBy)(workspace)} state=${state}`;
 }
 
-module.exports = { args, status, bannerOf, blockedPrompt, modelCheck, newErrors, waitingAsk, lastMessage, workerText, changedSince, agyLastStep, heldBy, minutesOf, API_ERROR, ASK_SENT };
+// A worker on a paired Orca: no file times to read, so its newest message and its terminal tail decide.
+function remoteStatus(o, state, termText, deps = {}) {
+  const now = deps.now || Date.now();
+  const cutoff = now - o.idle * 60000;
+  const since = (deps.waitingAsk || waitingAsk)(o.dispatch);
+  if (since) {
+    const mins = Math.floor((now - since) / 60000);
+    const max = o.askMax || 60;
+    return mins >= max ? `stale ask-unanswered>${max}m state=${state}` : `running waiting-coordinator ${mins}m state=${state}`;
+  }
+  const said = (deps.lastMessage || lastMessage)(o.dispatch);
+  // The tail is remembered on every run, so it counts from when it last changed, not from when the
+  // messages went quiet; a tail first seen is dated by the newest message (it may be as old as that).
+  const stateDir = deps.stateDir || path.join(os.tmpdir(), 'claude-worker-stall');
+  const file = path.join(stateDir, `${o.dispatch.replace(/[^\w-]/g, '_')}.tail`);
+  const tail = String(termText || '').split('\n').filter((l) => l.trim()).slice(-TAIL_LINES).join('\n');
+  let seen = {};
+  try { seen = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { /* first run */ }
+  let at = Number(seen.at) || 0;
+  if (tail && tail !== seen.tail) {
+    at = seen.tail === undefined ? (said || now) : now;
+    writeAtomic(stateDir, file, JSON.stringify({ tail, at }));
+  }
+  if (said >= cutoff) return `running said=${Math.max(0, Math.floor((now - said) / 60000))}m state=${state}`;
+  if (at >= cutoff) return `running tail=${Math.max(0, Math.floor((now - at) / 60000))}m state=${state}`;
+  return `stale idle>${o.idle}m state=${state}`;
+}
+
+module.exports = { args, status, remoteStatus, bannerOf, blockedPrompt, modelCheck, newErrors, waitingAsk, lastMessage, workerText, changedSince, agyLastStep, heldBy, minutesOf, API_ERROR, ASK_SENT };
 if (require.main !== module) return;
 
 const o = args(process.argv.slice(2));
 if (o.help) { process.stdout.write(fs.readFileSync(__filename, 'utf8').split('*/')[0]); process.exit(0); }
 if (o.bad || !o.dispatch || !(o.idle > 0) || !(o.errors > 0) || !(o.askMax > 0)) {
-  process.stderr.write('usage: worker-stall.cjs --dispatch <ctx_id> [--idle-min <minutes > 0>] [--api-errors <n > 0>] [--ask-max <minutes > 0>] [--model <slug> [--effort <e>]]\n');
+  process.stderr.write('usage: worker-stall.cjs --dispatch <ctx_id> [--environment <server>] [--idle-min <minutes > 0>] [--api-errors <n > 0>] [--ask-max <minutes > 0>] [--model <slug> [--effort <e>]]\n');
   process.exit(2);
 }
+if (o.env && o.env !== 'local') WHERE.push('--environment', o.env);
 try {
   process.stdout.write(`${status(o)}\n`);
 } catch (e) {
