@@ -1,26 +1,26 @@
 # Review: độc lập và nghiệm thu
 
-**Review.** Logic, skill hay rule coordinator tự viết hay sửa, ở mọi cỡ; diff logic của worker từ 30 dòng (trừ test, doc,
+**Review.** Logic, skill hay rule coordinator tự viết hay sửa, trừ thay đổi dưới 30 dòng (không tính test,
+CSS thuần) ngoài đường nhạy cảm, có bằng chứng đúng tầng (ảnh; test đỏ rồi xanh), ghi ở report; diff logic của worker từ 30 dòng (trừ test, doc,
 lockfile), dưới mức đó coordinator chấm vì không phải tác giả; hoặc task chạm tiền, thư gửi khách, dữ
 liệu người khác đọc, UI hay BI → có reviewer trước khi merge (`CLAUDE.md` § Delegation: logic, skill, rule không do
 tác giả chấm).
 
 - **Độc lập là bắt buộc:** context mới, không phải phiên của tác giả hay fork của nó; nhận diff, Scope,
   mục Nghiệm thu và các câu hỏi cố định, không nhận hội thoại, lập luận hay báo cáo của tác giả; brief
-  không gợi kết luận.
+  không gợi kết luận; chạy trên checkout detached riêng ở đúng SHA (`git worktree add --detach`), không
+  trên worktree của tác giả. User còn chỉnh: một lượt gom khi user chốt.
 - **Một worker độc lập mỗi PR** (gộp review và nghiệm thu): worker build → reviewer đọc diff, coordinator
   (không phải tác giả) chạy các bước nghiệm thu; coordinator build → một worker vừa đọc diff vừa chạy
   nghiệm thu.
-- **Model theo mức, khác dòng với tác giả, theo quota lúc giao:** mặc định agy `gemini-4-hydrogen` hay
-  Codex `gpt-6.1-terra`; đường nhạy cảm, xét theo thứ diff đổi chứ không theo mảng dữ liệu của job (cách
-  tính hay ghi tiền, quyền truy cập, dữ liệu riêng tư, migration, tin gửi khách; chỉ đổi phạm vi đọc của
-  một job tiền là mức thường) agy `gemini-4-neon` hay Codex `gpt-6.2-sol`. Trong mỗi mức, model khác dòng với tác giả còn
-  quota; cả hai đều khác dòng và còn quota ngang nhau (chênh không quá 20 điểm phần trăm, hay một bên
-  không đọc được) → agy. Không model nào còn quota → hỏi user (`stages/build.md` § 2). Agent có cài hay không: `orca agent installed`, không theo file knowledge. Đọc quota: agy
-  `MSYS_NO_PATHCONV=1 agy -p "/usage"` (dòng `Gemini Models`; biến này giữ `/usage` khỏi bị Git Bash đổi
-  thành đường dẫn); Codex `rate_limits` (`primary` 5 giờ và `secondary` tuần: `used_percent`, `resets_at`)
-  ở log phiên mới nhất dưới `~/.codex/sessions/` (log không ghi số lượt reset tài khoản còn lại: mỗi cửa sổ
-  `used_percent` dưới 100 là còn quota, kể cả khi thấp); không đọc được thì giao, gặp lỗi hết quota thì chuyển model kế.
+- **Model theo mức và quota lúc giao, không bắt buộc khác dòng với tác giả:** mặc định agy
+  `gemini-4-hydrogen` hay Codex `gpt-6.1-terra`; đường nhạy cảm, xét theo thứ diff đổi (cách tính hay ghi
+  tiền, quyền truy cập, dữ liệu riêng tư, migration, tin gửi khách, SQL ghi dữ liệu người khác đọc; chỉ
+  đổi phạm vi đọc của một job tiền là mức thường) agy `gemini-4-neon`, hết quota thì Codex terra;
+  `gpt-sol` không dùng. Không model nào còn quota → hỏi user (`stages/build.md` § 2). Agent có cài hay không: `orca agent installed`, không theo file knowledge. Đọc quota: agy
+  `MSYS_NO_PATHCONV=1 agy -p "/usage"` (dòng `Gemini Models`; biến giữ `/usage` khỏi Git Bash); Codex `rate_limits` (`primary` 5 giờ và `secondary` tuần: `used_percent`, `resets_at`)
+  ở log phiên mới nhất dưới `~/.codex/sessions/` (mỗi cửa sổ `used_percent` dưới 100 là còn
+  quota); không đọc được thì giao, hết quota thì chuyển model kế.
   Đổi theo quota làm luôn, ghi vào report. Effort high ở mọi model, mọi vòng.
 - **Chữ Claude Code tự nạp** ở `agent-harness`: `CLAUDE.md`, `rules/`, skill, câu
   nhắc hook gửi agent, dù ai viết: reviewer là Claude subagent `general-purpose` context mới, effort high —
@@ -43,7 +43,7 @@ yêu cầu; kiểm lại lần đỏ của test mới trên code chưa sửa, đ
 (`ntv-test` § 2); vòng 2 là reviewer mới cùng mức model (`worker-start`, không gửi vào reviewer cũ: lượt
 dùng lại gửi lại cả hội thoại vòng 1 và dễ xác nhận chính finding của nó), nhận danh sách finding và bản
 sửa, không nhận lập luận vòng 1; bản sửa do worker viết, dưới 30 dòng, ngoài đường nhạy cảm thì coordinator
-tự kiểm vòng 2 (bản sửa coordinator viết luôn có reviewer).
+tự kiểm vòng 2.
 Vòng 2 chỉ đọc bản sửa (diff từ SHA vòng 1 tới SHA mới, cộng chỗ đọc hay ghi giá trị
 mà bản sửa đổi), trả lời mỗi finding đã sửa đúng chưa và bản sửa có làm sai chỗ nó chạm không (các câu
 hỏi cố định chỉ hỏi lại khi bản sửa chạm tới chúng), chỉ liệt kê lỗi chặn merge. Coordinator quyết từng

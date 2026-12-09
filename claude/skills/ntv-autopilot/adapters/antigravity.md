@@ -11,7 +11,7 @@
 ## Chọn model và Spawn Worker
 
 - **Phân vai (`stages/build.md` § 2, `stages/review.md`):**
-  - Builder: `gemini-4-neon` hay `gemini-4-hydrogen` (`--effort high`) theo dấu hiệu trong spec (`stages/build.md` § 2 **Chọn model**); Reviewer khi chọn agy (`stages/review.md`): mặc định `gemini-4-hydrogen`, đường nhạy cảm `gemini-4-neon`. `gemini-4-carbon`, `gemini-4-argon` làm builder hay reviewer chỉ khi user chỉ định. Mọi model Gemini chung một quota (`MSYS_NO_PATHCONV=1 agy -p "/usage"`).
+  - Builder: `gemini-4-neon` hay `gemini-4-hydrogen` (`--effort high`) theo checklist ở `stages/build.md` § 2 **Chọn model**; Reviewer khi chọn agy (`stages/review.md`): mặc định `gemini-4-hydrogen`, đường nhạy cảm `gemini-4-neon`. `gemini-4-carbon`, `gemini-4-argon` làm builder hay reviewer chỉ khi user chỉ định. Mọi model Gemini chung một quota (`MSYS_NO_PATHCONV=1 agy -p "/usage"`).
   - Coordinator (khi user mở trực tiếp): `gemini-4-argon` (`--effort high`).
   - Không dùng model Claude qua `agy`. Luôn ghi kèm tên agent (`agy gemini-4-hydrogen high`) trong manifest, spec và báo cáo.
 - **Truyền đủ `--model` và `--effort`** (`orca orchestration worker-start --agent antigravity --model <slug trần> --effort <mức>`): bỏ trống `--model` sẽ lấy model của Coordinator.

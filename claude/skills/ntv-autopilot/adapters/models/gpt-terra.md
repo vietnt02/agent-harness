@@ -11,7 +11,7 @@ source: catalog Codex (`gpt-6.1-terra`, context 500K) + 11 lượt review MR ở
 
 # gpt-terra
 
-Làm **reviewer** mặc định khi chọn Codex (`stages/review.md`); đường nhạy cảm là `gpt-sol`. Không làm builder
+Làm **reviewer** khi chọn Codex, mọi mức kể cả đường nhạy cảm (`stages/review.md`; `gpt-sol` không dùng). Không làm builder
 trừ khi user chỉ định. Spawn: `--agent codex --model <slug> --effort high` (`~/.codex/models_cache.json`).
 
 ## Giao gì / Không giao gì

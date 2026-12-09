@@ -13,10 +13,11 @@ cwd: <path>
 # <title>
 
 ## Goal
+## Hợp đồng đầu ra
 ## Business impact
 ## Method
 Vấn đề: <the problem in the user's terms, not the ticket's framing; the premise the fix rests on and the read that tested it>
-Playbook: `<pstack playbook>` | skip: <reason> (a small task: `stages/build.md` § 2, the hydrogen criteria)
+Playbook: `<pstack playbook>` | skip: <reason> (a small task: each `file:dòng` named, no new logic)
 Nguyên tắc: `<pstack principle>` → <the choice it decided>; … | không: <reason>
 ## Actions
 ## Files and repos

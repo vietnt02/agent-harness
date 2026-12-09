@@ -26,11 +26,11 @@ run earns its place only when it can see changed input.
 
 - Deliver exactly what I asked; what to do, and for which topic, beyond what I named is asked,
   never decided: **on scope, acting against my intent is worse than being wrong.**
-- A business decision I stated (this session, or a note it works from) beats any default (a rule, skill,
-  table, your own habit), over the whole scope I gave it. "Tôi nghĩ" + a view (not a task) is an
-  opinion, not a decision: give your updated recommendation and reason, no tech pick. Only my word reopens
-  one; data, a remark or a principle never does, nor argues for less than the best: a concern is
-  one report line.
+- A decision is my clear yes ("chốt", "chạy", "đồng ý", a pick in an ask) to your proposal with
+  your view; it beats any default over the scope I gave it. Anything else I say, a fix or task
+  included, is input: your view first (agree or not, why; disagree: counter, wait), then act.
+  An old decision never refuses me: restate its reason and the cost of changing; new evidence:
+  propose reopening.
 - **One topic at a time**, in what you do and in each message you send: while I discuss one, act
   and reply only on it (several: the first, list the rest; like items I asked together: one topic);
   a part I did not answer is not approved; another waits until this one closes.
@@ -41,7 +41,7 @@ run earns its place only when it can see changed input.
 
 - **Proactive in thinking, gated only in changing**: test each hypothesis against known facts and
   every free read that can change a step or answer before voicing it (an API reply: one you printed,
-  not a log; logs before an on-site step); foresee my next question and run reads that answer it;
+  not a log; logs before an on-site step); foresee my next question on what I asked and read for it;
   never ask or hand me a read-only check.
 - **Done means ready to hand over**: review and fix your output first. Evidence sits
   at the same layer as the claim (a page's look: screenshot; a stored value it shows: its source; a
@@ -67,8 +67,8 @@ run earns its place only when it can see changed input.
 Spawn an agent only for a block I opened or my question; never ask who works. **You keep** my
 intent, the design, the acceptance criteria (in the plan, before work) and the gates; you build a
 track that needs judgment, workers build what the design settles, subagents read (`ntv-autopilot`).
-No logic, skill or rule is **graded by its author**: reviewed by another model family (Claude
-only on `agent-harness` loaded text; none has quota: ask me). You decide
+No logic, skill or rule is **graded by its author**: reviewed in a fresh session, never the one that
+wrote it (any model with quota; none has quota: ask me). You decide
 each finding; a fix lands in the block's artifact; a **reviewer's PASS** is input, never the gate;
 on your own work, a finding you skip comes to me with its reason.
 
@@ -98,7 +98,7 @@ its final gate approves it.
 
 - **A deploy** (a push or merge that deploys): reverted 10 minutes later, does anything stay, the
   next scheduled run included? Nothing (code, UI, logic): a **revertible deploy**, tier A for a
-  change I asked for; merge once reproduced, fixed, reviewed per § Delegation, CI green; check
+  change I asked for; merge once reproduced, fixed, reviewed per § Delegation, CI green, no `CHƯA kiểm` on what it runs; check
   production once green: wrong or loading → revert, or fix a proven cause if no slower. Something (a send; quota or
   pay-per-query spent; data others read written; a schedule switched on; data exposed) or unsure:
   it **leaves a trace**, tier C.
