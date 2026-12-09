@@ -10,9 +10,33 @@ const fs = require('fs');
 // without a priority (`[HIGH]`) or a type.
 const ORCA_MESSAGE = /^─+ From: \S+ \(\S+\)/;
 
-// Approval words, a message that is only "chạy" or "chạy đi/luôn/plan" (CLAUDE.md § Scope; "chạy nhầm repo rồi" reports, it approves nothing), or a bare numbered answer ("1 2 3") to an ask.
-const DECISION_RE =
-  /^[\s\d,]+$|^\s*(?:ok\s+)?chạy(?:\s+(?:đi|luôn|tiếp|plan|autopilot))?\s*[.!]*\s*$|(^|[^\p{L}])(ok|okay|duyệt|chốt|đồng ý|làm hết|làm luôn|làm đi|làm tiếp|chạy đi|triển khai|merge|follow deploy|approved?)(?=$|[^\p{L}])/iu;
+// Whether the user's words approve (CLAUDE.md § Scope: a decision is a clear word). Read clause by
+// clause: some clause opens with an approval word ("chạy" alone only as the message's first clause,
+// so "tôi sửa tay rồi chạy" reports), and no clause stops the work: a stop or drop word ("dừng",
+// "huỷ", "khoan", "để sau", "bỏ đi", "chưa cần"), a negation of a work verb within two words ("đừng
+// merge", "không cần phải merge"), or a mistake reported with one ("chạy nhầm repo", "merge bị lỗi").
+// A negation about something else ("… mà tôi không nắm được") cancels nothing. A bare numbered answer
+// ("1 2 3") approves. Read narrow: asking once more costs less than a tier-C step run by mistake.
+// A dot or colon ends a clause only before a space or the end, so a link stays whole.
+const CLAUSE = /[!,;\n]+|[.:]+(?=\s|$)|\s(?:rồi|nhưng|mà|và|xong|sau đó|then|but|and)\s/iu;
+const LEAD = String.raw`^(?:https?:\/\/\S+\s+)?(?:(?:ok|oke|okay|yeah|ừ|thì|giờ thì|cứ|vậy|bạn)\s+)*`;
+const OPENS_APPROVAL = new RegExp(`${LEAD}(?:(?:ok|oke|okay|duyệt|chốt|đồng ý|làm hết|làm luôn|làm đi|làm tiếp|xử luôn|xử đi|triển khai|merge|follow deploy|approved?)(?=$|[^\\p{L}])|chạy\\s+(?:đi|luôn|tiếp|plan|autopilot)$)`, 'iu');
+// "chạy" with nothing after it approves only as the first clause ("tôi sửa tay rồi chạy" reports).
+const ONLY_RUN = new RegExp(`${LEAD}chạy$`, 'iu');
+const VERB = '(?:chạy|làm|sửa|fix|triển khai|merge|deploy|push|đẩy|xoá|xóa|giao|tạo|thêm|cài|mở|unpause|backfill|gửi|run|ship|build)';
+// A failure reported with the run itself ("merge bị lỗi"); "sửa sai", "gửi lỗi" report nothing.
+const RUN_VERB = '(?:chạy|làm|triển khai|merge|deploy|push|đẩy|build|run|ship)';
+const STOPS = new RegExp(
+  `(?:^|[^\\p{L}])(?<!(?:đừng|không|ko)(?:\\s+có)?\\s+)(?:dừng|tạm dừng|stop|huỷ|hủy|khoan|để sau|bỏ đi|chưa cần|khỏi)(?=$|[^\\p{L}])` +
+  `|(?:^|[^\\p{L}])(?:đừng|chưa|không|ko|don['’]t|do not|not)\\s+(?:\\S+\\s+){0,2}${VERB}(?=$|[^\\p{L}])` +
+  `|${RUN_VERB}\\s+(?:\\S+\\s+){0,2}(?:nhầm|sai|lỗi|fail|failed|conflict)(?=$|[^\\p{L}])`, 'iu');
+function isApproval(text) {
+  const t = String(text || '').normalize('NFC').trim();
+  if (/^[\s\d,]+$/.test(t) && /\d/.test(t)) return true;
+  const clauses = t.split(CLAUSE).map((c) => c.trim()).filter(Boolean);
+  if (!clauses.length || clauses.some((c) => STOPS.test(c))) return false;
+  return ONLY_RUN.test(clauses[0]) || clauses.some((c) => OPENS_APPROVAL.test(c));
+}
 
 // Question words that only ask at the end of a clause ("không cần" is not a question).
 const TRAILING = /(?:^|\s)(gì|sao|nào|không|ko|chưa|nhỉ|à|hả|hở)$/;
@@ -30,7 +54,7 @@ const WORK = /(^|[^\p{L}])(chạy|làm|sửa|fix|triển khai|merge|thêm|tạo|
 function isRequest(t) {
   const clauses = t.split(/[.!,;:\n]+|\s(?:rồi|và|xong|sau đó|then|and)\s/).map((s) => s.trim()).filter(Boolean);
   const asks = clauses.filter((s) => REQUEST.test(s));
-  return asks.length > 0 && !DECISION_RE.test(t) && !clauses.some((s) => !REQUEST.test(s) && WORK.test(s));
+  return asks.length > 0 && !isApproval(t) && !clauses.some((s) => !REQUEST.test(s) && WORK.test(s));
 }
 
 // True for a question or a request for an answer (CLAUDE.md § Mutation gate: only answered until the
@@ -129,4 +153,4 @@ function claudeUnasked(transcript, cwd, callText) {
     'after reading its quota, or ask the user. Read-only scouting is `ntv-scout`.';
 }
 
-module.exports = { DECISION_RE, isQuestion, promptText, userTexts, ORCA_MESSAGE, BRIEF_POINTER, dispatchedWorker, claudeUnasked };
+module.exports = { isApproval, isQuestion, promptText, userTexts, ORCA_MESSAGE, BRIEF_POINTER, dispatchedWorker, claudeUnasked };

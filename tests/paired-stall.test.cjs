@@ -10,7 +10,7 @@ const path = require('path');
 
 const stall = require('../claude/scripts/worker-stall.cjs');
 const receipt = require('../claude/hooks/worker-start-receipt.cjs');
-const { DECISION_RE, isQuestion } = require('../claude/hooks/lib/user-intent.cjs');
+const { isApproval, isQuestion } = require('../claude/hooks/lib/user-intent.cjs');
 
 test('worker-stall: --environment is read as the paired server', () => {
   assert.equal(stall.args(['--dispatch', 'ctx_a1', '--environment', 'tebo-vietnt']).env, 'tebo-vietnt');
@@ -42,14 +42,14 @@ test('worker-start-receipt: the stall watch of a worker started with --on reads 
 });
 
 test('user-intent: a bare "chạy" is a go-ahead word; a question with it is still a question', () => {
-  assert.ok(DECISION_RE.test('chạy'));
-  assert.ok(DECISION_RE.test('ok chạy'));
+  assert.ok(isApproval('chạy'));
+  assert.ok(isApproval('ok chạy'));
   assert.ok(isQuestion('job chạy lúc nào?'));
 });
 
 test('user-intent: "chạy" inside a request is no go-ahead', () => {
-  assert.ok(!DECISION_RE.test('cho tôi câu lệnh để tôi chạy, đừng để placeholder như thế'));
-  assert.ok(DECISION_RE.test('chạy đi'));
+  assert.ok(!isApproval('cho tôi câu lệnh để tôi chạy, đừng để placeholder như thế'));
+  assert.ok(isApproval('chạy đi'));
 });
 
 test('worker-stall: a tail first seen after the messages went quiet is dated by the last message, so stale comes after --idle-min, not twice that', () => {
@@ -67,6 +67,6 @@ test('worker-stall: --environment with no value is a usage error', () => {
 });
 
 test('user-intent: a report or a correction opening with "chạy" approves nothing', () => {
-  for (const t of ['chạy nhầm repo rồi', 'chạy sai rồi, dừng lại', 'chạy job hôm qua bị lỗi', 'chạy thử thì thấy lỗi X']) assert.ok(!DECISION_RE.test(t), t);
-  for (const t of ['chạy', 'Chạy.', 'chạy plan', 'ok chạy', 'chạy luôn']) assert.ok(DECISION_RE.test(t), t);
+  for (const t of ['chạy nhầm repo rồi', 'chạy sai rồi, dừng lại', 'chạy job hôm qua bị lỗi', 'chạy thử thì thấy lỗi X']) assert.ok(!isApproval(t), t);
+  for (const t of ['chạy', 'Chạy.', 'chạy plan', 'ok chạy', 'chạy luôn']) assert.ok(isApproval(t), t);
 });

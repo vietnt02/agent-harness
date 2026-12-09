@@ -38,7 +38,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { DECISION_RE, isQuestion, promptText, dispatchedWorker } = require('./lib/user-intent.cjs');
+const { isApproval, isQuestion, promptText, dispatchedWorker } = require('./lib/user-intent.cjs');
 const { approvedPlan, approvedPlans } = require('./lib/approved-plan.cjs');
 const { commands, program, innerScript, assignments, scriptsRun } = require('./lib/shell-words.cjs');
 
@@ -512,7 +512,7 @@ process.stdin.on('end', () => {
     const { prompt, askAnswered, sinceInterrupt } = latestHuman(tailRecords(data.transcript_path));
     if (prompt === null || askAnswered || /<command-name>/.test(prompt)) process.exit(0);
     if (approvedPlan(data.session_id, data.cwd, data.transcript_path)) process.exit(0);
-    const approves = DECISION_RE.test(prompt);
+    const approves = isApproval(prompt);
     const asking = isQuestion(prompt);
     const afterInterrupt = sinceInterrupt < POST_INTERRUPT_PROMPTS && !approves;
     if (!asking && !afterInterrupt) process.exit(0);
