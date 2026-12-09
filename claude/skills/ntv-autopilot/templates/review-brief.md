@@ -3,7 +3,7 @@
 The reviewer gets this and nothing of the author's reasoning (`stages/review.md`).
 
 ```
-PR/MR: <link>, head <sha>, base <sha>
+PR/MR: <link>, head <sha>, base <sha>; read in a detached worktree at head
 Scope: <the manifest line of the reviewer>
 Nghiệm thu: <the acceptance items of this round, at most 3–4 for a short-context model>
 Lệnh test của repo: <the command that reruns the new tests, red on the unfixed code and green on the fix>

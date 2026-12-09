@@ -11,7 +11,7 @@ source: 1 phiên (2 worker, 5 commit) + kinh nghiệm user
 
 # gpt-sol
 
-Builder chỉ khi user duyệt ở manifest (`stages/build.md` § 2); reviewer đường nhạy cảm khi chọn Codex (`stages/review.md`). Spawn: `--agent codex --model <slug> --effort high` (`~/.codex/models_cache.json`).
+**Không dùng ở vai nào**: quota tụt nhanh hơn mức giá gấp đôi terra cho thấy (user dùng thật); bật lại chỉ khi user chỉ định. Spawn: `--agent codex --model <slug> --effort high` (`~/.codex/models_cache.json`).
 
 ## Giao gì / Không giao gì
 

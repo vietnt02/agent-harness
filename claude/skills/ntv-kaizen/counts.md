@@ -5,7 +5,7 @@ when it applies a file. A row at 2 means that stage is redesigned, not given ano
 
 | Stage or field | Count |
 |---|---|
-| `turn-guard` (report fields) | 2 |
+| `turn-guard` (report fields) | 3 |
 | report `Ngoài phạm vi:` (known defect left) | 2 |
 | plan `## Method` (`Vấn đề:`, premise, root in another component) | 1 |
 | spec `Lệnh test của repo:` | 1 |
@@ -15,7 +15,18 @@ when it applies a file. A row at 2 means that stage is redesigned, not given ano
 | `artifact-lint` `unreadMethod` (reads through the shell) | 1 |
 | build § 3 (a turn a worker wakes) | 1 |
 | build § 2 (a shell command on a paired host) | 1 |
-| `communication-style` (when an ask is sent) | 1 |
-| plan § Approve (what approves a plan) | 1 |
+| `communication-style` (when an ask is sent) | 3 |
+| plan § Approve (what approves a plan) | 2 |
 | build § 2 Chọn model (Claude unasked, quota before a dispatch) | 3 |
 | `claude/python/setup.sh` (no safe trial run) | 1 |
+| `CLAUDE.md` § Scope (what counts as a decision) | 2 |
+| `CLAUDE.md` § Verification (foresee scope) | 1 |
+| plan Test strategy (an unchecked point before merge) | 1 |
+| plan Hợp đồng đầu ra (output schema not settled) | 1 |
+| build § 2 spec (external data shape, "giả định") | 2 |
+| build § 2 Chọn model (builder checklist) | 1 |
+| review (threshold, reviewer checkout) | 2 |
+| `ask-format-guard` (ask before the answer) | 1 |
+| `worker-start-receipt` (stall command, paired host) | 2 |
+| machine knowledge file (stale command) | 1 |
+| Orca worktree setup script (pip instead of uv) | 1 |

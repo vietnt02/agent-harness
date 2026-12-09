@@ -9,10 +9,8 @@ cùng `stages/build.md` trước manifest hay spec đầu tiên của phiên.
 - **Worktree mới chỉ thấy thứ đã push lên ref base** (thường `origin/main`), và không lỗi nào báo khi
   worker dựng trên base cũ → file coordinator soạn dở thì push trước, copy vào worktree, hoặc đưa thẳng
   vào spec (`--spec-file`).
-- **Spec không dấu đọc ra nhiều nghĩa**: "dung" là dùng, đừng, đúng hay dựng → spec viết tiếng Việt có
-  dấu.
-- **Lỗi trích lại đúng chuỗi vừa gõ** (`'luna'`) là sai slug, không phải model thiếu năng lực → slug tra
-  lúc dispatch (`adapters/orca.md`).
+- **Spec không dấu đọc ra nhiều nghĩa** ("dung": dùng, đừng, đúng, dựng) → spec viết có dấu.
+- **Lỗi trích lại đúng chuỗi vừa gõ** (`'luna'`) là sai slug → slug tra lúc dispatch (`adapters/orca.md`).
 
 ## Thiết kế và review
 
@@ -30,6 +28,9 @@ cùng `stages/build.md` trước manifest hay spec đầu tiên của phiên.
   reviewer mới chỉ đọc bản sửa (`stages/review.md`).
 - **Cổng "head chứa base" đặt ở gate thì mỗi nhánh chậm base trả CI hai lần** → merge base trước mỗi lần
   push lên nhánh sắp merge (`stages/ship.md`).
+
+- **Code tham khảo bị chép làm đặc tả**, schema chỉ lộ khi dữ liệu đã lên kho →
+  `Hợp đồng đầu ra` chốt trước gate (`stages/plan.md`).
 
 ## Máy và ship
 
