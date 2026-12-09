@@ -133,3 +133,29 @@ test('ask-format-guard: a turn that ran tools with no readable `#` answer is rem
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('ask-format-guard: an ask held for missing context still gets the # reminder when it is sent again', () => {
+  const { spawnSync } = require('child_process');
+  const fs = require('fs');
+  const os = require('os');
+  const path = require('path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'afg-both-'));
+  const t = path.join(dir, 't.jsonl');
+  const recs = [user('x'), said([{ type: 'tool_use', id: 't1', name: 'Bash' }]), result('t1'),
+    said([{ type: 'thinking', thinking: 'narration' }]), said([{ type: 'tool_use', id: 'q1', name: 'AskUserQuestion' }])];
+  fs.writeFileSync(t, recs.map((r) => JSON.stringify(r)).join('\n') + '\n');
+  const sid = `afg-both-${process.pid}-${Date.now()}`;
+  const run = () => spawnSync(process.execPath, [path.join(__dirname, '..', 'claude', 'hooks', 'ask-format-guard.cjs')], {
+    encoding: 'utf8', env: { ...process.env, ASK_GUARD_WAIT_MS: '0' }, input: JSON.stringify({ tool_name: 'AskUserQuestion', session_id: sid,
+      transcript_path: t, tool_use_id: 'q1', tool_input: { questions: [{ question: 'Sửa không?', options: [{ label: 'Sửa', description: 'ngắn' }] }] } }) });
+  try {
+    const held = run();
+    assert.equal(held.status, 2);
+    assert.equal(held.stdout, '');
+    const again = run();
+    assert.equal(again.status, 0);
+    assert.match(again.stdout, /additionalContext/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

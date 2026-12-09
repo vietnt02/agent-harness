@@ -184,17 +184,16 @@ process.stdin.on('end', () => {
     }
     const qText = (input.tool_input?.questions || []).map((q) => String(q?.question || '')).join('\n');
     const records = input.transcript_path ? settledRecords(input.transcript_path, input.tool_use_id) : null;
-    let remind = '';
-    if (records) {
-      const shape = turnShape(records);
-      if (shape.ranTools && !shape.answered && firstTime(input.session_id, 'ask-format-guard-answer', qText)) remind = NO_ANSWER;
-    }
     if (records && !describedAsk(input.tool_input) && !hasContext(records, input.tool_use_id) &&
-      firstTime(input.session_id, 'ask-format-guard-context', (input.tool_input?.questions || []).map((q) => String(q?.question || '')).join('\n'))) {
+      firstTime(input.session_id, 'ask-format-guard-context', qText)) {
       process.stderr.write(`${NO_CONTEXT}${input.session_id ? ' Said once: the same ask sent again passes.' : ''}\n`);
       process.exit(2);
     }
-    if (remind) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: remind } }));
+    // Only an ask that goes through is reminded, so a hold above never spends the reminder.
+    const shape = records ? turnShape(records) : null;
+    if (shape && shape.ranTools && !shape.answered && firstTime(input.session_id, 'ask-format-guard-answer', qText)) {
+      process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: NO_ANSWER } }));
+    }
   } catch (_) { /* fail-open */ }
   process.exit(0);
 });

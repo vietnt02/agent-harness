@@ -981,8 +981,7 @@ test('ask-format-guard: a transcript that lags behind the ask is read again befo
     setTimeout(() => fs.appendFileSync(transcript, line(reply([{ type: 'tool_use', id: 'q9', name: 'AskUserQuestion', input: {} }]))), 200);
     const held = await bare;
     assert.equal(held.status, 2);
-    // After tool results with no answer text, the answer-first hold speaks before the context one.
-    assert.match(held.stderr, /option's description|`#` heading/);
+    assert.match(held.stderr, /option's description/);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
