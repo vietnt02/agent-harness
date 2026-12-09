@@ -10,9 +10,9 @@ const fs = require('fs');
 // without a priority (`[HIGH]`) or a type.
 const ORCA_MESSAGE = /^─+ From: \S+ \(\S+\)/;
 
-// Approval words, or a bare numbered answer ("1 2 3") to an ask.
+// Approval words, a message opening with "chạy" (CLAUDE.md § Scope), or a bare numbered answer ("1 2 3") to an ask.
 const DECISION_RE =
-  /^[\s\d,]+$|(^|[^\p{L}])(ok|okay|duyệt|chốt|đồng ý|làm hết|làm luôn|làm đi|làm tiếp|chạy đi|triển khai|merge|follow deploy|approved?)(?=$|[^\p{L}])/iu;
+  /^[\s\d,]+$|^\s*chạy(?=$|[^\p{L}])|(^|[^\p{L}])(ok|okay|duyệt|chốt|đồng ý|làm hết|làm luôn|làm đi|làm tiếp|chạy đi|triển khai|merge|follow deploy|approved?)(?=$|[^\p{L}])/iu;
 
 // Question words that only ask at the end of a clause ("không cần" is not a question).
 const TRAILING = /(?:^|\s)(gì|sao|nào|không|ko|chưa|nhỉ|à|hả|hở)$/;

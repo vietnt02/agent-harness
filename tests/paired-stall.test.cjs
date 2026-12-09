@@ -1,0 +1,53 @@
+'use strict';
+// A worker on a paired Orca: worker-stall reads that server and judges by messages and terminal tail,
+// the receipt prints the watch with --environment, and "chạy" counts as a go-ahead word.
+require('./lib/isolated-temp.cjs');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const stall = require('../claude/scripts/worker-stall.cjs');
+const receipt = require('../claude/hooks/worker-start-receipt.cjs');
+const { DECISION_RE, isQuestion } = require('../claude/hooks/lib/user-intent.cjs');
+
+test('worker-stall: --environment is read as the paired server', () => {
+  assert.equal(stall.args(['--dispatch', 'ctx_a1', '--environment', 'tebo-vietnt']).env, 'tebo-vietnt');
+  assert.equal(stall.args(['--dispatch', 'ctx_a1', '--environment', 'tebo-vietnt']).bad, undefined);
+});
+
+test('worker-stall: a paired-server worker runs while its tail changes, and is stale once tail and messages stand still', () => {
+  const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'stall-remote-'));
+  const o = { dispatch: 'ctx_r1', idle: 2, errors: 3, askMax: 60, env: 'tebo-vietnt' };
+  const base = { stateDir, waitingAsk: () => false, lastMessage: () => 0 };
+  const t0 = Date.parse('2026-12-09T06:00:00Z');
+  assert.match(stall.remoteStatus(o, 'running', 'sleep 900', { ...base, now: t0 }), /^running tail=new/);
+  assert.match(stall.remoteStatus(o, 'running', 'sleep 900', { ...base, now: t0 + 60000 }), /^running tail=1m/);
+  assert.match(stall.remoteStatus(o, 'running', 'sleep 900', { ...base, now: t0 + 3 * 60000 }), /^stale idle>2m/);
+  assert.match(stall.remoteStatus(o, 'running', 'sleep 900\nok', { ...base, now: t0 + 4 * 60000 }), /^running tail=0m/);
+  assert.match(stall.remoteStatus(o, 'running', '', { ...base, lastMessage: () => t0 + 9 * 60000, now: t0 + 10 * 60000 }), /^running said=1m/);
+});
+
+test('worker-stall: status of a paired-server worker never looks for its worktree on this disk', () => {
+  const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'stall-remote2-'));
+  const deps = { stateDir, show: () => ({ state: 'running', workspace: 'id::C:/Users/x/wt', terminal: '' }), newErrors: () => 0, waitingAsk: () => false, lastMessage: () => 0, now: Date.now() };
+  assert.match(stall.status({ dispatch: 'ctx_r2', idle: 10, errors: 3, askMax: 60, env: 'tebo-vietnt' }, deps), /^running|^stale/);
+  assert.throws(() => stall.status({ dispatch: 'ctx_r3', idle: 10, errors: 3, askMax: 60, env: '' }, deps), /no worktree on disk/);
+});
+
+test('worker-start-receipt: the stall watch of a worker started with --on reads that server', () => {
+  const [line] = receipt.watchLines(['ctx_a1'], [' --environment tebo-vietnt']);
+  assert.match(line, /worker-stall\.cjs --dispatch ctx_a1 --environment tebo-vietnt/);
+});
+
+test('user-intent: a bare "chạy" is a go-ahead word; a question with it is still a question', () => {
+  assert.ok(DECISION_RE.test('chạy'));
+  assert.ok(DECISION_RE.test('ok chạy'));
+  assert.ok(isQuestion('job chạy lúc nào?'));
+});
+
+test('user-intent: "chạy" inside a request is no go-ahead', () => {
+  assert.ok(!DECISION_RE.test('cho tôi câu lệnh để tôi chạy, đừng để placeholder như thế'));
+  assert.ok(DECISION_RE.test('chạy đi'));
+});

@@ -434,7 +434,8 @@ process.stdin.on('end', () => {
     if (!ids.length) {
       lines = [`Output không có dispatchId của receipt (bị lọc, hay lệnh lỗi trước khi giao): ${FALLBACK} Lọc output ` +
         '(`| tail`, `| grep`) làm mất receipt, nơi in lệnh theo dõi treo: lấy dispatchId vừa giao rồi chạy lệnh dưới, đừng kết thúc lượt khi chưa có nó.'];
-      lines.push(...watchLines(['<dispatchId vừa giao>']));
+      const on = pairedEnv(command);
+      lines.push(...watchLines(['<dispatchId vừa giao>'], [on && on !== 'local' ? ` --environment ${on}` : '']));
     }
     else if (!lines.length) lines = [`Không đọc được ${ids.join(', ')} từ Orca: ${FALLBACK}`];
     if (ANTIGRAVITY.test(command)) lines.push(...agyConfigLines(), ...agyVersionLines(undefined, undefined, undefined, session));
@@ -442,7 +443,11 @@ process.stdin.on('end', () => {
       const trees = ids.map((d) => { try { return worktreeOf(d); } catch (_) { return null; } }).filter(Boolean);
       lines.push(...codexDocLines(trees));
     }
-    lines.push(...watchLines(ids, launchesFor(command, ids)));
+    // A worker started with `--on <server>`: its stall watch reads that server.
+    const server = pairedEnv(command);
+    const away = server && server !== 'local' ? ` --environment ${server}` : '';
+    const launch = launchesFor(command, ids);
+    lines.push(...watchLines(ids, Array.isArray(launch) ? launch.map((l) => `${l || ''}${away}`) : `${launch || ''}${away}`));
     if (codes.includes('selector_not_found')) {
       lines.push('selector_not_found: `--worktree path:` chỉ nhận worktree của repo đã có trong Orca (`orca worktree ps --json` thấy nó); ' +
         'repo chưa có thì `orca repo add --path <repo>` trước, hoặc đặt worker ở worktree của repo đã có và đọc repo kia bằng `git -C`.');
