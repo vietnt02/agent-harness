@@ -24,12 +24,10 @@ const hold = (log, name, ms) => [process.execPath, '-e',
 const linger = (file) => [process.execPath, '-e',
   `require('fs').writeFileSync(${JSON.stringify(file)},String(process.pid));setTimeout(function(){},60000)`];
 
-// Every run logs into this temp file unless a test names its own: never the real log.
-const TEST_LOG = path.join(tmp('heavy-testlog-'), 'heavy-log.jsonl');
 function run(cwd, slotsDir, slots, cmd, env = {}) {
   return spawn(process.execPath, [SCRIPT, '--', ...cmd], {
     cwd,
-    env: { ...process.env, HEAVY_SLOTS_DIR: slotsDir, HEAVY_SLOTS: String(slots), HEAVY_POLL_MS: '50', HEAVY_LOG: TEST_LOG, ...env },
+    env: { ...process.env, HEAVY_SLOTS_DIR: slotsDir, HEAVY_SLOTS: String(slots), HEAVY_POLL_MS: '50', ...env },
     stdio: ['ignore', 'ignore', 'pipe'],
   });
 }
@@ -147,7 +145,7 @@ test('no usable slot dir: the command still runs, without a slot', { timeout: 20
   fs.writeFileSync(file, '');
   const child = spawn(process.execPath, [SCRIPT, '--', process.execPath, '-e', 'process.exit(4)'], {
     cwd: tmp('heavy-wt-'),
-    env: { ...process.env, HEAVY_SLOTS_DIR: path.join(file, 'slots'), HEAVY_SLOTS: '1', HEAVY_POLL_MS: '50', HEAVY_LOG: TEST_LOG },
+    env: { ...process.env, HEAVY_SLOTS_DIR: path.join(file, 'slots'), HEAVY_SLOTS: '1', HEAVY_POLL_MS: '50' },
     stdio: ['ignore', 'ignore', 'pipe'],
   });
   let err = '';
@@ -190,7 +188,7 @@ test('npm runs through it as named, on every platform', { timeout: 60000 }, asyn
   const slots = tmp('heavy-slots-');
   const child = spawn(process.execPath, [SCRIPT, '--', 'npm', '--version'], {
     cwd: tmp('heavy-wt-'),
-    env: { ...process.env, HEAVY_SLOTS_DIR: slots, HEAVY_SLOTS: '1', HEAVY_POLL_MS: '50', HEAVY_LOG: TEST_LOG },
+    env: { ...process.env, HEAVY_SLOTS_DIR: slots, HEAVY_SLOTS: '1', HEAVY_POLL_MS: '50' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let out = '';
@@ -201,87 +199,6 @@ test('npm runs through it as named, on every platform', { timeout: 60000 }, asyn
   assert.deepEqual(slotFiles(slots), []);
 });
 
-const readLog = (file) => fs.readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
-
-test('each heavy command leaves one log line with its numbers', { timeout: 20000 }, async () => {
-  const slots = tmp('heavy-slots-');
-  const log = path.join(tmp('heavy-logdir-'), 'heavy-log.jsonl');
-  const r = await done(run(tmp('heavy-wt-'), slots, 1, [process.execPath, '-e', 'setTimeout(function(){}, 300)'], { HEAVY_LOG: log }));
-  assert.equal(r.code, 0);
-  const lines = readLog(log);
-  assert.equal(lines.length, 1);
-  const x = lines[0];
-  assert.equal(x.cmd, 'node');
-  assert.equal(x.slot, true);
-  assert.equal(x.reason, null);
-  assert.equal(x.exit, 0);
-  assert.ok(x.durationMs >= 250, `durationMs ${x.durationMs}`);
-  assert.equal(typeof x.waitedMs, 'number');
-  assert.equal(typeof x.freePct, 'number');
-  assert.ok(typeof x.at === 'string' && !Number.isNaN(Date.parse(x.at)));
-  if (process.platform === 'darwin') {
-    for (const k of ['pressureArrive', 'pressureStart', 'pressureEnd']) assert.equal(typeof x[k], 'number', k);
-  }
-});
-
-test('the log keeps a build tool\'s subcommand words but never an argument', { timeout: 60000 }, async () => {
-  const log = path.join(tmp('heavy-logdir-'), 'heavy-log.jsonl');
-  const pkg = tmp('heavy-pkg-');
-  fs.writeFileSync(path.join(pkg, 'package.json'), JSON.stringify({ name: 'p', version: '1.0.0', private: true, scripts: { build: 'node -e 0' } }));
-  const slots = tmp('heavy-slots-');
-  await done(run(tmp('heavy-wt-'), slots, 1, [process.execPath, 'secret-token-123'], { HEAVY_LOG: log }));
-  // A plain lowercase word after a program that is no build tool (a client name, a password) is an argument too.
-  await done(run(tmp('heavy-wt-'), slots, 1, [process.execPath, 'acmeclient'], { HEAVY_LOG: log }));
-  await done(run(pkg, slots, 1, ['npm', 'run', 'build'], { HEAVY_LOG: log }));
-  await done(run(pkg, slots, 1, ['npm', 'run', 'Ghp9secret'], { HEAVY_LOG: log }));
-  assert.deepEqual(readLog(log).map((x) => x.cmd), ['node', 'node', 'npm run build', 'npm run']);
-  assert.ok(!/secret|acmeclient/i.test(fs.readFileSync(log, 'utf8')), 'an argument reached the log');
-});
-
-test('the log names a run that gave up waiting, and one killed while waiting', { timeout: 20000 }, async () => {
-  const slots = tmp('heavy-slots-');
-  const log = path.join(tmp('heavy-logdir-'), 'heavy-log.jsonl');
-  const hold = run(tmp('heavy-wt-a-'), slots, 1, [process.execPath, '-e', 'setTimeout(function(){}, 4000)']);
-  await sleep(400);
-  const gaveUp = await done(run(tmp('heavy-wt-b-'), slots, 1, [process.execPath, '-e', '0'], { HEAVY_LOG: log, HEAVY_MAX_WAIT: '1' }));
-  assert.equal(gaveUp.code, 0);
-  if (process.platform !== 'win32') {
-    const waiter = run(tmp('heavy-wt-c-'), slots, 1, [process.execPath, '-e', '0'], { HEAVY_LOG: log });
-    await sleep(600);
-    waiter.kill('SIGTERM');
-    assert.equal((await done(waiter)).code, 128 + os.constants.signals.SIGTERM);
-  }
-  await done(hold);
-  const lines = readLog(log);
-  assert.equal(lines[0].reason, 'max-wait');
-  assert.equal(lines[0].slot, false);
-  if (process.platform !== 'win32') {
-    assert.equal(lines[1].reason, 'killed-waiting');
-    assert.equal(lines[1].exit, 128 + os.constants.signals.SIGTERM);
-  }
-});
-
-test('the log says why a command ran without a slot', { timeout: 20000 }, async () => {
-  const file = path.join(tmp('heavy-ro-'), 'not-a-dir');
-  fs.writeFileSync(file, '');
-  const log = path.join(tmp('heavy-logdir-'), 'heavy-log.jsonl');
-  const r = await done(run(tmp('heavy-wt-'), path.join(file, 'slots'), 1, [process.execPath, '-e', '0'], { HEAVY_LOG: log }));
-  assert.equal(r.code, 0);
-  const [x] = readLog(log);
-  assert.equal(x.slot, false);
-  assert.equal(x.reason, 'no-dir');
-});
-
-test('a log that cannot be written goes into the slot dir and changes nothing for the command', { timeout: 20000 }, async () => {
-  const file = path.join(tmp('heavy-ro-'), 'not-a-dir');
-  fs.writeFileSync(file, '');
-  const slots = tmp('heavy-slots-');
-  const r = await done(run(tmp('heavy-wt-'), slots, 1, [process.execPath, '-e', 'process.exit(3)'],
-    { HEAVY_LOG: path.join(file, 'heavy-log.jsonl') }));
-  assert.equal(r.code, 3);
-  const [x] = readLog(path.join(slots, 'heavy-log.jsonl'));
-  assert.equal(x.exit, 3);
-});
 
 test('a free slot goes to the oldest waiter, never to a later arrival', { timeout: 30000 }, async () => {
   const slots = tmp('heavy-slots-');
@@ -325,43 +242,26 @@ test('a ticket not rewritten for a minute (a live pid that is no waiter) holds n
   assert.ok(Date.now() - t < 5000, 'waited behind a stale ticket');
 });
 
-test('with no HEAVY_SLOTS the slot count follows the machine RAM: 8 GB kept, 4 GB a slot, at least 1', { timeout: 30000 }, async () => {
+test('with no HEAVY_SLOTS the slot count follows the machine RAM: 8 GB kept, 4 GB a slot, at least 1', { timeout: 60000 }, async () => {
   // The machine's RAM as heavy.cjs reads it (os.totalmem), set by a preload so each size is fixed.
   const preload = path.join(tmp('heavy-ram-'), 'ram.cjs');
   fs.writeFileSync(preload, "require('os').totalmem = () => Number(process.env.FAKE_RAM_GB) * 2 ** 30;\n");
+  // Every slot held by this live test process: the waiter's own note names the count ("n/n held").
   // 14 GB tells an 8 GB reserve from a 6 GB one, 15 GB from a 7 GB one (both give 2 there).
   for (const [gb, slots] of [[16, 2], [32, 6], [8, 1], [14, 1], [15, 1]]) {
-    const log = path.join(tmp('heavy-logdir-'), 'heavy-log.jsonl');
-    const r = await done(run(tmp('heavy-wt-'), tmp('heavy-slots-'), '', [process.execPath, '-e', '0'],
-      { HEAVY_LOG: log, FAKE_RAM_GB: String(gb), NODE_OPTIONS: `--require ${JSON.stringify(preload)}` }));
+    const dir = tmp('heavy-slots-');
+    for (let i = 0; i < slots; i += 1) {
+      fs.writeFileSync(path.join(dir, `slot-${i}.json`), JSON.stringify({ key: `other-${i}`, root: `/other-${i}`, holders: [{ pid: process.pid, since: Date.now() }] }));
+    }
+    const env = { ...process.env, HEAVY_SLOTS_DIR: dir, HEAVY_POLL_MS: '50', HEAVY_MAX_WAIT: '1', FAKE_RAM_GB: String(gb), NODE_OPTIONS: `--require ${JSON.stringify(preload)}` };
+    delete env.HEAVY_SLOTS;
+    const child = spawn(process.execPath, [SCRIPT, '--', process.execPath, '-e', '0'], { cwd: tmp('heavy-wt-'), env, stdio: ['ignore', 'ignore', 'pipe'] });
+    const err = stderrOf(child);
+    const r = await done(child);
     assert.equal(r.code, 0);
-    assert.equal(readLog(log)[0].slots, slots, `${gb} GB`);
+    assert.match(err(), new RegExp(`\\(${slots}/${slots} held`), `${gb} GB`);
   }
 });
-
-test('the log turns over past HEAVY_LOG_MAX_BYTES, keeping one old file', { timeout: 20000 }, async () => {
-  const dir = tmp('heavy-logdir-');
-  const log = path.join(dir, 'heavy-log.jsonl');
-  for (const round of [1, 2]) {
-    fs.writeFileSync(log, `${round}`.repeat(2000) + '\n');
-    const r = await done(run(tmp('heavy-wt-'), tmp('heavy-slots-'), 1, [process.execPath, '-e', '0'],
-      { HEAVY_LOG: log, HEAVY_LOG_MAX_BYTES: '1000' }));
-    assert.equal(r.code, 0);
-    assert.equal(readLog(log).length, 1);
-    assert.ok(fs.readFileSync(`${log}.1`, 'utf8').startsWith(`${round}`), `round ${round}: the old file is not the latest`);
-  }
-  assert.deepEqual(fs.readdirSync(dir).sort(), ['heavy-log.jsonl', 'heavy-log.jsonl.1']);
-});
-
-test('a command that cannot even be spawned is logged with its exit, not as killed while waiting', { timeout: 20000 }, async () => {
-  const log = path.join(tmp('heavy-logdir-'), 'heavy-log.jsonl');
-  const r = await done(run(tmp('heavy-wt-'), tmp('heavy-slots-'), 1, [''], { HEAVY_LOG: log }));
-  assert.equal(r.code, 127);
-  const [x] = readLog(log);
-  assert.equal(x.exit, 127);
-  assert.equal(x.reason, null);
-});
-
 test('a missing command fails with 127 and frees its slot', { timeout: 20000 }, async () => {
   const slots = tmp('heavy-slots-');
   const r = await done(run(tmp('heavy-wt-'), slots, 1, ['heavy-no-such-command-x']));
@@ -382,4 +282,15 @@ test('a stopped wrapper stops its command and frees the slot', { timeout: 20000,
   await sleep(100);
   assert.equal(alive(childPid), false, 'the command outlived its wrapper');
   assert.deepEqual(slotFiles(slots), []);
+});
+
+test('a heavy run writes no log: nothing under the home folder, nothing beside the slots', { timeout: 20000 }, async () => {
+  const home = tmp('heavy-home-');
+  const slots = tmp('heavy-slots-');
+  const env = { ...process.env, HOME: home, USERPROFILE: home, HEAVY_SLOTS_DIR: slots, HEAVY_SLOTS: '1', HEAVY_POLL_MS: '50' };
+  delete env.HEAVY_LOG;
+  const r = await done(spawn(process.execPath, [SCRIPT, '--', process.execPath, '-e', '0'], { cwd: tmp('heavy-wt-'), env, stdio: 'ignore' }));
+  assert.equal(r.code, 0);
+  assert.deepEqual(fs.readdirSync(home), []);
+  assert.deepEqual(fs.readdirSync(slots).filter((f) => f.includes('log')), []);
 });

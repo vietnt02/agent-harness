@@ -29,7 +29,7 @@ const { expandHome, samePath } = require('./lib/platform.cjs');
 
 const CLAUDE_DIR = path.join(os.homedir(), '.claude');
 const NOTES_DIR = path.join(CLAUDE_DIR, 'session-notes');
-const { NOTE_SECTIONS, strayHeadings, overCaps, newOverCaps } = require('./lib/session-note-cap.cjs');
+const { NOTE_SECTIONS, strayHeadings, overCaps, newOverCaps, bareDecisions } = require('./lib/session-note-cap.cjs');
 const { lintPlan, methodNames, knownMethodNames, unreadMethod } = require('./lib/artifact-lint.cjs');
 const METHOD_MAP = path.join(CLAUDE_DIR, 'skills', 'ntv-autopilot', 'method.md');
 const { dispatchedWorker } = require('./lib/user-intent.cjs');
@@ -107,6 +107,13 @@ function problem(file, current, after) {
     if (over.length) {
       return `session note ${name}: ${over.map((v) => v.msg).join('; ')}. ` +
         'It is current state, not a log: an approval of the open block or the whole session is shortened, never dropped; a closed block\'s lines leave with it.';
+    }
+    const before = new Set(bareDecisions(current || ''));
+    const bare = bareDecisions(after).filter((l) => !before.has(l));
+    if (bare.length) {
+      return `session note ${name}: "${bare[0].slice(0, 80)}" records a decision with no quoted reply. A decision line ` +
+        'carries the question you asked and the user\'s reply in quotes (rules/agent-harness/session-notes.md); without them it ' +
+        'is an opinion, written as one or left out.';
     }
     const stray = strayHeadings(after.replace(/^---\n[\s\S]*?\n---/, ''));
     return stray.length

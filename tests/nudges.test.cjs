@@ -972,7 +972,7 @@ test('ask-format-guard: a transcript that lags behind the ask is read again befo
     // Text and the ask land during the wait: read again, they pass.
     fs.writeFileSync(transcript, line(result));
     const late = run(sid('afg-lag-b'), { ASK_GUARD_WAIT_MS: '3000', ASK_GUARD_POLL_MS: '50' });
-    setTimeout(() => fs.appendFileSync(transcript, line(reply([{ type: 'text', text: 'Bối cảnh ở đây.' }])) +
+    setTimeout(() => fs.appendFileSync(transcript, line(reply([{ type: 'text', text: '# Bối cảnh ở đây.' }])) +
       line(reply([{ type: 'tool_use', id: 'q9', name: 'AskUserQuestion', input: {} }]))), 200);
     assert.equal((await late).status, 0, 'text that landed during the wait was missed');
     // The ask lands with no text before it: still held.
@@ -981,7 +981,8 @@ test('ask-format-guard: a transcript that lags behind the ask is read again befo
     setTimeout(() => fs.appendFileSync(transcript, line(reply([{ type: 'tool_use', id: 'q9', name: 'AskUserQuestion', input: {} }]))), 200);
     const held = await bare;
     assert.equal(held.status, 2);
-    assert.match(held.stderr, /option's description/);
+    // After tool results with no answer text, the answer-first hold speaks before the context one.
+    assert.match(held.stderr, /option's description|`#` heading/);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

@@ -26,19 +26,12 @@
  * command runs without a slot, with a warning naming who holds them. While it waits, a line every
  * HEAVY_NOTE_EVERY seconds says so, so a waiting command is not taken for a hung one.
  *
- * Each run appends one line to HEAVY_LOG: when it arrived, its worktree, the command's program (and
- * the subcommand words of a known build tool, never an argument, which can hold a token), how long it
- * waited, how many slots were busy, whether it ran without a slot and why (max-wait, no-dir,
- * killed-waiting), memory pressure on arrival, at start and at end (macOS), free RAM % on arrival and at
- * start, swap in use (macOS), how long it ran, its exit code. A log that cannot be written goes into the
- * slot dir instead (`heavy-log.jsonl`), else is skipped; past HEAVY_LOG_MAX_BYTES it turns over to <log>.1.
  * The default number of slots follows the machine: 8 GB of RAM kept for the system, Orca and agent
  * sessions, 4 GB for each heavy command (16 GB: 2 slots, 32 GB: 6), at least 1.
  *
  * Env: HEAVY_SLOTS (default from RAM, above), HEAVY_SLOTS_DIR (default <temp>/agent-harness-<uid>/heavy-slots),
  *      HEAVY_POLL_MS (default 2000), HEAVY_MAX_WAIT (seconds, default 1200),
- *      HEAVY_NOTE_EVERY (seconds, default 60),
- *      HEAVY_LOG (default ~/.cache/agent-harness/heavy-log.jsonl), HEAVY_LOG_MAX_BYTES (default 5242880).
+ *      HEAVY_NOTE_EVERY (seconds, default 60).
  * State: <dir>/slot-<i>.json = { key, root, holders: [{ pid, since }] }; <dir>/wait-<pid>.json = { pid,
  * key, since, seen }, a waiting command's ticket, rewritten at each look; <dir>/.lock, a short mutex.
  */
@@ -65,8 +58,6 @@ const DIR = process.env.HEAVY_SLOTS_DIR
 const POLL_MS = Math.max(10, parseInt(process.env.HEAVY_POLL_MS || '', 10) || 2000);
 const MAX_WAIT_MS = Math.max(1, Number(process.env.HEAVY_MAX_WAIT) || 1200) * 1000;
 const NOTE_MS = Math.max(1, Number(process.env.HEAVY_NOTE_EVERY) || 60) * 1000;
-const LOG = process.env.HEAVY_LOG || path.join(os.homedir(), '.cache', 'agent-harness', 'heavy-log.jsonl');
-const LOG_MAX = Math.max(1, Number(process.env.HEAVY_LOG_MAX_BYTES) || 5 * 1024 * 1024);
 const LOCK = path.join(DIR, '.lock');
 const TICKET = path.join(DIR, `wait-${process.pid}.json`);
 const TICKET_STALE_MS = Math.max(60000, 10 * POLL_MS);
@@ -202,51 +193,6 @@ function take(since) {
   return { file, others };
 }
 
-// Programs whose next words are subcommands or script names (`npm run build`, `cargo test`); any other
-// program logs its name alone, since its next word can be a password, a token or a client name.
-const SUBCOMMANDS = new Set(['npm', 'pnpm', 'yarn', 'bun', 'npx', 'pnpx', 'bunx', 'uv', 'cargo', 'go', 'make',
-  'mvn', 'gradle', 'gradlew', 'dotnet', 'poetry', 'pip', 'pip3', 'deno', 'turbo', 'nx', 'next', 'vitest',
-  'jest', 'playwright', 'tsc']);
-// The program and, for those above, up to two subcommand words: lowercase letters, `:`, `_` or `-`
-// only, so a word with a digit, a dot, a capital or `=` (most secrets) ends it. `python -m <module>` too.
-function commandName(words) {
-  const program = path.basename(String(words[0] || '')).replace(/\.(?:exe|cmd|bat)$/i, '');
-  const out = [program];
-  const plain = (w) => /^[a-z][a-z:_-]{0,30}$/.test(w);
-  if (/^python3?$/.test(program) && words[1] === '-m' && plain(words[2] || '')) return `${program} -m ${words[2]}`;
-  if (!SUBCOMMANDS.has(program)) return program;
-  for (const w of words.slice(1, 3)) {
-    if (!plain(w)) break;
-    out.push(w);
-  }
-  return out.join(' ');
-}
-function pressure() {
-  if (process.platform !== 'darwin') return null;
-  try {
-    const n = Number(execFileSync('sysctl', ['-n', 'kern.memorystatus_vm_pressure_level'], { encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] }).trim());
-    return Number.isFinite(n) ? n : null;
-  } catch (_) { return null; }
-}
-function swapUsedMb() {
-  if (process.platform !== 'darwin') return null;
-  try {
-    const m = /used\s*=\s*([\d.]+)M/.exec(execFileSync('sysctl', ['-n', 'vm.swapusage'], { encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] }));
-    return m ? Math.round(Number(m[1])) : null;
-  } catch (_) { return null; }
-}
-const freePct = () => Math.round((os.freemem() / os.totalmem()) * 1000) / 10;
-function logRun(entry) {
-  for (const log of [LOG, path.join(DIR, 'heavy-log.jsonl')]) {
-    try {
-      fs.mkdirSync(path.dirname(log), { recursive: true });
-      try { if (fs.statSync(log).size > LOG_MAX) fs.renameSync(log, `${log}.1`); } catch (_) { /* no log yet */ }
-      fs.appendFileSync(log, `${JSON.stringify(entry)}\n`);
-      return;
-    } catch (_) { /* a log never changes the command's outcome */ }
-  }
-}
-
 function give(file) {
   let slot;
   try { slot = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { return; }
@@ -261,12 +207,7 @@ async function main() {
   let got = null;
   const t0 = Date.now();
   let noted = 0;
-  let reason = null;
-  let others = null;
-  const arrive = { pressure: pressure(), freePct: freePct() };
-  let started = null;
   let finish = null;
-  // A signal before the command starts (a waiter whose tool call timed out) still leaves a log line.
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
     process.on(sig, () => {
       if (child) {
@@ -274,10 +215,7 @@ async function main() {
       } else if (finish) {
         finish(128 + (os.constants.signals[sig] || 1));
       } else {
-        reason = reason || 'killed-waiting';
         drop(TICKET);
-        logRun({ at: new Date(t0).toISOString(), root: ROOT, cmd: commandName(cmd), waitedMs: Date.now() - t0, slotsBusy: others,
-          slots: SLOTS, slot: false, reason, pressureArrive: arrive.pressure, freePctArrive: arrive.freePct, exit: 128 + (os.constants.signals[sig] || 1) });
         process.exit(128 + (os.constants.signals[sig] || 1));
       }
     });
@@ -286,7 +224,6 @@ async function main() {
     fs.mkdirSync(DIR, { recursive: true });
     for (;;) {
       got = await locked(() => take(t0));
-      others = got.others;
       if (got.file) break;
       const waited = Date.now() - t0;
       const held = `${got.busy.length}/${SLOTS} held${got.busy.length ? ` by: ${got.busy.join(', ')}` : ''}${got.ahead ? `; ${got.ahead} waiting ahead` : ''}`;
@@ -294,7 +231,6 @@ async function main() {
         drop(TICKET);
         process.stderr.write(`heavy: waited ${Math.round(waited / 1000)}s for a slot (${held}); running without a slot\n`);
         got = null;
-        reason = 'max-wait';
         break;
       }
       if (!noted) {
@@ -310,11 +246,7 @@ async function main() {
     drop(TICKET);
     process.stderr.write(`heavy: no usable slot dir ${DIR} (${e.code || e.message}); running without a slot\n`);
     got = null;
-    reason = 'no-dir';
   }
-  const waitedMs = Date.now() - t0;
-  started = { pressure: pressure(), freePct: freePct(), swapMb: swapUsedMb() };
-  const ran = Date.now();
   let finished = false;
   finish = async (code) => {
     if (finished) return;
@@ -322,12 +254,6 @@ async function main() {
     if (got && got.file) {
       try { await locked(() => give(got.file)); } catch (_) { /* the next look drops a dead holder */ }
     }
-    logRun({
-      at: new Date(t0).toISOString(), root: ROOT, cmd: commandName(cmd), waitedMs, slotsBusy: others, slots: SLOTS,
-      slot: Boolean(got && got.file), reason,
-      pressureArrive: arrive.pressure, pressureStart: started.pressure, pressureEnd: pressure(),
-      freePctArrive: arrive.freePct, freePct: started.freePct, swapMb: started.swapMb, durationMs: Date.now() - ran, exit: code,
-    });
     process.exit(code);
   };
   const start = (shim) => {

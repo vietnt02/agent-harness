@@ -86,4 +86,13 @@ function newOverCaps(before, after) {
   return now.filter((v) => grown.has(`${v.section}\n${v.line}`));
 }
 
-module.exports = { NOTE_SECTIONS, SECTION_CAPS, LINE_CAPS, strayHeadings, overCaps, newOverCaps };
+// "## Đang có hiệu lực" lines that record a decision ("Viet chốt", "user đồng ý") with no quoted reply:
+// a decision line carries the question asked and the reply (rules/agent-harness/session-notes.md), or an
+// opinion reads later as a ruling. A fixed phrase plus a quote mark, never a guess at prose.
+const DECISION = /(?<![\p{L}])(?:viet|việt|user|leader|bạn)\s+(?:đã\s+)?(?:chốt|đồng ý|duyệt)(?![\p{L}])/iu;
+function bareDecisions(text) {
+  return (sections(text)['Đang có hiệu lực'] || []).map((l) => l.trim())
+    .filter((l) => DECISION.test(l) && !/["“”]/.test(l));
+}
+
+module.exports = { NOTE_SECTIONS, SECTION_CAPS, LINE_CAPS, strayHeadings, overCaps, newOverCaps, bareDecisions };
