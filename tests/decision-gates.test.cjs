@@ -99,3 +99,12 @@ test('worker-start-receipt: a paired server named inside a quoted message is no 
   receipt.sendLines('orca orchestration send --on tebo-vietnt --to dispatch:ctx_ab12 --text x', 'ok', (d, env) => { seen.push(env); return { state: 'running', worktree: 'r::/p' }; }, () => []);
   assert.deepEqual(seen, ['tebo-vietnt']);
 });
+
+test('worker-start-receipt: commands printed for a paired-server worker carry --environment and --on', () => {
+  const [line] = receipt.sendLines('orca orchestration send --on tebo-vietnt --to dispatch:ctx_ab12 --text x', 'ok', () => ({ state: 'running', worktree: 'r::/p' }), () => []);
+  assert.match(line, /worker-read --environment tebo-vietnt --dispatch ctx_ab12/);
+  assert.match(line, /--on tebo-vietnt/);
+  const [released] = receipt.sendLines('orca orchestration send --on tebo-vietnt --to dispatch:ctx_ab12 --text x', '', () => ({ state: 'succeeded', released: true, worktree: 'r::/p' }), () => []);
+  assert.match(released, /worker-list --environment tebo-vietnt --json/);
+  assert.match(released, /worker-show --environment tebo-vietnt --dispatch <id>/);
+});
