@@ -19,14 +19,17 @@ const ORCA_MESSAGE = /^─+ From: \S+ \(\S+\)/;
 // ("1 2 3") approves. Read narrow: asking once more costs less than a tier-C step run by mistake.
 // A dot or colon ends a clause only before a space or the end, so a link stays whole.
 const CLAUSE = /[!,;\n]+|[.:]+(?=\s|$)|\s(?:rồi|nhưng|mà|và|xong|sau đó|then|but|and)\s/iu;
-const LEAD = String.raw`^(?:https?:\/\/\S+\s+)?(?:(?:ok|oke|okay|yeah|ừ|thì|giờ thì|giờ|thế|rồi|cứ|vậy|bạn)\s+)*`;
-const OPENS_APPROVAL = new RegExp(`${LEAD}(?:ok|oke|okay|duyệt|chốt|đồng ý|làm hết|làm luôn|làm đi|làm tiếp|xử luôn|xử đi|triển khai|merge|follow deploy|approved?)(?=$|[^\\p{L}])`, 'iu');
-const ONLY_RUN = new RegExp(`${LEAD}chạy(?:\\s+(?:đi|luôn|tiếp|plan|autopilot))?$`, 'iu');
-const VERB = '(?:chạy|làm|triển khai|merge|deploy|push|đẩy|xoá|xóa|giao|tạo|thêm|cài|mở|unpause|backfill|gửi|run|ship|build)';
+const LEAD = String.raw`^(?:https?:\/\/\S+\s+)?(?:(?:ok|oke|okay|yeah|ừ|thì|giờ thì|cứ|vậy|bạn)\s+)*`;
+const OPENS_APPROVAL = new RegExp(`${LEAD}(?:(?:ok|oke|okay|duyệt|chốt|đồng ý|làm hết|làm luôn|làm đi|làm tiếp|xử luôn|xử đi|triển khai|merge|follow deploy|approved?)(?=$|[^\\p{L}])|chạy\\s+(?:đi|luôn|tiếp|plan|autopilot)$)`, 'iu');
+// "chạy" with nothing after it approves only as the first clause ("tôi sửa tay rồi chạy" reports).
+const ONLY_RUN = new RegExp(`${LEAD}chạy$`, 'iu');
+const VERB = '(?:chạy|làm|sửa|fix|triển khai|merge|deploy|push|đẩy|xoá|xóa|giao|tạo|thêm|cài|mở|unpause|backfill|gửi|run|ship|build)';
+// A failure reported with the run itself ("merge bị lỗi"); "sửa sai", "gửi lỗi" report nothing.
+const RUN_VERB = '(?:chạy|làm|triển khai|merge|deploy|push|đẩy|build|run|ship)';
 const STOPS = new RegExp(
-  `(?:^|[^\\p{L}])(?:dừng|tạm dừng|stop|huỷ|hủy|khoan|để sau|bỏ đi|chưa cần|khỏi)(?=$|[^\\p{L}])` +
+  `(?:^|[^\\p{L}])(?<!(?:đừng|không|ko)(?:\\s+có)?\\s+)(?:dừng|tạm dừng|stop|huỷ|hủy|khoan|để sau|bỏ đi|chưa cần|khỏi)(?=$|[^\\p{L}])` +
   `|(?:^|[^\\p{L}])(?:đừng|chưa|không|ko|don['’]t|do not|not)\\s+(?:\\S+\\s+){0,2}${VERB}(?=$|[^\\p{L}])` +
-  `|${VERB}\\s+(?:\\S+\\s+){0,2}(?:nhầm|sai|lỗi|fail|failed|conflict)(?=$|[^\\p{L}])`, 'iu');
+  `|${RUN_VERB}\\s+(?:\\S+\\s+){0,2}(?:nhầm|sai|lỗi|fail|failed|conflict)(?=$|[^\\p{L}])`, 'iu');
 function isApproval(text) {
   const t = String(text || '').normalize('NFC').trim();
   if (/^[\s\d,]+$/.test(t) && /\d/.test(t)) return true;

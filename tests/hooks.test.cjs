@@ -2195,7 +2195,10 @@ test('user-intent isApproval: approval read clause by clause; a stop, a negated 
   // A stop or drop word, a negation two words from the verb, or a failure reported cancels an "ok".
   for (const t of ['ok dừng lại', 'ok huỷ đi', 'ok khoan đã', 'ok để sau', 'ok thôi khỏi merge', 'ok bỏ đi, tôi cũng chưa thấy nó cần thiết',
     'ok nhưng đừng tự ý merge', 'ok, không cần phải merge', 'merge bị conflict rồi', 'triển khai bị lỗi rồi']) assert.equal(isApproval(t), false, t);
-  for (const t of ['rồi merge đi', 'giờ merge đi', 'thế làm đi', 'oke làm đi', 'ok sửa sai đi']) assert.equal(isApproval(t), true, t);
+  for (const t of ['oke làm đi', 'ok sửa sai đi', 'readonly không cần hỏi, chạy đi', 'A, làm đi, đừng có dừng lại đợi tôi',
+    'merge đi, rồi chạy merged, tôi sẽ gửi lỗi nếu có']) assert.equal(isApproval(t), true, t);
+  // A question with no "?" and a negated fix stay no approval.
+  for (const t of ['thế chốt cái nào đây', 'ok, đừng sửa prod']) assert.equal(isApproval(t), false, t);
 });
 
 test('tier-c-guard: right after an interrupt, a correction that names an approval word still stops a tier-C step', () => {
