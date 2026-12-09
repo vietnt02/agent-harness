@@ -25,7 +25,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { DECISION_RE } = require('./lib/user-intent.cjs');
+const { isApproval } = require('./lib/user-intent.cjs');
 const { NOTE_SECTIONS, overCaps, strayHeadings } = require('./lib/session-note-cap.cjs');
 // How much of an over-cap note a compact shows; the order to Read and rewrite it comes with it.
 const VIEW_CHARS = 1500;
@@ -231,7 +231,7 @@ try {
   const post = [];
   if (own.length) {
     const files = own.map((n) => n.file).join(', ');
-    if (data.hook_event_name === 'UserPromptSubmit' && DECISION_RE.test(data.prompt || '')) {
+    if (data.hook_event_name === 'UserPromptSubmit' && isApproval(data.prompt || '')) {
       console.log(
         `If this prompt approves a block, sets a limit or decides something no artifact holds yet, write it as one line ` +
           `under "## Đang có hiệu lực" in the session note (${files}) before this turn's first tool call; if it changes topic, ` +
@@ -260,7 +260,7 @@ try {
     console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: post.join('\n\n') } }));
   }
 
-  if (id && own.length === 0 && data.hook_event_name === 'UserPromptSubmit' && DECISION_RE.test(data.prompt || '')) {
+  if (id && own.length === 0 && data.hook_event_name === 'UserPromptSubmit' && isApproval(data.prompt || '')) {
     console.log(
       `This session has no note yet (rules/agent-harness/session-notes.md). Only if this prompt approves work, ` +
         `create ${path.join(ROOT, slug)}/<yymmdd>-<topic>.md before this turn's first tool call, with front matter ` +

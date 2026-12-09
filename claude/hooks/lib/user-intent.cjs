@@ -10,9 +10,26 @@ const fs = require('fs');
 // without a priority (`[HIGH]`) or a type.
 const ORCA_MESSAGE = /^─+ From: \S+ \(\S+\)/;
 
-// Approval words, a message that is only "chạy" or "chạy đi/luôn/plan" (CLAUDE.md § Scope; "chạy nhầm repo rồi" reports, it approves nothing), or a bare numbered answer ("1 2 3") to an ask.
-const DECISION_RE =
-  /^[\s\d,]+$|^\s*(?:ok\s+)?chạy(?:\s+(?:đi|luôn|tiếp|plan|autopilot))?\s*[.!]*\s*$|(^|[^\p{L}])(ok|okay|duyệt|chốt|đồng ý|làm hết|làm luôn|làm đi|làm tiếp|chạy đi|triển khai|merge|follow deploy|approved?)(?=$|[^\p{L}])/iu;
+// Whether the user's words approve (CLAUDE.md § Scope: a decision is a clear word). Read clause by
+// clause: some clause opens with an approval word, and no clause stops the work: a negation that
+// governs a work verb ("đừng merge", "chưa chạy"), a mistake reported ("chạy nhầm repo", "làm sai"),
+// or a clause that opens with "dừng"/"stop". "chạy nhầm repo rồi, đừng merge" approves nothing; a
+// negation about something else ("… mà tôi không nắm được") does not cancel an approval. A bare
+// numbered answer ("1 2 3") approves.
+// A dot or colon ends a clause only before a space or the end, so a link stays whole.
+const CLAUSE = /[!,;\n]+|[.:]+(?=\s|$)|\s(?:rồi|nhưng|mà|và|xong|sau đó|then|but|and)\s/iu;
+const LEAD = String.raw`^(?:https?:\/\/\S+\s+)?(?:(?:ok|okay|yeah|ừ|thì|giờ thì|cứ|vậy|bạn)\s+)*`;
+const OPENS_APPROVAL = new RegExp(`${LEAD}(?:ok|okay|duyệt|chốt|đồng ý|làm hết|làm luôn|làm đi|làm tiếp|xử luôn|xử đi|triển khai|merge|follow deploy|approved?)(?=$|[^\\p{L}])|${LEAD}chạy(?:\\s+(?:đi|luôn|tiếp|plan|autopilot))?$`, 'iu');
+const VERB = '(?:chạy|làm|sửa|fix|triển khai|merge|deploy|push|đẩy|xoá|xóa|giao|tạo|thêm|cài|mở|unpause|backfill|gửi|run|ship)';
+const STOPS = new RegExp(`(?:^|[^\\p{L}])(?:đừng|chưa|không|ko|don['’]t|do not|not)\\s+(?:\\S+\\s+)?${VERB}(?=$|[^\\p{L}])` +
+  `|${VERB}\\s+(?:\\S+\\s+)?(?:nhầm|sai)(?=$|[^\\p{L}])|^(?:dừng|stop)(?=$|[^\\p{L}])`, 'iu');
+function isApproval(text) {
+  const t = String(text || '').normalize('NFC').trim();
+  if (/^[\s\d,]+$/.test(t) && /\d/.test(t)) return true;
+  const clauses = t.split(CLAUSE).map((c) => c.trim()).filter(Boolean);
+  if (!clauses.length || clauses.some((c) => STOPS.test(c))) return false;
+  return clauses.some((c) => OPENS_APPROVAL.test(c));
+}
 
 // Question words that only ask at the end of a clause ("không cần" is not a question).
 const TRAILING = /(?:^|\s)(gì|sao|nào|không|ko|chưa|nhỉ|à|hả|hở)$/;
@@ -30,7 +47,7 @@ const WORK = /(^|[^\p{L}])(chạy|làm|sửa|fix|triển khai|merge|thêm|tạo|
 function isRequest(t) {
   const clauses = t.split(/[.!,;:\n]+|\s(?:rồi|và|xong|sau đó|then|and)\s/).map((s) => s.trim()).filter(Boolean);
   const asks = clauses.filter((s) => REQUEST.test(s));
-  return asks.length > 0 && !DECISION_RE.test(t) && !clauses.some((s) => !REQUEST.test(s) && WORK.test(s));
+  return asks.length > 0 && !isApproval(t) && !clauses.some((s) => !REQUEST.test(s) && WORK.test(s));
 }
 
 // True for a question or a request for an answer (CLAUDE.md § Mutation gate: only answered until the
@@ -129,4 +146,4 @@ function claudeUnasked(transcript, cwd, callText) {
     'after reading its quota, or ask the user. Read-only scouting is `ntv-scout`.';
 }
 
-module.exports = { DECISION_RE, isQuestion, promptText, userTexts, ORCA_MESSAGE, BRIEF_POINTER, dispatchedWorker, claudeUnasked };
+module.exports = { isApproval, isQuestion, promptText, userTexts, ORCA_MESSAGE, BRIEF_POINTER, dispatchedWorker, claudeUnasked };
