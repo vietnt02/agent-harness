@@ -167,7 +167,7 @@ vậy thành một PR/MR để pipeline chạy một lần: gộp nhánh, không
   3. Code có logic thử lại hay chạy tiếp (retry, resume) một lệnh ghi?
   Dòng manifest ghi câu trả lời từng câu (`w5-sync (agy gemini-4-neon high · 1 có, 2 không, 3 có)`).
   Vòng sửa không hạ model của builder gốc.
-- **Builder trượt review hai vòng** trên cùng một thiết kế đã duyệt: hydrogen → coordinator xem lại spec (đổi thiết kế: plan về `draft`) rồi giao neon; neon →
+- **Builder trượt review hai vòng** trên cùng một thiết kế đã duyệt: hydrogen → coordinator xem lại spec: giữ thiết kế thì giao neon ngay; đổi thiết kế thì plan về `draft`, neon chỉ sau gate mới; neon →
   park track, Report kèm findings hai vòng và đề xuất của coordinator (thường là sửa thiết kế hay
   spec). Carbon, argon làm builder hay reviewer chỉ khi user chỉ định.
 - Không giao task dài cho model context ngắn (frontmatter `adapters/models/`): chia task nhỏ, mỗi task

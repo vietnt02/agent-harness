@@ -73,7 +73,7 @@ the loop this stops.
    kind of each finding (wrong logic, missed edge case, off the spec). It is data, not a mistake, and adds nothing to `counts.md`.
 4. Never offer to apply a kaizen; Viet opens a session for that. A harness defect met during other
    work gets no fix, PR or ask to open one in that session.
-5. In a kaizen session no file is written: what step 2 would file, met there, is fixed in that
+5. In a kaizen session no kaizen file is written: what step 2 would file, met there, is fixed in that
    session, with no ask (anything else only in the task's output, step 1), once the topic at
    hand closes (Viet opened the session for this; a new file costs him another session).
 

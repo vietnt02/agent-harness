@@ -16,8 +16,8 @@ Làm **builder** khi checklist ở `stages/build.md` § 2 **Chọn model** có m
 
 - **Giao:** Việc checklist có câu "có" (ghi nơi không dựng lại được từ nguồn, trạng thái giữa các lần chạy, thử lại); review đường nhạy cảm (`stages/review.md`).
 - **Điểm mạnh:** Lần theo nguyên nhân gốc trong logic trạng thái và thử lại, sửa tận gốc chứ không vá từng ca; tự kiểm giả định trên API thật trước khi làm; tự tìm lỗi cùng lớp ngoài finding; tự nghĩ ca biên khi ghi (DB lỗi lúc ghi sổ thì dừng, giữ watermark).
-- **Điểm yếu:** Logic xử lý lỗi nó tự thêm ở vòng đầu quá rộng: coi mọi mã lỗi một loại là một nguyên nhân (mọi 403 là repo đã archive, rồi ghi đè bản ghi dở), gộp chung bắt lỗi đọc và bắt lỗi ghi. Chậm ~1,8 lần và đắt ~1,5 lần hydrogen, nên việc checklist ở `stages/build.md` § 2 không có câu "có" thì không giao neon.
-- **Làm reviewer:** chưa đo.
+- **Điểm yếu:** Logic xử lý lỗi nó tự thêm ở vòng đầu quá rộng: coi mọi mã lỗi một loại là một nguyên nhân (mọi 403 là repo archive, rồi đè bản ghi dở), gộp chung bắt lỗi đọc và bắt lỗi ghi. Chậm ~1,8, đắt ~1,5 lần hydrogen, nên việc checklist ở `stages/build.md` § 2 không có câu "có" thì không giao neon, trừ khi hydrogen trượt 2 vòng.
+- **Reviewer:** chưa đo.
 
 ## Phải nói rõ trong spec — câu chèn sẵn vào `--spec`
 

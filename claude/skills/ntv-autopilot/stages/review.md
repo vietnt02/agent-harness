@@ -1,10 +1,10 @@
 # Review: độc lập và nghiệm thu
 
-**Review.** Logic, skill hay rule coordinator tự viết hay sửa, trừ thay đổi nhỏ: dưới 30 dòng (không tính
-test, doc, CSS thuần), không phải chữ Claude Code nạp hay đường nhạy cảm, có bằng chứng đúng tầng (UI: ảnh;
+**Review.** Logic, skill hay rule coordinator tự viết hay sửa, trừ thay đổi nhỏ: dưới 30 dòng (trừ test,
+CSS; doc vận hành theo mục Docs), không phải chữ Claude Code nạp hay đường nhạy cảm, có bằng chứng đúng tầng (UI: ảnh;
 logic: test đỏ rồi xanh), ghi ở report; diff logic của worker từ 30 dòng (trừ test, doc,
 lockfile), dưới mức đó coordinator chấm vì không phải tác giả; hoặc task chạm tiền, thư gửi khách, dữ
-liệu người khác đọc, BI → có reviewer trước khi merge.
+liệu người khác đọc, BI, hay worker làm UI → có reviewer trước khi merge.
 
 - **Độc lập là bắt buộc:** context mới, không phải phiên của tác giả hay fork của nó; nhận diff, Scope,
   mục Nghiệm thu và các câu hỏi cố định, không nhận hội thoại, lập luận hay báo cáo của tác giả; brief
@@ -17,7 +17,7 @@ liệu người khác đọc, BI → có reviewer trước khi merge.
   `gemini-4-hydrogen` hay Codex `gpt-6.1-terra`; đường nhạy cảm, xét theo thứ diff đổi (cách tính hay ghi
   tiền, quyền truy cập, dữ liệu riêng tư, migration, tin gửi khách, SQL ghi dữ liệu người khác đọc; chỉ
   đổi phạm vi đọc của một job tiền là mức thường) agy `gemini-4-neon`, hết quota thì Codex terra;
-  `gpt-sol` không dùng; cả hai còn quota → agy. Không model nào còn quota → hỏi user (`stages/build.md` § 2). Agent có cài không: `orca agent installed`. Đọc quota: agy
+  `gpt-sol` không dùng; cả hai còn quota → agy. Không model nào còn quota → hỏi user (`stages/build.md` § 2). Cài chưa: `orca agent installed`. Đọc quota: agy
   `MSYS_NO_PATHCONV=1 agy -p "/usage"` (dòng `Gemini Models`; biến giữ `/usage` khỏi Git Bash); Codex `rate_limits` (`primary` 5 giờ và `secondary` tuần: `used_percent`, `resets_at`)
   ở log phiên mới nhất dưới `~/.codex/sessions/` (mỗi cửa sổ `used_percent` dưới 100 là còn
   quota); không đọc được thì giao, hết quota thì chuyển model kế.
