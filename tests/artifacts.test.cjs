@@ -28,7 +28,7 @@ function hook(name, payload, home) {
 }
 const context = (r) => (r.stdout.trim() ? JSON.parse(r.stdout).hookSpecificOutput?.additionalContext || '' : '');
 
-const PLAN = (method) => ['---', 'status: draft', 'session: S', '---', '', '# t', '', '## Goal', 'g', '## Business impact', 'b',
+const PLAN = (method) => ['---', 'status: draft', 'session: S', '---', '', '# t', '', '## Goal', 'g', '## Hợp đồng đầu ra', 'không đổi hợp đồng', '## Business impact', 'b',
   '## Method', method, '## Actions', 'a', '## Files and repos', 'f', '## Done when', 'd', '## Test strategy', 't',
   '## Prerequisites', 'p', '## Defaults', 'x', '## Không làm', 'k', '## Open questions', '(không còn)', ''].join('\n');
 const METHOD = 'Vấn đề: v\nPlaybook: `bug-fix`\nNguyên tắc: `principle-fix-root-causes` → sửa ở loader';

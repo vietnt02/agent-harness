@@ -17,6 +17,8 @@
  * Fails open on any error.
  */
 
+const { approvedPlan } = require('./lib/approved-plan.cjs');
+
 const BYPASS_NOTE =
   'turn-guard: bypass permissions is on. Inside a block the user assigned (an instruction naming the change, ' +
   'or a yes to your ask) they expect the finished chain (CLAUDE.md § Mutation gate, Standing permission, ' +
@@ -61,12 +63,17 @@ function reportGap(text) {
 const ENGLISH_NOTE =
   'the reply you just ended the turn with is in English. Send it again in Vietnamese, labels ' +
   'included (communication-style.md § Language); technical terms and code stay as they are.';
-const reportNote = (missing) =>
+// Only a turn inside a block (an approved plan of this session) puts its `Ngoài phạm vi:` lines in the
+// block's ask; a turn answering a question adds no ask (communication-style.md § Format), so there the
+// lines are report lines only.
+const reportNote = (missing, inBlock) =>
   `the report lacks ${missing.map((f) => `\`${f}:\``).join(' and ')} (ntv-autopilot templates/report.md). ` +
   'Add each: `Ngoài phạm vi:` lists every known defect in another repo or needing someone else\'s ' +
-  'call (that wins; one in the repo or system you change is fixed now), one line each, put to the user in the ' +
-  'block\'s one ask (open an issue or not; CLAUDE.md § Mutation gate), or says "không"; `CHƯA kiểm:` lists every ' +
-  'claim not checked at its own layer, or says "không".';
+  'call (that wins; one in the repo or system you change is fixed now), one line each, ' +
+  (inBlock
+    ? 'put to the user in the block\'s one ask (open an issue or not; CLAUDE.md § Mutation gate), '
+    : 'as report lines only: this turn answers a question, so it adds no ask (communication-style.md § Format), ') +
+  'or says "không"; `CHƯA kiểm:` lists every claim not checked at its own layer, or says "không".';
 
 if (require.main === module) {
   let raw = '';
@@ -82,7 +89,8 @@ if (require.main === module) {
       if (input.hook_event_name === 'Stop' && !input.stop_hook_active) {
         const reply = input.last_assistant_message;
         const gap = reportGap(reply);
-        const notes = [isEnglishReply(reply) && ENGLISH_NOTE, gap.length && reportNote(gap)].filter(Boolean);
+        const inBlock = gap.length > 0 && approvedPlan(input.session_id, input.cwd, input.transcript_path);
+        const notes = [isEnglishReply(reply) && ENGLISH_NOTE, gap.length && reportNote(gap, inBlock)].filter(Boolean);
         if (notes.length) {
           process.stderr.write(`turn-guard: ${notes.join(' Also: ')}\n`);
           process.exit(2);
@@ -93,4 +101,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { isEnglishReply, reportGap };
+module.exports = { isEnglishReply, reportGap, reportNote };

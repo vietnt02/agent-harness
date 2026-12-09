@@ -17,7 +17,10 @@
  * narration (Orca reads no narration marker and folds it too), so no way of writing it is sure to
  * show; an option's description always shows in full. The hold asks for one step: copy the context
  * into the first option's description and send the ask again: the resend passes, its options changed or not
- * (said once per question text). Fails open on any error.
+ * (said once per question text). Also held once, long descriptions or not: an ask in a turn that ran
+ * tools since the user's message (an investigation) while no text of that turn opens with a `#` heading
+ * (communication-style.md § Format: the answer comes before its ask); option descriptions that carry
+ * only the proposal let the user be asked to decide before seeing the cause. Fails open on any error.
  */
 'use strict';
 
@@ -103,12 +106,13 @@ const POLL_MS = envMs(process.env.ASK_GUARD_POLL_MS, 100, 10);
 const sleepMs = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 const holdsCall = (records, id) => records.some((r) => r?.type === 'assistant' && Array.isArray(r?.message?.content) &&
   r.message.content.some((b) => b?.type === 'tool_use' && b.id === id));
-function contextOf(file, askId) {
+// The tail once the ask's own record shows; null when it never shows within WAIT_MS (cannot tell).
+function settledRecords(file, askId) {
   const until = Date.now() + WAIT_MS;
   for (;;) {
     const records = tailRecords(file);
-    if (!askId || holdsCall(records, askId)) return hasContext(records, askId);
-    if (Date.now() >= until) return true;
+    if (!askId || holdsCall(records, askId)) return records;
+    if (Date.now() >= until) return null;
     sleepMs(POLL_MS);
   }
 }
@@ -129,7 +133,34 @@ function describedAsk(input) {
     .some((o) => String(o?.description || '').trim().length >= CONTEXT_CHARS));
 }
 
-module.exports = { runOnQuestions, hasContext, envMs, describedAsk };
+// Since the user's last own message: did the turn run tools, and did any of its text open with a `#`
+// heading (the answer, communication-style.md § Format)? Tool results and meta records are not the
+// user's message.
+function turnShape(records) {
+  let ranTools = false;
+  let answered = false;
+  for (let i = records.length - 1; i >= 0; i--) {
+    const r = records[i];
+    const content = r?.message?.content;
+    if (r?.type === 'assistant' && Array.isArray(content)) {
+      if (content.some((b) => b?.type === 'text' && /^\s*#{1,6}\s/.test(String(b.text || '')))) answered = true;
+    } else if (r?.type === 'user' && !r.isMeta) {
+      if (typeof content === 'string') break;
+      if (!Array.isArray(content)) continue;
+      if (content.some((b) => b?.type === 'text' && String(b.text || '').trim())) break;
+      if (content.some((b) => b?.type === 'tool_result')) ranTools = true;
+    }
+  }
+  return { ranTools, answered };
+}
+
+const NO_ANSWER =
+  'ask-format-guard: this turn ran tools since the user\'s message, but none of its text opens with a `#` ' +
+  'heading, so the user has not seen the answer (what you found, its cause, the evidence) before being asked ' +
+  'to decide (communication-style.md § Format). Write the answer first (a `#` heading, the conclusion, the ' +
+  'evidence), then send this ask again.';
+
+module.exports = { runOnQuestions, hasContext, envMs, describedAsk, turnShape };
 if (require.main !== module) return;
 
 let raw = '';
@@ -144,7 +175,16 @@ process.stdin.on('end', () => {
       process.stderr.write(`${NOTE}${input.session_id ? ' Said once: the same ask sent again passes.' : ''}\n`);
       process.exit(2);
     }
-    if (input.transcript_path && !describedAsk(input.tool_input) && !contextOf(input.transcript_path, input.tool_use_id) &&
+    const qText = (input.tool_input?.questions || []).map((q) => String(q?.question || '')).join('\n');
+    const records = input.transcript_path ? settledRecords(input.transcript_path, input.tool_use_id) : null;
+    if (records) {
+      const shape = turnShape(records);
+      if (shape.ranTools && !shape.answered && firstTime(input.session_id, 'ask-format-guard-answer', qText)) {
+        process.stderr.write(`${NO_ANSWER}${input.session_id ? ' Said once: the same ask sent again passes.' : ''}\n`);
+        process.exit(2);
+      }
+    }
+    if (records && !describedAsk(input.tool_input) && !hasContext(records, input.tool_use_id) &&
       firstTime(input.session_id, 'ask-format-guard-context', (input.tool_input?.questions || []).map((q) => String(q?.question || '')).join('\n'))) {
       process.stderr.write(`${NO_CONTEXT}${input.session_id ? ' Said once: the same ask sent again passes.' : ''}\n`);
       process.exit(2);

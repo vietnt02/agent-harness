@@ -8,7 +8,7 @@
  */
 const fs = require('fs');
 
-const PLAN_HEADINGS = ['Goal', 'Business impact', 'Method', 'Actions', 'Files and repos', 'Done when',
+const PLAN_HEADINGS = ['Goal', 'Hợp đồng đầu ra', 'Business impact', 'Method', 'Actions', 'Files and repos', 'Done when',
   'Test strategy', 'Prerequisites', 'Defaults', 'Không làm', 'Open questions'];
 const PLAN_FIELDS = ['Vấn đề', 'Playbook', 'Nguyên tắc'];
 const SPEC_FIELDS = ['Lệnh test của repo', 'Docs của repo phải đọc', 'Mâu thuẫn'];

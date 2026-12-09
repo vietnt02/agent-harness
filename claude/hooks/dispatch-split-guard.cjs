@@ -27,6 +27,12 @@
  * ntv-autopilot stages/build.md § 2); a spec this hook cannot read (`$var` path, stdin) is not judged.
  * Only a simple command that runs `worker-start` is a dispatch, not the words inside a quoted string.
  * `worker-start --help` is not a dispatch.
+ * Said once (lib/block-once.cjs): a `worker-start` or `send` (new work for a worker) while this session's
+ * approved plan is older than a user prompt (an interrupt included): the approval covered what was asked
+ * before it. No approved plan says nothing here (a reviewer the user's question opens needs none):
+ * a content answer, a pick or an agreed view is no run approval, and a message that adds work sends the
+ * plan back to draft (ntv-autopilot stages/plan.md § Run); the gate is asked again first. A plan whose
+ * `approved:` line holds no time is judged on its status only.
  * A spec or message the coordinator hands a worker (`worker-start`, `task-create`, `send`, `reply`,
  * `dispatch`) that holds a Lark or n8n production write is blocked: a worker only scouts, builds the
  * command and dry-runs it; the coordinator runs it (ntv-autopilot stages/build.md § 1). A write is a
@@ -275,6 +281,29 @@ function prodWriteAllowed(command, lines) {
   return false;
 }
 
+// Why a new dispatch or send should wait for a gate: '' when an approved plan of this session is newer
+// than every user prompt. `plans` are the approved plans' texts; `lines` the transcript tail.
+const APPROVED_AT = /^approved:.*?(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/m;
+function gateGap(plans, lines) {
+  if (!plans.length) return '';
+  const times = plans.map((t) => t.match(APPROVED_AT)).filter(Boolean)
+    .map((m) => Date.parse(`${m[1]}T${m[2]}:00+07:00`)).filter(Number.isFinite);
+  if (times.length < plans.length) return '';
+  const approvedAt = Math.max(...times);
+  for (let i = lines.length - 1; i >= 0; i--) {
+    let r;
+    try { r = JSON.parse(lines[i]); } catch (_) { continue; }
+    if (r?.type !== 'user' || r.isMeta) continue;
+    const c = r.message?.content;
+    const text = typeof c === 'string' ? c : Array.isArray(c) ? c.filter((b) => b?.type === 'text').map((b) => b.text || '').join(' ') : '';
+    if (!text.trim() || /^\s*<(?:task-notification|system-reminder|command-)/.test(text) || /^Another Claude session sent/.test(text)) continue;
+    const at = Date.parse(r.timestamp || '');
+    if (!Number.isFinite(at) || at <= approvedAt) return '';
+    return 'the user wrote after the plan was approved (a new request, a change or an interrupt)';
+  }
+  return '';
+}
+
 function tailLines(file) {
   const fd = fs.openSync(file, 'r');
   try {
@@ -390,7 +419,7 @@ function verdict(lines, input, ctx, { advisory = false } = {}) {
   return null;
 }
 
-module.exports = { unpinnedClaudeModel, readsInbox, newSpecs, rootOf, unrelatedTasks, sprawlingTask, verdict, workerStarts, workerText, prodWrites, prodWriteAllowed, workerSession };
+module.exports = { gateGap, unpinnedClaudeModel, readsInbox, newSpecs, rootOf, unrelatedTasks, sprawlingTask, verdict, workerStarts, workerText, prodWrites, prodWriteAllowed, workerSession };
 if (require.main !== module) return;
 
 let raw = '';
@@ -426,6 +455,20 @@ process.stdin.on('end', () => {
       process.exit(2);
     }
     const starts = workerStarts(command);
+    const sends = /(?:^|[;&|({\n]\s*|\b(?:then|do)\s+)(?:\w+=\S*\s+)*orca\s+orchestration\s+send\b/.test(inert(starts.cmd || command));
+    if ((starts.segs.length && !onlyHelp(starts.segs)) || sends) {
+      const { approvedPlans } = require('./lib/approved-plan.cjs');
+      let gap = '';
+      try { gap = gateGap(approvedPlans(sessionId, cwd, transcript), tailLines(transcript)); } catch (_) { gap = ''; }
+      const { firstTime: first, again: said } = require('./lib/block-once.cjs');
+      if (gap && first(sessionId, 'dispatch-split-guard-gate', command)) {
+        process.stderr.write(`dispatch-split-guard: ${gap}. New work for a worker runs only after the user answers a run ` +
+          'question ("Chạy … không?") naming it; a content answer, a pick or an agreed view is no run approval, and a ' +
+          'message that adds work sends the plan back to `draft` (ntv-autopilot stages/plan.md § Run). Answer the user ' +
+          `first, gather the change into the plan, ask the gate. Answering a worker's question needs no gate.${said(sessionId)}\n`);
+        process.exit(2);
+      }
+    }
     if (newSpecs(command, cwd).some((spec) => spec !== null && !readsInbox(spec))) {
       notes.push('the spec never asks the worker to read its inbox mid-turn, so a correction may land only after its ' +
         'turn (ntv-autopilot stages/build.md § 2, ntv-autopilot adapters/orca.md). If you need to steer it, `send` the line: "chạy `orca orchestration check --peek` ' +
