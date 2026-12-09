@@ -23,7 +23,7 @@ whole absence.
        also `git log` the files the fix touches; fixes on fixes mean the cause may sit in another
        component (`principle-fix-root-causes`, `principle-attack-the-premise`): design there, cost stated.
      - `Playbook:` the pstack playbook for the kind of work (`method.md`), read verbatim; its steps
-       go into Actions, a step left out stays as `skip: <reason>`. A small task (a spec naming each
+       go into Actions, a step left out stays as `skip: <reason>`. A small task (a design naming each
        `file:dòng`, no new logic) writes `skip: việc nhỏ`. A playbook `method.md` marks not adopted is
        still read for its method and written `Playbook: \`<name>\` (chưa duyệt)`, so the user sees it.
      - `Nguyên tắc:` each design choice with the pstack principle that decided it, only a principle
@@ -85,14 +85,13 @@ whole absence.
    and what it decides, what decides it in its options' descriptions. Write each
    answer into the plan (its action's `chốt làm` or `chốt không làm`, Open questions emptied, a prerequisite it changes checked again). Once none is
    left, in that same turn, ask the final gate in one AskUserQuestion: run this plan on autopilot?
-   Its yes option's description sums up the actions by group and each tier C step (text before a
-   tool call may show folded); the message before it lists those too, the prerequisites with their
+   Its yes option's description sums up the actions by group and each tier C step; the message before it lists those too, the prerequisites with their
    results, the defaults and what is not done; its question, one line, names
    the plan's path. Never ask it while a question
-   is open or a part of Hợp đồng đầu ra is missing. It is asked once a plan: answered with anything but its yes (skipped, a question, a
-   request), it is not asked again for that plan unless the user's words ask for it; the turn writes the answer into the plan, ends with
-   the plan's full path, and the plan waits for the user's own words to run it (read for their intent:
-   "ok chạy", "mở autopilot", "chốt plan"; unclear is no yes; a content choice or an agreed view is no yes). A plan written on a yes to the final gate of `stages/design.md` is approved then: no second gate.
+   is open or a part of Hợp đồng đầu ra is missing (a worker build: design, failing tests if any). It is asked once a plan (back to `draft`: new): answered with anything but its yes (skipped, a question,
+   a request), it is not asked again for that plan unless the user's words ask for it; the turn writes the answer in the plan, ends with
+   the plan's full path, and the plan waits for the user's own words to run it (their intent:
+   "ok chạy", "mở autopilot", "chốt plan"; unclear, a content pick or an agreed view is no yes). A plan written on a yes to the final gate of `stages/design.md` is approved then: no second gate.
    Unless a yes starts the run (its Report ends the turn), end the turn with the plan's full path
    and that summary plus Done when.
 

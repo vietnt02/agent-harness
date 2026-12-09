@@ -67,10 +67,10 @@ the loop this stops.
    repo and every line it prints, each with its fix or why it stays), `## Câu chưa chốt` (what the
    decision leaves open).
    The final report says how many files were written, or that the transcript held none.
-   A session that dispatched workers also writes `~/Desktop/kaizen-<yymmdd>-danh-gia-worker.md`,
+   A session that dispatched workers, a kaizen session too, writes `~/Desktop/kaizen-<yymmdd>-danh-gia-worker-<session id first 8>.md`,
    read from the transcript and `worker-list`: per worker its model and effort, its answers to the
    builder checklist (`ntv-autopilot` `stages/build.md` § 2), review rounds until it passed, and the
-   kind of each finding (wrong logic, missed edge case, off the spec). It is data, not a mistake.
+   kind of each finding (wrong logic, missed edge case, off the spec). It is data, not a mistake, and adds nothing to `counts.md`.
 4. Never offer to apply a kaizen; Viet opens a session for that. A harness defect met during other
    work gets no fix, PR or ask to open one in that session.
 5. In a kaizen session no file is written: what step 2 would file, met there, is fixed in that
@@ -115,7 +115,7 @@ the loop this stops.
   `tests/skills-generic.test.cjs` fails on the common marks (a home or app-data path, an Orca ID, a
   dated event, a numbered issue link, a name from the local denylist in `~/.claude/knowledge/`).
 - A worker evaluation file: add its counts to `ntv-autopilot` `adapters/models/<model>.md` (`source:`,
-  what it did well or badly), then delete it; the builder checklist changes only on those counts.
+  what it did well or badly), then delete it; a change to the builder checklist is proposed to Viet with those counts.
 - Check each fix at its own layer (a hook: fixtures that hit and miss), then delete that kaizen
   file. Only counts are kept: each incident adds one to its stage or field in `counts.md` (no story,
   no date); a second incident on the same stage or field redesigns that stage

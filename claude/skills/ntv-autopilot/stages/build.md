@@ -51,8 +51,7 @@ ghi Lark/n8n; nó không thấy SQL, curl hay lệnh kích job).
 coordinator trả lời từ thứ đang có, hoặc chạy **một** lệnh xác nhận một đích đã biết (một file, một
 trạng thái). Cần hơn một lệnh, hay chạm nhiều repo → giao ngay subagent rà `ntv-scout` chạy nền
 (không cần manifest: câu hỏi đã mở khối cho nó, `CLAUDE.md` § Delegation): brief nêu câu hỏi, đích
-đã biết, trần chi phí nếu có query tính tiền. Đây là cách `CLAUDE.md` § Verification ("run the reads
-that answer it") áp ở vai coordinator: lần đọc vẫn chạy, nhưng trong context gọn của subagent, không
+đã biết, trần chi phí nếu có query tính tiền. Đây là cách `CLAUDE.md` § Verification ("read for it") áp ở vai coordinator: lần đọc vẫn chạy, nhưng trong context gọn của subagent, không
 trong context lớn của coordinator.
 
 **Worker lặp lại cùng một lỗi:** không vá từng ca. Coordinator yêu cầu worker phân tích nguyên nhân
@@ -113,7 +112,7 @@ các trường của `templates/spec.md`; và yêu cầu:
   vì build cùng lúc; dev server và lệnh watch không qua slot (`lessons.md`);
 - chép mọi cổng "trước khi mark ready" mà `AGENTS.md`/`CLAUDE.md` của repo đòi;
 - mọi path, con số trỏ được tới nguồn đã đọc; dạng dữ liệu code đọc hay ghi ở hệ ngoài đã kiểm thật
-  bằng client của repo trước khi giao (không kiểm được thì hỏi user), không có "giả định"; fixture không chứa đường dẫn máy, stack trace hay thời điểm chạy;
+  bằng client của repo, theo cách thử của hệ đó, trước khi giao (không có cách thử thì hỏi user), không ghi nó là giả định; fixture không chứa đường dẫn máy, stack trace hay thời điểm chạy;
 - task viết/sửa test, đổi logic, hay chạm hệ thống ngoài, dữ liệu thật, lịch, quyền: trích `ntv-test`
   § 1–2; worker chứng minh test mới đỏ trên code chưa sửa và kiểm thực tế trước review, PR ghi lệnh và output; coordinator soát ở bước 7 (Cổng) của bảng § 1.
   Test chặn mặc định side effect ra ngoài (thông báo OS, gửi tin, ghi API); lượt kiểm thật chạy
@@ -161,14 +160,14 @@ vậy thành một PR/MR để pipeline chạy một lần: gộp nhánh, không
 - **Builder** mặc định `agy gemini-4-hydrogen high`: spec đủ hợp đồng đầu ra, thiết kế tới `file:dòng`
   và test phải đỏ (`stages/plan.md`) thì đầu vào đã đủ. `agy gemini-4-neon high` chỉ khi spec trả lời
   "có" ít nhất một câu, cả vòng sửa của việc đó:
-  1. Code ghi vào nơi mà chạy lại từ nguồn không dựng lại được? (Lark Base, API có ghi, DB của app,
-     gửi tin: có; dbt `table`/`view`: không, nhưng vẫn qua reviewer và so số, `stages/review.md`.)
+  1. Code ghi vào nơi mà chạy lại từ nguồn không dựng lại được, hay đè thứ người sửa tay? (Lark Base,
+     API có ghi, DB của app, gửi tin: có; dbt `table`/`view`: không, nhưng vẫn qua reviewer và so số, `stages/review.md`.)
   2. Code giữ trạng thái giữa các lần chạy? (watermark, cursor, sổ đã xử lý, dbt
      `incremental`/`snapshot`: có.)
-  3. Code thử lại hay chạy lại một lệnh ghi?
+  3. Code có logic thử lại hay chạy tiếp (retry, resume) một lệnh ghi?
   Dòng manifest ghi câu trả lời từng câu (`w5-sync (agy gemini-4-neon high · 1 có, 2 không, 3 có)`).
   Vòng sửa không hạ model của builder gốc.
-- **Builder trượt review hai vòng** trên cùng một thiết kế đã duyệt: hydrogen → coordinator xem lại spec rồi giao neon; neon →
+- **Builder trượt review hai vòng** trên cùng một thiết kế đã duyệt: hydrogen → coordinator xem lại spec (đổi thiết kế: plan về `draft`) rồi giao neon; neon →
   park track, Report kèm findings hai vòng và đề xuất của coordinator (thường là sửa thiết kế hay
   spec). Carbon, argon làm builder hay reviewer chỉ khi user chỉ định.
 - Không giao task dài cho model context ngắn (frontmatter `adapters/models/`): chia task nhỏ, mỗi task
@@ -187,7 +186,7 @@ vậy thành một PR/MR để pipeline chạy một lần: gộp nhánh, không
   `watch.sh` với `~/.claude/scripts/worker-stall.cjs` (receipt của `worker-start` in sẵn lệnh; nó không
   đọc `check`), vì worker lặp lỗi API hay đứng im thì Orca không đánh thức.
 - **Trả lời `ask` ngay.** Hỏi về hành vi hệ ngoài mà knowledge, docs nhà cung cấp, code lệch nhau: điểm
-  mù, kiểm thật hay hỏi user, rồi ghi knowledge kèm ngày. Worker hỏi vì thiếu quyền hay credential → trả lời bằng đường đã ghi trong
+  mù, kiểm thật hay hỏi user; kết quả vào knowledge của hệ đó kèm ngày (plan có, hay `Ngoài phạm vi:`). Worker hỏi vì thiếu quyền hay credential → trả lời bằng đường đã ghi trong
   `AGENTS.md`/`docs/` của repo, không chạy hộ. Ngoại lệ: lệnh ghi production là việc của coordinator.
   Worker báo lỗi ngoài việc → chặn việc thì chỉ cách gỡ; ở repo khác hay cần người khác quyết: dòng
   `Ngoài phạm vi:`, còn lại sửa trong khối.
