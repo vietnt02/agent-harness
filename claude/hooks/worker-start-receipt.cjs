@@ -266,8 +266,9 @@ function worktreeOf(dispatch) {
 
 // { state, exited } of a dispatch from `worker-show --full`: Orca does not say whether the agent
 // is mid-turn (`projection.stage.activity` stays "unknown"), only whether its session exited.
-function showState(d) {
-  const r = JSON.parse(run('orca', ['orchestration', 'worker-show', '--dispatch', d, '--json', '--full'])).result;
+function showState(d, env) {
+  const where = env && env !== 'local' ? ['--environment', env] : [];
+  const r = JSON.parse(run('orca', ['orchestration', 'worker-show', ...where, '--dispatch', d, '--json', '--full'])).result;
   const exited = r.projection?.liveness?.verdict === 'exited' || r.observation?.status === 'exited';
   return { state: r.worker?.state, exited, released: r.terminalResource?.releaseState === 'released', worktree: r.worker?.worktreeId,
     terminal: r.dispatch?.assigneeHandle || r.worker?.terminal };
@@ -298,12 +299,14 @@ function worktreeArg(id) {
 // A worker started with `--on <server>` (or read with `--environment`) runs on a paired Orca: `worker-stop`
 // and `worker-release` from this machine fail there (`session_caller_host_boundary`), so stopping it is
 // closing its terminal on that server (ntv-autopilot adapters/orca.md, knowledge orca.md).
-const pairedEnv = (command) => (String(command || '').match(/--(?:on|environment)[\s=]+["']?([\w.-]+)/) || [])[1];
+const pairedEnv = (command) => (String(command || '').replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, ' ')
+  .match(/--(?:on|environment)[\s=]+([\w.-]+)/) || [])[1];
 const stopCmd = (id, env) => (env && env !== 'local'
   ? `\`orca terminal close --environment ${env} --terminal <handle>\` (handle: trường \`terminal\` của \`orca orchestration worker-show --environment ${env} --dispatch ${id} --json\`; \`worker-stop\` từ máy này bị từ chối với worker trên máy ghép cặp)`
   : `\`orca orchestration worker-stop --dispatch ${id}\``);
 
-const restart = (worktree) => 'rồi giao lại bằng `worker-start --spec-file` (spec cũ, nội dung tin, câu kiểm hộp thư) kèm ' +
+const restart = (worktree, env) => 'rồi giao lại bằng `worker-start --spec-file` (spec cũ, nội dung tin, câu kiểm hộp thư) kèm ' +
+  (env && env !== 'local' ? `\`--on ${env}\`, ` : '') +
   `${worktreeArg(worktree)}, \`--agent\`, \`--model\`, \`--effort\` chọn theo ntv-autopilot stages/build.md § 2, vì launch của dispatch mở lại là null (ntv-autopilot adapters/orca.md).`;
 
 // The reminders for a send: one per dispatch its output says Orca reopened; then one per addressed worker
@@ -313,10 +316,10 @@ const restart = (worktree) => 'rồi giao lại bằng `worker-start --spec-file
 function sendLines(command, output = '', show = showState, list = activeWorkers) {
   if (!SEND.test(command)) return [];
   const env = pairedEnv(command);
-  const read = (d) => { try { return show(d); } catch (_) { return null; } };
+  const read = (d) => { try { return show(d, env); } catch (_) { return null; } };
   const reopened = reopenedIn(output).map((id) => `${id}: \`send\` vừa in \`delivery=reopened\`: Orca mở lại worker đã release ` +
     `thành dispatch này, chạy không kèm \`--model\`, \`--effort\`. Chạy ${stopCmd(id, env)}, ` +
-    restart(read(id)?.worktree));
+    restart(read(id)?.worktree, env));
   const delivered = /\bdelivery"?\s*[=:]/.test(String(output || ''));
   // `--help` sends nothing, so it gets no reminder from state; a `-h` inside a message body only costs that part.
   return [...reopened, ...(SEND_HELP.test(command) ? [] : sendTargets(command)).flatMap((d) => {
@@ -328,7 +331,7 @@ function sendLines(command, output = '', show = showState, list = activeWorkers)
         'không kèm `--model`, `--effort`, mà output không cho thấy `delivery=`. Tìm dispatch đó ở `orca orchestration worker-list --json` ' +
         `(mới nhất trước${st.worktree ? `, \`workspace\` = \`${st.worktree}\`` : ''}), kiểm \`dispatch.followUpOf\` = \`${d}\` bằng ` +
         '`orca orchestration worker-show --dispatch <id> --json --full`; đúng thì ' + stopCmd('<id đó>', env) + ', ' +
-        restart(st.worktree)];
+        restart(st.worktree, env)];
     }
     if (DONE.has(st.state)) {
       if (delivered || !st.worktree) return [];
@@ -340,7 +343,7 @@ function sendLines(command, output = '', show = showState, list = activeWorkers)
         `khác. Đó là dấu hiệu Orca mở lại worker đã release (terminal thuộc follow-up mới nhất nên ${d} không báo released), chạy ` +
         'không kèm `--model`, `--effort`. Kiểm `dispatch.followUpOf` bằng ' +
         `\`orca orchestration worker-show --dispatch ${w.dispatchId} --json --full\`; thuộc chuỗi của ${d} thì ` +
-        `${stopCmd(w.dispatchId, env)}, ` + restart(st.worktree));
+        `${stopCmd(w.dispatchId, env)}, ` + restart(st.worktree, env));
     }
     if (st.exited) {
       return [`${d} (state=${st.state}): session của worker đã thoát, tin sẽ không tới. Đừng báo user là worker đã nhận; ` +

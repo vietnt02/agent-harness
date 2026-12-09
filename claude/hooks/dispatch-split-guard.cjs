@@ -283,20 +283,24 @@ function prodWriteAllowed(command, lines) {
 
 // Why a new dispatch or send should wait for a gate: '' when an approved plan of this session is newer
 // than every user prompt. `plans` are the approved plans' texts; `lines` the transcript tail.
-const APPROVED_AT = /^approved:.*?(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/m;
+const APPROVED_LINE = /^approved:.*$/gm;
+const STAMP = /(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/g;
+// Prompts no person typed: Orca's worker messages, compact summaries and local-command output, tags.
+const NOT_TYPED = /^\s*(?:<|────|Another Claude session sent|This session is being continued)/;
 function gateGap(plans, lines) {
   if (!plans.length) return '';
-  const times = plans.map((t) => t.match(APPROVED_AT)).filter(Boolean)
-    .map((m) => Date.parse(`${m[1]}T${m[2]}:00+07:00`)).filter(Number.isFinite);
-  if (times.length < plans.length) return '';
-  const approvedAt = Math.max(...times);
+  // Each plan's latest approval (a line may hold several); minute precision, so the minute after counts.
+  const times = plans.map((t) => Math.max(...[...t.matchAll(APPROVED_LINE)].flatMap((l) => [...l[0].matchAll(STAMP)])
+    .map((m) => Date.parse(`${m[1]}T${m[2]}:00+07:00`)).filter(Number.isFinite)));
+  if (!times.length || times.some((t) => !Number.isFinite(t))) return '';
+  const approvedAt = Math.max(...times) + 60000;
   for (let i = lines.length - 1; i >= 0; i--) {
     let r;
     try { r = JSON.parse(lines[i]); } catch (_) { continue; }
-    if (r?.type !== 'user' || r.isMeta) continue;
+    if (r?.type !== 'user' || r.isMeta || r.isCompactSummary) continue;
     const c = r.message?.content;
     const text = typeof c === 'string' ? c : Array.isArray(c) ? c.filter((b) => b?.type === 'text').map((b) => b.text || '').join(' ') : '';
-    if (!text.trim() || /^\s*<(?:task-notification|system-reminder|command-)/.test(text) || /^Another Claude session sent/.test(text)) continue;
+    if (!text.trim() || NOT_TYPED.test(text)) continue;
     const at = Date.parse(r.timestamp || '');
     if (!Number.isFinite(at) || at <= approvedAt) return '';
     return 'the user wrote after the plan was approved (a new request, a change or an interrupt)';

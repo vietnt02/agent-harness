@@ -68,3 +68,34 @@ test('plan lint: Hợp đồng đầu ra is a required heading', () => {
   assert.ok(lint.lintPlan('## Goal\n').includes('## Hợp đồng đầu ra'));
   assert.ok(!lint.lintPlan('## Goal\n## Hợp đồng đầu ra\nkhông đổi hợp đồng\n').includes('## Hợp đồng đầu ra'));
 });
+
+test('dispatch-split-guard: a worker message, a compact summary or the approval minute itself is no user writing after approval', () => {
+  const plan = '---\nstatus: approved\napproved: "chạy" 2026-12-08 11:52 UTC+7\n---\n';
+  const line = (r) => JSON.stringify(r);
+  const worker = line(user('──── From: DISPATCH:CTX_A1 (dispatch:ctx_a1) (worker_done) ────', '2026-12-08T09:00:00Z'));
+  const compact = line({ ...user('This session is being continued from a previous conversation', '2026-12-08T09:01:00Z'), isCompactSummary: true });
+  const local = line(user('<local-command-stdout>Compacted</local-command-stdout>', '2026-12-08T09:02:00Z'));
+  assert.equal(split.gateGap([plan], [line(user('chạy', '2026-12-08T04:52:00Z')), worker, compact, local]), '');
+  assert.equal(split.gateGap([plan], [line(user('tôi confirm được rồi', '2026-12-08T04:52:40Z'))]), '', 'same minute as the approval');
+  const twice = '---\nstatus: approved\napproved: "a" 2026-12-08 11:52 UTC+7; khối 2: "b" 2026-12-08 16:00 UTC+7\n---\n';
+  assert.equal(split.gateGap([twice], [line(user('x', '2026-12-08T08:30:00Z'))]), '', 'the later approval on the line counts');
+});
+
+test('session note: "đồng ý" and "Việt" are caught as decision words', () => {
+  const text = '## Đang có hiệu lực\n\n- Viet đồng ý dùng D1\n- Việt chốt bỏ log\n- user đồng ý bỏ log\n';
+  assert.equal(note.bareDecisions(text).length, 3);
+});
+
+test('ask-format-guard: the answers to earlier asks are no tools run; a heading on a later line of a text counts', () => {
+  const interview = [user('thiết kế giúp tôi'), said([{ type: 'tool_use', id: 'a1', name: 'AskUserQuestion' }]), result('a1'), said([{ type: 'tool_use', id: 'a2', name: 'AskUserQuestion' }])];
+  assert.equal(ask.turnShape(interview).ranTools, false);
+  const late = [user('x'), said([{ type: 'tool_use', id: 't1', name: 'Bash' }]), result('t1'), said([{ type: 'text', text: 'Đã kiểm.\n\n# Kết quả' }, { type: 'tool_use', id: 'q', name: 'AskUserQuestion' }])];
+  assert.equal(ask.turnShape(late).answered, true);
+});
+
+test('worker-start-receipt: a paired server named inside a quoted message is no flag; state reads go to that server', () => {
+  assert.equal(receipt.pairedEnv('orca orchestration send --to dispatch:ctx_ab12 --text "chạy worker-start --on tebo-vietnt nhé"'), undefined);
+  const seen = [];
+  receipt.sendLines('orca orchestration send --on tebo-vietnt --to dispatch:ctx_ab12 --text x', 'ok', (d, env) => { seen.push(env); return { state: 'running', worktree: 'r::/p' }; }, () => []);
+  assert.deepEqual(seen, ['tebo-vietnt']);
+});

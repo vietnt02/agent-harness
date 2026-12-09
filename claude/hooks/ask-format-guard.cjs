@@ -139,16 +139,21 @@ function describedAsk(input) {
 function turnShape(records) {
   let ranTools = false;
   let answered = false;
+  const asks = new Set();
+  for (const r of records) {
+    if (r?.type !== 'assistant' || !Array.isArray(r?.message?.content)) continue;
+    for (const b of r.message.content) if (b?.type === 'tool_use' && b.name === 'AskUserQuestion' && b.id) asks.add(b.id);
+  }
   for (let i = records.length - 1; i >= 0; i--) {
     const r = records[i];
     const content = r?.message?.content;
     if (r?.type === 'assistant' && Array.isArray(content)) {
-      if (content.some((b) => b?.type === 'text' && /^\s*#{1,6}\s/.test(String(b.text || '')))) answered = true;
+      if (content.some((b) => b?.type === 'text' && /^\s*#{1,6}\s/m.test(String(b.text || '')))) answered = true;
     } else if (r?.type === 'user' && !r.isMeta) {
       if (typeof content === 'string') break;
       if (!Array.isArray(content)) continue;
       if (content.some((b) => b?.type === 'text' && String(b.text || '').trim())) break;
-      if (content.some((b) => b?.type === 'tool_result')) ranTools = true;
+      if (content.some((b) => b?.type === 'tool_result' && !asks.has(b.tool_use_id))) ranTools = true;
     }
   }
   return { ranTools, answered };
