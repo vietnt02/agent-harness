@@ -76,10 +76,11 @@ function guideLines(error) {
   return [];
 }
 
-function describe(dispatch) {
-  // Orca 1.4.246 prints a concise record; `--full` keeps `.result.worker`.
-  const w = JSON.parse(run('orca', ['orchestration', 'worker-show', '--dispatch', dispatch, '--json', '--full'])).result.worker;
-  const read = `\`orca orchestration worker-read --dispatch ${dispatch} --source auto\``;
+function describe(dispatch, env) {
+  // Orca 1.4.246 prints a concise record; `--full` keeps `.result.worker`. A paired server's worker is read there.
+  const where = env && env !== 'local' ? ['--environment', env] : [];
+  const w = JSON.parse(run('orca', ['orchestration', 'worker-show', ...where, '--dispatch', dispatch, '--json', '--full'])).result.worker;
+  const read = `\`orca orchestration worker-read${where.length ? ` --environment ${env}` : ''} --dispatch ${dispatch} --source auto\``;
   if (w.state !== 'failed' && !w.lastError) {
     return `${dispatch}: state=${w.state}. Receipt chưa chứng minh worker nhận việc: ${read} phải thấy agent đang làm spec ` +
       'trước khi báo "đang chờ".';
@@ -258,8 +259,9 @@ function codexDocLines(worktrees, cap = codexDocCap()) {
 }
 
 // The worktree path of a dispatch, from Orca's `<repo id>::<path>` (the path itself may hold `::`).
-function worktreeOf(dispatch) {
-  const id = String(JSON.parse(run('orca', ['orchestration', 'worker-show', '--dispatch', dispatch, '--json', '--full'])).result?.worker?.worktreeId || '');
+function worktreeOf(dispatch, env) {
+  const where = env && env !== 'local' ? ['--environment', env] : [];
+  const id = String(JSON.parse(run('orca', ['orchestration', 'worker-show', ...where, '--dispatch', dispatch, '--json', '--full'])).result?.worker?.worktreeId || '');
   const i = id.indexOf('::');
   return i < 0 ? null : id.slice(i + 2);
 }
@@ -275,8 +277,9 @@ function showState(d, env) {
 }
 
 // Workers whose terminal is still active, from `worker-list` (concise rows: dispatchId, state, terminal, workspace).
-function activeWorkers() {
-  const r = JSON.parse(run('orca', ['orchestration', 'worker-list', '--terminal-state', 'active', '--json'])).result;
+function activeWorkers(env) {
+  const where = env && env !== 'local' ? ['--environment', env] : [];
+  const r = JSON.parse(run('orca', ['orchestration', 'worker-list', ...where, '--terminal-state', 'active', '--json'])).result;
   return Array.isArray(r) ? r : (r?.workers || []);
 }
 
@@ -338,7 +341,7 @@ function sendLines(command, output = '', show = showState, list = activeWorkers)
     if (DONE.has(st.state)) {
       if (delivered || !st.worktree) return [];
       let rows = [];
-      try { rows = list() || []; } catch (_) { /* unreadable: silent */ }
+      try { rows = list(env) || []; } catch (_) { /* unreadable: silent */ }
       return rows.filter((w) => w.workspace === st.worktree && w.dispatchId !== d && !DONE.has(w.state) &&
         w.terminal && w.terminal !== st.terminal).map((w) => `${w.dispatchId} (state=${w.state}, terminal ${w.terminal}): ` +
         `output của \`send\` tới ${d} không có \`delivery=\` (bị lọc), và trên worktree của nó vừa có dispatch này chạy ở terminal ` +
@@ -430,7 +433,8 @@ process.stdin.on('end', () => {
       process.exit(0);
     }
     const { ids, errors, codes } = receipts(output);
-    let lines = ids.map((d) => { try { return describe(d); } catch (_) { return null; } }).filter(Boolean);
+    const server = pairedEnv(command);
+    let lines = ids.map((d) => { try { return describe(d, server); } catch (_) { return null; } }).filter(Boolean);
     if (!ids.length) {
       lines = [`Output không có dispatchId của receipt (bị lọc, hay lệnh lỗi trước khi giao): ${FALLBACK} Lọc output ` +
         '(`| tail`, `| grep`) làm mất receipt, nơi in lệnh theo dõi treo: lấy dispatchId vừa giao rồi chạy lệnh dưới, đừng kết thúc lượt khi chưa có nó.'];
@@ -440,11 +444,10 @@ process.stdin.on('end', () => {
     else if (!lines.length) lines = [`Không đọc được ${ids.join(', ')} từ Orca: ${FALLBACK}`];
     if (ANTIGRAVITY.test(command)) lines.push(...agyConfigLines(), ...agyVersionLines(undefined, undefined, undefined, session));
     if (CODEX.test(command)) {
-      const trees = ids.map((d) => { try { return worktreeOf(d); } catch (_) { return null; } }).filter(Boolean);
+      const trees = ids.map((d) => { try { return worktreeOf(d, server); } catch (_) { return null; } }).filter(Boolean);
       lines.push(...codexDocLines(trees));
     }
     // A worker started with `--on <server>`: its stall watch reads that server.
-    const server = pairedEnv(command);
     const away = server && server !== 'local' ? ` --environment ${server}` : '';
     const launch = launchesFor(command, ids);
     lines.push(...watchLines(ids, Array.isArray(launch) ? launch.map((l) => `${l || ''}${away}`) : `${launch || ''}${away}`));

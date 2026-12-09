@@ -22,7 +22,7 @@ test('worker-stall: a paired-server worker runs while its tail changes, and is s
   const o = { dispatch: 'ctx_r1', idle: 2, errors: 3, askMax: 60, env: 'tebo-vietnt' };
   const base = { stateDir, waitingAsk: () => false, lastMessage: () => 0 };
   const t0 = Date.parse('2026-12-09T06:00:00Z');
-  assert.match(stall.remoteStatus(o, 'running', 'sleep 900', { ...base, now: t0 }), /^running tail=new/);
+  assert.match(stall.remoteStatus(o, 'running', 'sleep 900', { ...base, now: t0 }), /^running tail=0m/);
   assert.match(stall.remoteStatus(o, 'running', 'sleep 900', { ...base, now: t0 + 60000 }), /^running tail=1m/);
   assert.match(stall.remoteStatus(o, 'running', 'sleep 900', { ...base, now: t0 + 3 * 60000 }), /^stale idle>2m/);
   assert.match(stall.remoteStatus(o, 'running', 'sleep 900\nok', { ...base, now: t0 + 4 * 60000 }), /^running tail=0m/);
@@ -50,4 +50,23 @@ test('user-intent: a bare "chạy" is a go-ahead word; a question with it is sti
 test('user-intent: "chạy" inside a request is no go-ahead', () => {
   assert.ok(!DECISION_RE.test('cho tôi câu lệnh để tôi chạy, đừng để placeholder như thế'));
   assert.ok(DECISION_RE.test('chạy đi'));
+});
+
+test('worker-stall: a tail first seen after the messages went quiet is dated by the last message, so stale comes after --idle-min, not twice that', () => {
+  const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'stall-remote3-'));
+  const o = { dispatch: 'ctx_r4', idle: 2, errors: 3, askMax: 60, env: 'tebo-vietnt' };
+  const t0 = Date.parse('2026-12-09T06:00:00Z');
+  const deps = (now) => ({ stateDir, waitingAsk: () => false, lastMessage: () => t0, now });
+  assert.match(stall.remoteStatus(o, 'running', 'sleep 300', deps(t0 + 60000)), /^running said=1m/);
+  assert.match(stall.remoteStatus(o, 'running', 'sleep 300', deps(t0 + 2.5 * 60000)), /^stale idle>2m/);
+});
+
+test('worker-stall: --environment with no value is a usage error', () => {
+  assert.equal(stall.args(['--dispatch', 'ctx_a1', '--environment']).bad, '--environment');
+  assert.equal(stall.args(['--dispatch', 'ctx_a1', '--environment', '--idle-min']).bad, '--environment');
+});
+
+test('user-intent: a report or a correction opening with "chạy" approves nothing', () => {
+  for (const t of ['chạy nhầm repo rồi', 'chạy sai rồi, dừng lại', 'chạy job hôm qua bị lỗi', 'chạy thử thì thấy lỗi X']) assert.ok(!DECISION_RE.test(t), t);
+  for (const t of ['chạy', 'Chạy.', 'chạy plan', 'ok chạy', 'chạy luôn']) assert.ok(DECISION_RE.test(t), t);
 });
