@@ -67,12 +67,12 @@ function getExpectedSymlinkCount() {
     return true;
   });
 
-  // claude skills dirs
+  // claude skills dirs (linked to both ~/.claude/skills and ~/.gemini/config/skills)
   const skillsDir = path.join(repoDir, 'claude', 'skills');
   if (fs.existsSync(skillsDir)) {
     const entries = fs.readdirSync(skillsDir, { withFileTypes: true });
     for (const ent of entries) {
-      if (ent.isDirectory() && fs.existsSync(path.join(skillsDir, ent.name, 'SKILL.md'))) count++;
+      if (ent.isDirectory() && fs.existsSync(path.join(skillsDir, ent.name, 'SKILL.md'))) count += 2;
     }
   }
 
@@ -1171,6 +1171,97 @@ test('18. renderAgyMineRule rewrites relative knowledge/<file>.md without double
   assert.ok(emptyRendered.endsWith('\n') && !emptyRendered.endsWith('\n\n'));
   const emptyShared = renderAgyRule('', 'claude/rules/agent-harness/empty.md');
   assert.ok(emptyShared.endsWith('\n') && !emptyShared.endsWith('\n\n'));
+});
+
+test('19. agy skills: claude/skills/* linked into .gemini/config/skills; Orca/user skills kept; conflicting item backed up; dead links pruned; dry-run touches nothing', (t) => {
+  const home = makeTempHome();
+  t.after(() => cleanupTempHome(home));
+
+  const skillsSrc = path.join(repoDir, 'claude', 'skills');
+  const expectedSkills = fs.readdirSync(skillsSrc, { withFileTypes: true })
+    .filter((e) => e.isDirectory() && fs.existsSync(path.join(skillsSrc, e.name, 'SKILL.md')))
+    .map((e) => e.name)
+    .sort();
+  assert.ok(expectedSkills.includes('ntv-autopilot'), 'repo must contain ntv-autopilot');
+
+  // Pre-seed Orca skill link, conflicting real dir at ntv-autopilot, and dead harness link
+  const agySkillsDir = path.join(home, '.gemini', 'config', 'skills');
+  fs.mkdirSync(agySkillsDir, { recursive: true });
+  const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+
+  const orcaSkillSrc = path.join(home, '.agents', 'skills', 'orca-cli');
+  fs.mkdirSync(orcaSkillSrc, { recursive: true });
+  fs.writeFileSync(path.join(orcaSkillSrc, 'SKILL.md'), '---\nname: orca-cli\n---\n', 'utf8');
+  fs.symlinkSync(orcaSkillSrc, path.join(agySkillsDir, 'orca-cli'), linkType);
+
+  const conflictDir = path.join(agySkillsDir, 'ntv-autopilot');
+  fs.mkdirSync(conflictDir, { recursive: true });
+  fs.writeFileSync(path.join(conflictDir, 'custom.txt'), 'custom-content', 'utf8');
+
+  // A dangling link pointing to a deleted skill in repo/claude/skills
+  const deadLink = path.join(agySkillsDir, 'ntv-deleted-skill');
+  fs.symlinkSync(path.join(skillsSrc, 'ntv-deleted-skill'), deadLink, linkType);
+
+  // Dry-run must leave everything untouched
+  const dryRes = runInstall(home, ['--dry-run']);
+  assert.strictEqual(dryRes.status, 0, `dry-run failed: ${dryRes.stderr}`);
+  assert.ok(!fs.lstatSync(conflictDir).isSymbolicLink(), 'dry-run must not replace conflicting dir');
+  assert.ok(fs.lstatSync(deadLink).isSymbolicLink(), 'dry-run must not remove dead harness link');
+  assert.ok(!fs.existsSync(path.join(home, '.claude', 'backups')), 'dry-run must not create backups');
+
+  // Real install
+  const res = runInstall(home);
+  assert.strictEqual(res.status, 0, `install failed: ${res.stderr}`);
+
+  for (const name of expectedSkills) {
+    const dest = path.join(agySkillsDir, name);
+    assert.ok(fs.lstatSync(dest).isSymbolicLink(), `${name} should be a symlink/junction in .gemini/config/skills`);
+    assert.strictEqual(
+      fs.realpathSync(dest).toLowerCase(),
+      fs.realpathSync(path.join(skillsSrc, name)).toLowerCase(),
+      `${name} should resolve to repo claude/skills/${name}`
+    );
+  }
+  // agy skips a junction in its skills folder (agy 1.5.28): each link must be a directory symlink.
+  if (process.platform === 'win32') {
+    const dir = child_process.spawnSync('cmd', ['/d', '/c', 'dir', '/AL', agySkillsDir], { encoding: 'utf8' }).stdout;
+    for (const name of expectedSkills) assert.match(dir, new RegExp(`<SYMLINKD>\\s+${name} `), dir);
+  }
+
+  // Orca skill preserved; dead harness skill link pruned; conflicting dir backed up
+  assert.ok(fs.lstatSync(path.join(agySkillsDir, 'orca-cli')).isSymbolicLink(), 'orca-cli skill must be kept');
+  assert.strictEqual(
+    fs.realpathSync(path.join(agySkillsDir, 'orca-cli')).toLowerCase(),
+    fs.realpathSync(orcaSkillSrc).toLowerCase()
+  );
+  assert.throws(() => fs.lstatSync(deadLink), /ENOENT/, 'dead harness skill link in .gemini/config/skills must be pruned');
+
+  const backupsDir = path.join(home, '.claude', 'backups');
+  const backupEntry = fs.readdirSync(backupsDir).find((d) => d.startsWith('harness-install-'));
+  assert.ok(backupEntry, 'backup folder missing for conflicting agy skill');
+  const backedUpFile = path.join(backupsDir, backupEntry, '.gemini', 'config', 'skills', 'ntv-autopilot', 'custom.txt');
+  assert.strictEqual(fs.readFileSync(backedUpFile, 'utf8'), 'custom-content');
+
+  // Second run is idempotent with no new backup
+  fs.rmSync(backupsDir, { recursive: true, force: true });
+  const secondRes = runInstall(home);
+  assert.strictEqual(secondRes.status, 0, `second install failed: ${secondRes.stderr}`);
+  assert.ok(!fs.existsSync(backupsDir), 'second run must not create backups');
+
+  // Leftover skill folder without SKILL.md (macOS .DS_Store case) is also pruned in agy targetDir
+  const { installSkills } = require(installScript);
+  const customSkillsSrc = path.join(home, 'custom-skills-src');
+  fs.mkdirSync(path.join(customSkillsSrc, 'removed-ds'), { recursive: true });
+  fs.writeFileSync(path.join(customSkillsSrc, 'removed-ds', '.DS_Store'), 'x');
+  const agyAltTarget = path.join(home, 'alt-agy-skills');
+  fs.mkdirSync(agyAltTarget, { recursive: true });
+  fs.symlinkSync(path.join(customSkillsSrc, 'removed-ds'), path.join(agyAltTarget, 'removed-ds'), linkType);
+  const log = console.log;
+  console.log = () => {};
+  try {
+    installSkills(customSkillsSrc, home, path.join(home, 'bkp'), false, agyAltTarget);
+  } finally { console.log = log; }
+  assert.throws(() => fs.lstatSync(path.join(agyAltTarget, 'removed-ds')), /ENOENT/, 'link to skill folder lacking SKILL.md must be pruned');
 });
 
 function splitScript(command) {
