@@ -1150,7 +1150,17 @@ function handlePreToolUse(payload) {
 
   // 8. Watch guard
   if (claudeTool === 'Bash') {
-    const bg = Boolean(args.IsDaemon);
+    // agy's run_command has no `run_in_background` flag: indefinite processes set `IsDaemon: true`,
+    // while terminating background jobs (such as watch.sh) set a short `WaitMsBeforeAsync` (e.g. 500 ms;
+    // synchronous/foreground calls use larger values such as 5000-10000 ms).
+    const rawWait = args.WaitMsBeforeAsync;
+    const waitMs =
+      typeof rawWait === 'number'
+        ? rawWait
+        : typeof rawWait === 'string' && rawWait.trim() !== ''
+        ? Number(rawWait)
+        : NaN;
+    const bg = Boolean(args.IsDaemon) || (Number.isFinite(waitMs) && waitMs >= 0 && waitMs <= 1000);
     const res = runClaudeHook('watch-guard.cjs', {
       tool_name: 'Bash',
       // agy has no Bash timeout: a background watcher runs until watch.sh exits on its own.
@@ -1159,12 +1169,9 @@ function handlePreToolUse(payload) {
       session_id: payload.conversationId,
     });
     if (res.status === 2) {
-      process.stdout.write(
-        JSON.stringify({
-          decision: 'deny',
-          reason: res.stderr || 'watch-guard: polling loops must go through ~/.claude/scripts/watch.sh.',
-        })
-      );
+      const reason = (res.stderr || 'watch-guard: polling loops must go through ~/.claude/scripts/watch.sh.')
+        .replace(/\brun_in_background(?::\s*true)?\b/g, 'WaitMsBeforeAsync: 500 (background)');
+      process.stdout.write(JSON.stringify({ decision: 'deny', reason }));
       return;
     }
   }

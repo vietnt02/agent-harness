@@ -933,6 +933,26 @@ if (NAP && fs.existsSync(NAP)) {
     ok ? '' : `queued=${queuedFiles.length}, after=${afterFiles.length}, text=${text.slice(0, 140)}`);
 }
 
+// Part B.7: watch-guard background detection on agy (WaitMsBeforeAsync <= 1000 or IsDaemon vs foreground).
+{
+  const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
+  const loopCmd = '~/.claude/scripts/watch.sh --check "echo done" --ok done --wait running --deadline 5m --every 30';
+  const onceCmd = '~/.claude/scripts/watch.sh --once --check "echo done" --ok done --wait running';
+  const runCase = (mode, args) => bridgeFull(payload(mode, conversation(mode, false), { id: 'toolu_w', name: 'run_command', args }), tmp);
+  const bg500 = runCase('cli', { CommandLine: loopCmd, WaitMsBeforeAsync: 500, NotificationTimeoutSeconds: 360 });
+  const bgDaemon = runCase('chat', { CommandLine: loopCmd, Cwd: ws, IsDaemon: true, WaitMsBeforeAsync: 5000 });
+  const fg5000 = runCase('cli', { CommandLine: loopCmd, WaitMsBeforeAsync: 5000, NotificationTimeoutSeconds: 360 });
+  const fgOmitted = runCase('chat', { CommandLine: loopCmd, Cwd: ws });
+  const fgOnce = runCase('cli', { CommandLine: onceCmd, WaitMsBeforeAsync: 5000 });
+  const ok = bg500.decision === 'allow' &&
+    bgDaemon.decision === 'allow' &&
+    fg5000.decision === 'deny' && /WaitMsBeforeAsync: 500 \(background\)/.test(fg5000.reason) &&
+    fgOmitted.decision === 'deny' &&
+    fgOnce.decision === 'allow';
+  report(ok, 'watch-guard: allows watch.sh loop with WaitMsBeforeAsync: 500 or IsDaemon; blocks foreground loop, allows --once',
+    ok ? '' : `bg500=${bg500.decision}, bgDaemon=${bgDaemon.decision}, fg5000=${fg5000.decision}:${fg5000.reason.slice(0, 80)}, fgOmitted=${fgOmitted.decision}, fgOnce=${fgOnce.decision}`);
+}
+
 for (const mode of ['cli', 'chat']) {
   const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
   const worker = conversation(mode, true);
