@@ -32,15 +32,15 @@ liệu người khác đọc, BI, hay worker làm UI → có reviewer trước k
   chạy thế nào, hay cách vận hành nó, được review đối chiếu với code đó.
 
 Reviewer nhận brief theo `templates/review-brief.md`: diff, Scope, mục Nghiệm thu và các câu hỏi cố
-định: lượt chạy xấu nhất (số item tối đa × thời gian đo trên lần chạy thật) có lọt trần thời gian của
+định: lượt chạy xấu nhất (số item tối đa × thời gian lượt chạy thật của builder) có lọt trần thời gian của
 runtime không; tiến trình nào khác (nút bấm, lịch, webhook) ghi hay gửi cho cùng bản ghi trong cùng
 khoảng thời gian; và với diff sửa lỗi: hệ thống sai đầu tiên ở đâu (`file:dòng`), bản sửa có nằm đúng
 chỗ đó không, chỗ nào khác cùng lỗi (`principle-fix-root-causes`). Spec reviewer đòi dán nguyên findings kèm output
 thô và `file:dòng`; finding coordinator tự gửi worker cũng dẫn `file:dòng` cả nơi sinh lẫn nơi đọc
 giá trị, hoặc kèm một ca chạy thật. Phạm vi reviewer cố định (user chốt): diff, các câu hỏi trên và
 bằng chứng; vòng 1 là lượt duy nhất đọc cả diff và báo mọi thứ thấy, không lọc theo mức độ trừ khi user
-yêu cầu; chỉ chạy lần đỏ của test mới trên code chưa sửa, không chạy lại bộ test builder đã dán
-output (CI chạy nó); vòng 2 là reviewer mới cùng mức model (`worker-start`, không gửi vào reviewer cũ: `lessons.md`), nhận danh sách finding và bản
+yêu cầu; chỉ chạy lần đỏ của test mới trên code chưa sửa, không chạy bộ test của repo (builder
+song song, CI chạy); vòng 2 là reviewer mới cùng mức model (`worker-start`, không gửi vào reviewer cũ: `lessons.md`), nhận danh sách finding và bản
 sửa, không nhận lập luận vòng 1; bản sửa do worker viết, dưới 30 dòng, ngoài đường nhạy cảm thì coordinator
 tự kiểm vòng 2.
 Vòng 2 chỉ đọc bản sửa (diff từ SHA vòng 1 tới SHA mới, cộng chỗ đọc hay ghi giá trị

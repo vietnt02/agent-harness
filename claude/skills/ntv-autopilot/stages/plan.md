@@ -42,8 +42,8 @@ whole absence.
      done at its layer. A point no copy can check gets a real check before merge, the system's recorded
      way to test it, else a question to the user before the gate; never "check after deploy".
    - **Prerequisites**: everything a listed action needs that the run cannot obtain alone (a
-     login, token, permission, secret's presence, quota or credit (a line per worker or subagent), free port, set file
-     path), each with its read-only check and today's result. One not ready is an open
+     login, token, permission, secret's presence, quota or credit (a line per worker, subagent), free port, file at
+     a set path), each with its read-only check and today's result. One not ready is an open
      question naming what makes it ready (where the user puts it, what frees it, when it resets)
      until its check passes: a step the user does at the machine (a login, a popup) is done and
      checked again before the gate, never left to the run;

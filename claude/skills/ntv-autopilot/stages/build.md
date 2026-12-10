@@ -114,7 +114,7 @@ các trường của `templates/spec.md`; và yêu cầu:
 - mọi path, con số trỏ được tới nguồn đã đọc; dạng dữ liệu code đọc hay ghi ở hệ ngoài đã kiểm thật
   bằng client của repo, theo cách thử của hệ đó, trước khi giao (không có cách thử thì hỏi user), không ghi nó là giả định; fixture không chứa đường dẫn máy, stack trace hay thời điểm chạy;
 - task viết/sửa test, đổi logic, hay chạm hệ thống ngoài, dữ liệu thật, lịch, quyền: trích `ntv-test`
-  § 1–2; worker chứng minh test mới đỏ trên code chưa sửa, chạy lệnh test chọn theo thay đổi của repo một lần, kiểm thực tế, PR ghi lệnh và output thô (reviewer, CI dựa vào đó); coordinator soát ở bước 7 (Cổng) của bảng § 1.
+  § 1–2; worker chứng minh test mới đỏ trên code chưa sửa, chạy lệnh test chọn theo thay đổi của repo một lần, kiểm thực tế, PR ghi lệnh và output thô (coordinator, CI dựa vào đó); coordinator soát ở bước 7 (Cổng) của bảng § 1.
   Test chặn mặc định side effect ra ngoài (thông báo OS, gửi tin, ghi API); lượt kiểm thật chạy
   trên bản sao state, không bao giờ trên state bản live đọc (`ntv-test` § 2);
 - việc dời, tách, gộp hay bỏ phần đang chạy, cả vòng sửa của nó: liệt kê thứ phải giữ nguyên (bộ lọc,
