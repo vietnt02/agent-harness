@@ -1341,7 +1341,7 @@ function handlePreToolUse(payload) {
             reason:
               'ask-format-guard: a question holds more than one line (several sentences, a list or a draft). Orca shows ' +
               'at most 4 lines of it (2 in a short chat pane) and the rest scrolls inside the box. Keep the question to one ' +
-              'line that names what it decides (AGENTS.md § 6); put the context, the list and any draft in your reply, ' +
+              'line that names what it decides (rules/communication-style.md § Format); put the context, the list and any draft in your reply, ' +
               'then send the ask again.' +
               (payload.conversationId ? ' Said once: the same ask sent again passes.' : ''),
           })
@@ -1532,7 +1532,7 @@ function handleStop(payload) {
     const { isEnglishReply, reportGap } = require(localHook('turn-guard.cjs'));
     if (isEnglishReply(reply)) {
       notes.push(
-        'the reply you just ended the turn with is in English. Send it again in Vietnamese, labels included (AGENTS.md § 6); technical terms and code stay as they are.'
+        'the reply you just ended the turn with is in English. Send it again in Vietnamese, labels included (rules/communication-style.md § Language); technical terms and code stay as they are.'
       );
     }
     const nudgedThisUserTurn = lastUserStepIdx >= 0 && state.lastReportNudgedUserIdx === lastUserStepIdx;
