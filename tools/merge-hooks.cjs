@@ -20,19 +20,6 @@ function splitShellTokens(cmd) {
   return tokens;
 }
 
-function hookScript(h, isWin) {
-  if (!h || typeof h !== 'object') return null;
-  const tokens = Array.isArray(h.args)
-    ? [h.command, ...h.args]
-    : typeof h.command === 'string'
-      ? splitShellTokens(h.command)
-      : [];
-  const t = tokens.find((x) => typeof x === 'string' && /\.cjs$/i.test(x.replace(/^["']|["']$/g, '')));
-  if (!t) return null;
-  const p = t.replace(/^["']|["']$/g, '').replace(/\\/g, '/');
-  return isWin ? p.toLowerCase() : p;
-}
-
 function getHookKey(h, isWin) {
   if (!h || typeof h !== 'object') return null;
   let tokens = [];
@@ -338,30 +325,24 @@ function main() {
     }
   }
 
-  // A hook pointing under ~/.claude/hooks that the repo no longer registers for that event
-  // (dropped from claude-settings.shared.json or moved) is removed, along with any group it leaves empty.
+  // A hook pointing at a script under ~/.claude/hooks that no longer exists (the repo dropped it and
+  // the installer removed its link) would error on every call: drop it, and a group it leaves empty.
+  // A script the repo still ships is alive: a dry run has not linked a new hook yet.
   const hooksDir = path.join(homeDir, '.claude', 'hooks').replace(/\\/g, '/');
   const norm = (p) => (isWin ? p.toLowerCase() : p);
-  const hooksPrefix = norm(hooksDir + '/');
   let claudeCommandsRemoved = 0;
   for (const event of Object.keys(currentClaudeSettings.hooks)) {
     const groups = currentClaudeSettings.hooks[event];
     if (!Array.isArray(groups)) continue;
-    const registered = new Set(
-      (Array.isArray(sharedHooks[event]) ? sharedHooks[event] : [])
-        .flatMap((g) => (g && Array.isArray(g.hooks) ? g.hooks : []))
-        .map((h) => getHookKey(h, isWin))
-        .filter(Boolean)
-    );
     for (const g of groups) {
       if (!g || !Array.isArray(g.hooks)) continue;
       g.hooks = g.hooks.filter((h) => {
         const k = getHookKey(h, isWin);
-        const script = hookScript(h, isWin);
-        const managed = Boolean(script && script.startsWith(hooksPrefix));
-        const unregistered = managed && (!k || !registered.has(k));
-        if (unregistered) claudeCommandsRemoved++;
-        return !unregistered;
+        const script = k && k.startsWith('cjs:') ? k.slice(4).split(' ')[0] : null;
+        const dead = script && norm(script).startsWith(norm(hooksDir + '/')) && !fs.existsSync(script) &&
+          !fs.existsSync(path.join(repoDir, 'claude', 'hooks', path.relative(hooksDir, script)));
+        if (dead) claudeCommandsRemoved++;
+        return !dead;
       });
     }
     currentClaudeSettings.hooks[event] = groups.filter((g) => !g || !Array.isArray(g.hooks) || g.hooks.length > 0);
@@ -438,7 +419,7 @@ function main() {
   }
 
   // --- 3. Summary ---
-  console.log(`Claude hooks: đã thêm ${claudeCommandsAdded} lệnh, cập nhật matcher ${claudeMatchersUpdated} lệnh, đổi lệnh chạy ${claudeCommandsUpdated} lệnh, gỡ ${claudeCommandsRemoved} lệnh không còn đăng ký.`);
+  console.log(`Claude hooks: đã thêm ${claudeCommandsAdded} lệnh, cập nhật matcher ${claudeMatchersUpdated} lệnh, đổi lệnh chạy ${claudeCommandsUpdated} lệnh, gỡ ${claudeCommandsRemoved} lệnh trỏ tới file đã xoá.`);
   if (claudeAutoModeReplaced) console.log('Claude autoMode: đã thay bằng bản của harness.');
   console.log(`Agy hooks: ${agyStatus}.`);
 }
