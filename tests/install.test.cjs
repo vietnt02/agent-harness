@@ -420,6 +420,32 @@ test('5c. a hook pointing at a harness script the repo dropped is removed; a use
   assert.ok(commands.some((c) => c.includes('my-hooks/mine.cjs')), 'a hook outside ~/.claude/hooks is the user\'s');
 });
 
+test('5c-2. a hook under ~/.claude/hooks that the repo no longer registers is removed even if the file still exists', (t) => {
+  const home = makeTempHome();
+  t.after(() => cleanupTempHome(home));
+  const claudeDir = path.join(home, '.claude');
+  const hooksDir = path.join(claudeDir, 'hooks');
+  fs.mkdirSync(hooksDir, { recursive: true });
+  const existingHook = path.join(hooksDir, 'session-notes.cjs');
+  fs.writeFileSync(existingHook, '// stub\n');
+  const normHome = process.platform === 'win32' ? home.replace(/\\/g, '/') : home;
+  const normNode = process.platform === 'win32' ? process.execPath.replace(/\\/g, '/') : process.execPath;
+  // session-notes.cjs is registered in PostToolUse/SessionStart/UserPromptSubmit, NOT PreToolUse.
+  const unregistered = `"${normNode}" "${normHome}/.claude/hooks/session-notes.cjs"`;
+  const mine = `"${normNode}" "${normHome}/my-hooks/mine.cjs"`;
+  const settingsPath = path.join(claudeDir, 'settings.json');
+  fs.writeFileSync(settingsPath, JSON.stringify({ hooks: { PreToolUse: [
+    { matcher: 'Bash', hooks: [{ type: 'command', command: unregistered }] },
+    { matcher: 'Read', hooks: [{ type: 'command', command: mine }] },
+  ] } }, null, 2), 'utf8');
+
+  const res = runMergeHooks(home);
+  assert.strictEqual(res.status, 0, `merge-hooks failed: ${res.stderr}`);
+  const commands = JSON.parse(fs.readFileSync(settingsPath, 'utf8')).hooks.PreToolUse.flatMap((g) => g.hooks.map((h) => [h.command, ...(h.args || [])].join(' ')));
+  assert.ok(!commands.some((c) => c.includes('session-notes.cjs')), 'unregistered harness hook in ~/.claude/hooks is removed');
+  assert.ok(commands.some((c) => c.includes('my-hooks/mine.cjs')), 'user hook outside ~/.claude/hooks is kept');
+});
+
 test('5d. autoMode: the shared block replaces the installed one whole; other settings are kept', (t) => {
   const home = makeTempHome();
   t.after(() => cleanupTempHome(home));

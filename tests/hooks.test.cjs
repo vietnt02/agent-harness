@@ -527,42 +527,6 @@ test('main-checkout-guard: only git that runs is a git write', async (t) => {
   }
 });
 
-
-test('lark-record-file-guard: names a lark-cli records file git would track, and nothing else', () => {
-  const guard = require('../claude/hooks/lark-record-file-guard.cjs');
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lrfg-'));
-  const repo = path.join(tmp, 'repo');
-  const out = path.join(tmp, 'scratch');
-  try {
-    fs.mkdirSync(repo); fs.mkdirSync(out);
-    execFileSync('git', ['init', '-q', repo]);
-    fs.writeFileSync(path.join(repo, '.gitignore'), 'ignored/\n');
-    fs.mkdirSync(path.join(repo, 'ignored'));
-    const inRepo = path.join(repo, 'tbl1_20261117_193321_093.ndjson');
-    const manifest = path.join(repo, 'tbl1_20261117_193321_093.manifest.json');
-    const ignored = path.join(repo, 'ignored', 'tbl1.ndjson');
-    const outside = path.join(out, 'tbl1.ndjson');
-    for (const f of [inRepo, manifest, ignored, outside]) fs.writeFileSync(f, '{}\n');
-    const output = JSON.stringify({ ok: true, data: { record_file: inRepo, manifest_file: manifest } }, null, 2);
-    assert.deepEqual(guard.recordFiles(output, repo), [inRepo, manifest]);
-    assert.deepEqual(guard.recordFiles('{"record_file": "./rel.ndjson"}', repo), [path.join(repo, 'rel.ndjson')]);
-    assert.ok(guard.trackableIn(inRepo), 'a file in the working tree');
-    assert.equal(guard.trackableIn(ignored), null, 'a file git ignores');
-    assert.equal(guard.trackableIn(outside), null, 'a file outside any repo');
-    const hook = (command, stdout) => spawnSync(process.execPath, [path.join(HOOKS_DIR, 'lark-record-file-guard.cjs')], {
-      input: JSON.stringify({ tool_name: 'Bash', cwd: repo, tool_input: { command }, tool_response: { stdout, stderr: '' } }),
-      encoding: 'utf8',
-    });
-    const get = 'lark-cli --profile p base +record-get --base-token b --table-id tbl1 --record-id r1';
-    const hit = hook(get, output);
-    assert.equal(hit.status, 0);
-    assert.match(hit.stdout, /lark-record-file-guard/);
-    assert.ok(hit.stdout.includes('tbl1_20261117_193321_093.ndjson'));
-    assert.equal(hook(`cd ${out} && ${get}`, JSON.stringify({ record_file: outside })).stdout, '', 'written to scratchpad: silent');
-    assert.equal(hook(`cat ${inRepo}`, output).stdout, '', 'not a lark-cli run: silent');
-  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
-});
-
 test('worktree-after-release: reads the worktree from either worker-show shape, and says when it cannot', () => {
   const show = (result) => () => JSON.stringify({ ok: true, result });
   const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'war-')));
@@ -2262,6 +2226,52 @@ test('merge-test-strategy: blocks gh/glab merge once with approved Test strategy
     const emptySid = `${sid}-empty`;
     fs.writeFileSync(path.join(plansDir, 'empty.md'), `---\nstatus: approved\nsession: ${emptySid}\n---\n\n## Test strategy\n\n## Done when\nd\n`);
     assert.equal(run('glab mr merge 1 --yes', emptySid).status, 0);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('session-notes: closing the last open note appends dirty repo files when cwd is a dirty git repo, and nothing extra when clean', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'sn-dirty-'));
+  const dirtyRepo = path.join(home, 'dirty');
+  const cleanRepo = path.join(home, 'clean');
+  const plainDir = path.join(home, 'plain');
+  const runDone = (cwd, sid) => {
+    const slug = cwd.replace(/[^A-Za-z0-9]/g, '-');
+    const noteDir = path.join(home, '.claude', 'session-notes', slug);
+    fs.mkdirSync(noteDir, { recursive: true });
+    fs.writeFileSync(path.join(noteDir, 'n.md'), `---\nsession: ${sid}\nstatus: done\nscope: x\n---\n`);
+    return spawnSync(process.execPath, [path.join(HOOKS_DIR, 'session-notes.cjs')], {
+      input: JSON.stringify({ hook_event_name: 'PostToolUse', session_id: sid, cwd, tool_name: 'Edit', tool_input: { file_path: path.join(noteDir, 'n.md') } }),
+      encoding: 'utf8',
+      env: { ...process.env, HOME: home, USERPROFILE: home },
+    });
+  };
+  try {
+    for (const r of [dirtyRepo, cleanRepo]) {
+      fs.mkdirSync(r, { recursive: true });
+      execFileSync('git', ['init', '-q', r]);
+      execFileSync('git', ['-C', r, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'init', '--allow-empty']);
+    }
+    fs.mkdirSync(plainDir, { recursive: true });
+    fs.writeFileSync(path.join(dirtyRepo, 'scratch-dump.ndjson'), '{}\n');
+
+    const dirtyRes = runDone(dirtyRepo, `sn-d-${process.pid}-${Date.now()}`);
+    assert.equal(dirtyRes.status, 0, dirtyRes.stderr);
+    const dirtyCtx = JSON.parse(dirtyRes.stdout).hookSpecificOutput.additionalContext;
+    assert.match(dirtyCtx, /còn file chưa commit:/);
+    assert.ok(dirtyCtx.includes('scratch-dump.ndjson'), dirtyCtx);
+    assert.match(dirtyCtx, /Ngoài phạm vi:/);
+
+    const cleanRes = runDone(cleanRepo, `sn-c-${process.pid}-${Date.now()}`);
+    assert.equal(cleanRes.status, 0, cleanRes.stderr);
+    const cleanCtx = JSON.parse(cleanRes.stdout).hookSpecificOutput.additionalContext;
+    assert.doesNotMatch(cleanCtx, /còn file chưa commit/);
+
+    const plainRes = runDone(plainDir, `sn-p-${process.pid}-${Date.now()}`);
+    assert.equal(plainRes.status, 0, plainRes.stderr);
+    const plainCtx = JSON.parse(plainRes.stdout).hookSpecificOutput.additionalContext;
+    assert.doesNotMatch(plainCtx, /còn file chưa commit/);
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }
