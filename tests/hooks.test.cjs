@@ -1138,6 +1138,32 @@ test('tier-c-guard: a production write runs alone, never after another step of t
   assert.match(r.stderr, /run the write alone/);
 });
 
+test('tier-c-guard: PowerShell $env: assignment and Set-Location before a prod write pass; chained writes still block', () => {
+  for (const c of [
+    '$env:GH_TOKEN = gh auth token --user u; gh pr merge 31 --merge --delete-branch',
+    '$env:GH_TOKEN = $(gh auth token --user u); gh pr merge 31',
+    '$env:GH_TOKEN = (gh auth token --user u); gh pr merge 31',
+    "$env:GH_TOKEN='tok'; gh pr merge 31",
+    "$env:GH_TOKEN = 'tok'; $env:LARKSUITE_CLI_PROFILE = 'p'; gh pr merge 31",
+    'Set-Location repo; $env:GH_TOKEN = gh auth token --user u; gh pr merge 31',
+    '$env:GH_TOKEN=gh auth token --user u; gh pr merge 31',
+    '$env:GH_TOKEN=(gh auth token --user u); gh pr merge 31',
+    '$env:GH_TOKEN = (gh auth token --user u).Trim(); gh pr merge 31',
+  ]) assert.equal(tierCGuard.chainedProdWrite(c), null, c);
+  for (const c of [
+    'ls; $env:GH_TOKEN = gh auth token --user u; gh pr merge 31',
+    '$env:GH_TOKEN = gh auth token --user u; ls; gh pr merge 31',
+    '(ls); gh pr merge 31',
+    '$env:X = gh pr merge 1; gh pr merge 2',
+    '$env:X = (gh pr merge 1); gh pr merge 2',
+    '$env:X = $(gh pr merge 1); gh pr merge 2',
+    '$env:X=gh pr merge 1; gh pr merge 2',
+    '$env:X=(gh pr merge 1); gh pr merge 2',
+    '$env:X=(gh auth token).Trim(); ls; gh pr merge 2',
+    'gh pr merge 1; $env:GH_TOKEN = gh auth token --user u; gh pr merge 2',
+  ]) assert.ok(tierCGuard.chainedProdWrite(c), c);
+});
+
 
 test('tier-c-guard: an Orca message is not the user\'s words; a trigger on the schedule config and a merge are not tier C', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tierc-'));
