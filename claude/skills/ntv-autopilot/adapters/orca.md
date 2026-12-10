@@ -15,6 +15,7 @@ tin, gỡ lỗi: `orca skills get orchestration`. Máy và Settings đang dùng:
   `knowledge/orca.md`). Worker cần harness của repo con (MCP, hook, skill) phải chạy với cwd ở repo
   đó; coordinator ở umbrella không gọi được MCP của repo con. Nhiều worktree cùng repo chạy dev server
   thì spec cấp port riêng kèm `--strictPort`.
+- Agent đã cài chưa: `orca agent installed`.
 - **Model:** truyền `--agent`, `--model` (slug thật), `--effort` đúng frontmatter của dòng model
   (reviewer: `high`). Slug: agy `agy models`; codex `~/.codex/models_cache.json`
   (`lessons.md`: lỗi sai slug). Orca không ghi model của worker agy (`launch.requested`,

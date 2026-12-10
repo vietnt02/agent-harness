@@ -10,7 +10,7 @@ Lệnh test của repo: <the command that reruns the new tests, red on the unfix
 Docs của repo phải đọc: <AGENTS.md, the docs/ the diff follows, the test guide>
 Mâu thuẫn: "không", or each file:line where the diff contradicts the repo's conventions
 Câu hỏi cố định:
-(a) Worst run: maximum items × the builder's real-run time (forwarded): within the limit?
+(a) Worst run: the maximum item count (coordinator × builder's run time, at the gate)?
 (b) Which other process (button, schedule, webhook) writes or sends to the same record in the same window?
 (c) A diff that fixes a defect: where did the system first go wrong (file:line), is the change there, and which other places share the fault?
 Không chạy bộ test của repo (builder, CI chạy); chỉ chạy lần đỏ của test mới.
