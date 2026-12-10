@@ -10,31 +10,36 @@
  *   - No longer injects ~/.claude/CLAUDE.md, every .md under ~/.claude/rules/, or session-notes.cjs
  *     (core instructions live in ~/.gemini/config/AGENTS.md).
  *   - Resets sub-repo context state on compaction (`nap-context-repo-con`).
- *   - Surfaces pending post-tool context (`worktree-after-release`, `worker-start-receipt`)
- *     and `lib/secret-mentions` reminders.
+ *   - Surfaces pending post-tool context (`worktree-after-release`, `worker-start-receipt`,
+ *     `nap-context-repo-con`, `dispatch-split-guard`, `rules-budget`), `lib/secret-mentions`
+ *     reminders, and `orca-restart-nudge` via `systemMessage`.
  * - PreToolUse:
  *   - Both Direct & Worker:
  *     1. `secret-file-guard` with `lib/secret-paths` (.env, credentials, private keys across read_file/write_file/edit_file/run_command)
  *     1b. `secret-file-guard` `inspectionLeak` (`docker inspect` of the config, `ps -o args`, `/proc/<pid>/cmdline`:
  *        a secret passed as a flag or env value; held once per conversation)
- *     2. `lib/scout-paths` (.ckignore heavy directories across Read/Bash/Grep/Glob; the free-text values of a
- *        command that sends text, `orca orchestration send --body`, `git commit -m`, `gh pr create --body`, are not read)
- *     5b. `tier-c-guard` `remoteDockerWrite` (`ssh <host> … docker run|pull|compose up…`): a worker is always denied
+ *     2. `scout-guard` for Bash (only recursive scans of heavy directories; single-file reads pass) and
+ *        `lib/scout-paths` for Grep/Glob (.ckignore heavy directories and broad globs)
  *     3. `push-after-pr-guard` (blocks git push onto a branch with a MERGED/CLOSED PR/MR)
+ *     4. `lark-chat-secret-guard` (blocks raw Lark chat/mail reads once unless redirected or piped to redact-secrets)
+ *     5. `tier-c-guard` chain check (a production write after another step in the same call)
+ *     5b. `tier-c-guard` `remoteDockerWrite` (`ssh <host> … docker run|pull|compose up…`): a worker is always denied
+ *     5c. `heavy-reminder` (one reminder per conversation to run heavy commands through heavy.cjs, delivered at next step)
  *   - Direct interactive session (non-Orca worker):
- *     6. `nap-context-repo-con` (when in an umbrella workspace with `.claude/hooks/nap-context-repo-con.cjs`, reminds once per sub-repo/worktree per session, on the first non-Read tool in `repos/*`, to read `AGENTS.md`; the reminder reaches agy before its next step)
- *     5. `tier-c-guard` chain check (a production write after another step in the same call), workers included
- *     5c. `heavy-reminder` (one reminder per conversation to run heavy commands through heavy.cjs;
- *        workers too, delivered at their next step)
- *     7. `tier-c-guard` (blocks `airflow dags pause|unpause|backfill`, `trigger --conf` and a docker write over ssh when the latest user prompt is a question)
+ *     6. `nap-context-repo-con` (supports Read too; injects sub-repo `AGENTS.md` content up to 24 KB via PreInvocation `systemMessage`, falling back to read_file reminder)
+ *     6b. `push-base-reminder` (reminds once when pushing a branch behind its remote base)
+ *     7. `tier-c-guard` (check 4: blocks Lark message send whose draft never appeared in visible text or approved plan; checks 1 & 3: blocks Airflow tier-C / remote docker write when latest user message is a question)
+ *     7b. `merge-test-strategy` (blocks `gh pr merge` / `glab mr merge` once when an approved plan lists `## Test strategy`)
  *     8. `watch-guard` (blocks manual polling loops)
  *     9. `main-checkout-guard` (git writes into a main checkout: blocked once; `git -c core.hooksPath=...`: always)
- *    10. `dispatch-split-guard` (validates flags when running `orca orchestration worker-start`)
- *    11. `rules-budget` (enforces 24,000-byte cap on ~/.gemini/config/AGENTS.md; session-note caps come back as a reminder)
+ *    10. `dispatch-split-guard` (prodWrites, gateGap, unpinnedClaudeModel, claudeUnasked, missingEffort, plus advisory readsInbox/lintSpec/Track verdict; tracks `startedWorkers` for `orca-restart-nudge`)
+ *    10b. `ask-format-guard` (blocks multi-line / multi-sentence `ask_question` once)
+ *    11. `rules-budget` (enforces 24,000-byte cap on ~/.gemini/config/AGENTS.md across Write/Edit/Edits; session-note/plan checks via `rules-budget.cjs`)
  * - PostToolUse:
+ *   - Reads real command output from transcript (`transcript_full.jsonl` preferred) + `payload.error` (`PostToolUseFailure`).
  *   - Captures `worktree-after-release` and `worker-start-receipt` (after `worker-start` and `send`) reminders.
  * - Stop:
- *   - Enforces `turn-guard`'s Stop checks (`isEnglishReply`, `reportGap`).
+ *   - Enforces `turn-guard`'s Stop checks (`isEnglishReply`, `reportGap`), respecting `payload.continuationActive`.
  *
  * Empty stdout on PreToolUse / Stop leaves the decision to other hooks (orca-status).
  * Fails open on any unexpected error.
@@ -79,6 +84,7 @@ const TOOL_MAP = {
   run_command: 'Bash',
   grep_search: 'Grep',
   find_by_name: 'Glob',
+  ask_question: 'AskUserQuestion',
 };
 
 const TIER_C = /\bairflow\s+dags\s+(pause|unpause|backfill)\b|\bairflow\s+dags\s+trigger\b[^;&|'"\n]*?\s(-c|--conf)(\s|=)/;
@@ -86,6 +92,10 @@ const WORKER_START = /(?:^|[;&|({\n]\s*|\b(?:then|do)\s+)(?:\w+=\S*\s+)*orca\s+o
 const WORKER_START_HELP = /\bworker-start\b[^;&|\n]*\s(?:--help|-h)\b/;
 // A coordinator's message to a worker: worker-start-receipt reads its output too (a released worker reopened).
 const ORCA_SEND = /(?:^|[;&|({\n]\s*|\b(?:then|do)\s+)(?:\w+=\S*\s+)*orca\s+orchestration\s+send\b/;
+const TO_WORKER = /(?:^|[;&|({\n]\s*|\b(?:then|do)\s+)(?:\w+=\S*\s+)*orca\s+orchestration\s+(?:worker-start|task-create|send|reply|dispatch)\b/;
+const CLAUDE_ASKED = /(?<![\w./-])(?:claude|opus|sonnet|fable|haiku|kongming|subagents?)(?!\w|\.\w)/i;
+const HARNESS_CWD = /[\\/]agent-harness(?:[\\/-]|$)/;
+const HARNESS_CALL = /github\.com[/:]vietnt02\/agent-harness(?![\w-])|[\\/]agent-harness(?:[\\/-]|(?!\w|\.\w))/i;
 
 const stripHeredocs = (s) =>
   String(s || '').replace(/<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n[ \t]*\2[ \t]*(?=\n|$)/g, '<<HEREDOC');
@@ -147,24 +157,160 @@ function findUmbrellaNapHook(cwd) {
   }
 }
 
-// The JSONL transcript of this conversation. agy chat (Orca's agy runtime) passes `transcriptPath` as
-// `<home>/conversations/<id>.db`, a SQLite file; its JSONL copy is
-// `<home>/brain/<id>/.system_generated/logs/transcript.jsonl`.
+// The JSONL transcript of this conversation, preferring `transcript_full.jsonl` when present so
+// long tool outputs and planner replies are not truncated. agy chat (Orca's agy runtime) passes
+// `transcriptPath` as `<home>/conversations/<id>.db`, a SQLite file; its JSONL copy is under
+// `<home>/brain/<id>/.system_generated/logs/`.
 function transcriptFile(payload) {
   const tp = typeof payload.transcriptPath === 'string' ? payload.transcriptPath : '';
   try {
-    if (!tp.endsWith('.db')) return tp;
-    const id = String(payload.conversationId || path.basename(tp, '.db'));
-    const jsonl = path.join(path.dirname(path.dirname(tp)), 'brain', id, '.system_generated', 'logs', 'transcript.jsonl');
-    return fs.existsSync(jsonl) ? jsonl : tp;
+    if (tp.endsWith('.db')) {
+      const id = String(payload.conversationId || path.basename(tp, '.db'));
+      const logsDir = path.join(path.dirname(path.dirname(tp)), 'brain', id, '.system_generated', 'logs');
+      const full = path.join(logsDir, 'transcript_full.jsonl');
+      if (fs.existsSync(full)) return full;
+      const jsonl = path.join(logsDir, 'transcript.jsonl');
+      return fs.existsSync(jsonl) ? jsonl : tp;
+    }
+    if (tp && path.basename(tp) === 'transcript.jsonl') {
+      const full = path.join(path.dirname(tp), 'transcript_full.jsonl');
+      if (fs.existsSync(full)) return full;
+    }
+    return tp;
   } catch (_) {
     return tp;
   }
 }
 
+// Real agy CLI wraps USER_INPUT.content in `<USER_REQUEST>\n...\n</USER_REQUEST>` (often followed by
+// `<ADDITIONAL_METADATA>`): unwrap it before passing to intent/gate/Orca-message filters.
+function stripUserRequest(text) {
+  const s = String(text || '');
+  const m = s.match(/<USER_REQUEST>([\s\S]*?)<\/USER_REQUEST>/);
+  return (m ? m[1] : s).trim();
+}
+
+function isJsonlTranscript(file) {
+  return Boolean(file && !file.endsWith('.db') && fs.existsSync(file));
+}
+
+// Convert agy JSONL records into Claude-format records so shared hook checkers (`shownToUser`,
+// `prodWriteAllowed`, `gateGap`, `verdict`) read them directly without touching `thinking`.
+function agyRecordsToClaudeObjects(records) {
+  const out = [];
+  for (const r of records) {
+    if (r?.type === 'USER_INPUT' && typeof r.content === 'string') {
+      const rec = { type: 'user', message: { content: stripUserRequest(r.content) } };
+      if (r.created_at || r.timestamp) rec.timestamp = r.created_at || r.timestamp;
+      out.push(rec);
+    } else if (r?.type === 'PLANNER_RESPONSE' && typeof r.content === 'string') {
+      out.push({ type: 'assistant', message: { content: [{ type: 'text', text: r.content }] } });
+    }
+  }
+  return out;
+}
+
+function agyRecordsToClaudeLines(records) {
+  return agyRecordsToClaudeObjects(records).map((o) => JSON.stringify(o));
+}
+
+function agyUserPrompts(records, payload) {
+  let orcaMsg = /^─+ From: \S+ \(\S+\)/;
+  try { orcaMsg = require(localHook(path.join('lib', 'user-intent.cjs'))).ORCA_MESSAGE || orcaMsg; } catch (_) {}
+  const cleanPrompt = (raw) => {
+    const t = stripUserRequest(raw).replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '').trim();
+    if (!t || /^<(command-|local-command|system-reminder|task-notification)/.test(t) || orcaMsg.test(t)) return null;
+    return t.normalize('NFC').replace(/\r\n?/g, '\n');
+  };
+  const out = [];
+  for (const r of records) {
+    if (r?.type !== 'USER_INPUT' || typeof r.content !== 'string') continue;
+    const t = cleanPrompt(r.content);
+    if (t) out.push(t);
+  }
+  if (payload && typeof payload.lastUserInput === 'string' && payload.lastUserInput.trim()) {
+    const fallback = cleanPrompt(payload.lastUserInput);
+    if (fallback && (!out.length || !out.includes(fallback))) out.push(fallback);
+  }
+  return out;
+}
+
+function agyUserAskedSerial(records, isQuestion, payload) {
+  const prompts = agyUserPrompts(records, payload).slice(-10).map((t) =>
+    t.replace(/<pasted_content[^>]*>[\s\S]*?<\/pasted_content[^>]*>/g, ' ')
+  );
+  return prompts.some((t) => t.split(/[.!?;\n]+/).some((c) => {
+    const clause = c.trim().toLowerCase();
+    if (!/serial|tuần tự/.test(clause) || /serial\s+(number|no\b|port|key)/.test(clause)) return false;
+    if (isQuestion(clause) || /(^|\s)sao(\s|$)|\s(thế|vậy)$/.test(clause) ||
+      /(không|đừng|chứ)\s+(\S+\s+){0,3}(serial|tuần tự)/.test(clause)) return false;
+    return /^(serial|tuần tự)$/.test(clause) || /(chạy|làm|giao|dispatch|để)\s+(\S+\s+){0,3}(serial|tuần tự)/.test(clause);
+  }));
+}
+
+function capBytesByLine(text, maxBytes = 24000) {
+  if (Buffer.byteLength(text, 'utf8') <= maxBytes) return text;
+  const lines = text.split('\n');
+  const kept = [];
+  let bytes = 0;
+  for (const l of lines) {
+    const add = Buffer.byteLength(kept.length ? '\n' + l : l, 'utf8');
+    if (bytes + add > maxBytes) break;
+    kept.push(l);
+    bytes += add;
+  }
+  if (!kept.length) {
+    const sliced = Buffer.from(text, 'utf8').subarray(0, maxBytes).toString('utf8').replace(/\uFFFD+$/, '');
+    return `${sliced}\n[truncated at 24,000 bytes]`;
+  }
+  return `${kept.join('\n')}\n[truncated at 24,000 bytes]`;
+}
+
+function readStepOutput(payload) {
+  try {
+    const tf = transcriptFile(payload);
+    if (isJsonlTranscript(tf)) {
+      const tail = readJsonLines(tf, 512 * 1024, false);
+      let rec = null;
+      if (typeof payload.stepIdx === 'number') {
+        for (let i = tail.length - 1; i >= 0; i--) {
+          if (tail[i].type === 'GENERIC' && tail[i].step_index === payload.stepIdx && typeof tail[i].content === 'string') {
+            rec = tail[i];
+            break;
+          }
+        }
+      } else {
+        for (let i = tail.length - 1; i >= 0; i--) {
+          if (tail[i].type === 'GENERIC' && typeof tail[i].content === 'string' && tail[i].content.includes('Command exited')) {
+            rec = tail[i];
+            break;
+          }
+        }
+      }
+      if (rec) {
+        const marker = 'Command output:\n';
+        const idx = rec.content.indexOf(marker);
+        return idx >= 0 ? rec.content.slice(idx + marker.length) : rec.content;
+      }
+    }
+  } catch (_) {}
+  return String(payload.toolOutput || payload.output || '');
+}
+
+function readOrcaRuntimeId() {
+  try {
+    const out = process.env.ORCA_RESTART_STATUS
+      ? fs.readFileSync(process.env.ORCA_RESTART_STATUS, 'utf8')
+      : spawnSync('orca', ['status', '--json'], { encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] }).stdout;
+    return JSON.parse(out || '{}')?.result?.runtime?.runtimeId || null;
+  } catch (_) {
+    return null;
+  }
+}
+
 function readJsonLines(file, maxBytes = 512 * 1024, fromStart = false) {
   try {
-    if (!file || !fs.existsSync(file)) return [];
+    if (!isJsonlTranscript(file)) return [];
     const fd = fs.openSync(file, 'r');
     try {
       const size = fs.fstatSync(fd).size;
@@ -189,6 +335,74 @@ function readJsonLines(file, maxBytes = 512 * 1024, fromStart = false) {
     }
   } catch (_) {
     return [];
+  }
+}
+
+// Fast reader for tier-c-guard check 4 and automation detection: skips massive GENERIC tool-output
+// lines before JSON.parse so large transcripts stay fast and low-memory.
+function readChatRecords(file, maxBytes = 512 * 1024, fromStart = false) {
+  try {
+    if (!isJsonlTranscript(file)) return [];
+    const fd = fs.openSync(file, 'r');
+    try {
+      const size = fs.fstatSync(fd).size;
+      if (size === 0) return [];
+      const start = fromStart ? 0 : Math.max(0, size - maxBytes);
+      const len = fromStart ? Math.min(size, maxBytes) : size - start;
+      const buf = Buffer.alloc(len);
+      fs.readSync(fd, buf, 0, len, start);
+      const lines = buf.toString('utf8').split('\n');
+      if (!fromStart && start > 0) lines.shift();
+      if (fromStart && len < size) lines.pop();
+      const parsed = [];
+      for (const line of lines) {
+        if (!line.includes('"PLANNER_RESPONSE"') && !line.includes('"USER_INPUT"')) continue;
+        try {
+          const rec = JSON.parse(line);
+          if (rec && (rec.type === 'PLANNER_RESPONSE' || rec.type === 'USER_INPUT')) parsed.push(rec);
+        } catch (_) {}
+      }
+      return parsed;
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch (_) {
+    return [];
+  }
+}
+
+function sessionApprovedPlans(sessionId, sessionCwd, cwd, transcript) {
+  const { approvedPlans } = require(localHook(path.join('lib', 'approved-plan.cjs')));
+  const a = approvedPlans(sessionId, sessionCwd, transcript);
+  if (!cwd || samePath(cwd, sessionCwd)) return a;
+  const b = approvedPlans(sessionId, cwd, transcript);
+  return [...new Set([...a, ...b])];
+}
+
+// Mirrors `automationRun` in `claude/hooks/tier-c-guard.cjs`: an Orca automation has no human to
+// show a draft to, so a session whose first USER_INPUT matches an Orca automation passes check 4.
+function agyAutomationRun(tf) {
+  let first = null;
+  try {
+    for (const rec of readChatRecords(tf, 512 * 1024, true)) {
+      if (rec.type !== 'USER_INPUT' || typeof rec.content !== 'string') continue;
+      const t = stripUserRequest(rec.content).replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '').trim();
+      if (t) { first = t; break; }
+    }
+  } catch (_) { return false; }
+  if (!first) return false;
+  try {
+    const raw = process.env.TIER_C_AUTOMATIONS
+      ? fs.readFileSync(process.env.TIER_C_AUTOMATIONS, 'utf8')
+      : spawnSync('orca', ['automations', 'list', '--json'], { encoding: 'utf8', timeout: 8000, stdio: ['ignore', 'pipe', 'ignore'] }).stdout;
+    const out = JSON.parse(raw);
+    const list = [out?.result?.automations, out?.result, out?.automations, out].find(Array.isArray) || [];
+    const plain = (t) => String(t).normalize('NFC').replace(/^```.*$/gm, ' ').replace(/^[ \t]*>[ \t]?/gm, '')
+      .replace(/[*_`~#]/g, '').replace(/\s+/g, ' ').trim();
+    const lead = plain(first).slice(0, 120);
+    return list.some((a) => a && a.prompt && lead && (plain(a.prompt).startsWith(lead) || lead.startsWith(plain(a.prompt).slice(0, 120))));
+  } catch (_) {
+    return true;
   }
 }
 
@@ -241,11 +455,18 @@ function ancestorHasWorkerPreamble() {
 function isDispatchedWorker(payload) {
   const state = loadState(payload);
   if (state.mode === 'worker') return true;
+  if (state.mode === 'direct') return false;
   const headRecords = readJsonLines(transcriptFile(payload), 64 * 1024, true);
   const firstUser = headRecords.find((r) => r.type === 'USER_INPUT' && typeof r.content === 'string');
   const worker = (firstUser && hasWorkerPreamble(firstUser.content)) || ancestorHasWorkerPreamble();
-  if (worker) saveState(payload, { ...state, mode: 'worker' });
-  return worker;
+  if (worker) {
+    saveState(payload, { ...state, mode: 'worker' });
+    return true;
+  }
+  if (firstUser) {
+    saveState(payload, { ...state, mode: 'direct' });
+  }
+  return false;
 }
 
 function getStateDir(payload) {
@@ -285,21 +506,64 @@ function loadState(payload) {
 function saveState(payload, state) {
   try {
     const f = getStateFile(payload);
-    fs.mkdirSync(path.dirname(f), { recursive: true });
-    fs.writeFileSync(f, JSON.stringify(state));
+    const parent = path.dirname(f);
+    if (parent === os.tmpdir() && !fs.existsSync(parent)) return;
+    fs.mkdirSync(parent, { recursive: true });
+    const tmp = `${f}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 6)}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(state));
+    fs.renameSync(tmp, f);
   } catch (_) {}
+}
+
+function getEphemeralDir(payload) {
+  const stateFile = getStateFile(payload);
+  const safeCid = String(payload.conversationId || 'default').replace(/[^A-Za-z0-9_-]/g, '_');
+  return path.join(path.dirname(stateFile), `agy-ephemeral-${safeCid}`);
 }
 
 function queueEphemeral(payload, text) {
   if (!text) return;
-  const state = loadState(payload);
-  state.pendingEphemeral = state.pendingEphemeral ? `${state.pendingEphemeral}\n\n${text}` : text;
-  saveState(payload, state);
+  try {
+    const dir = getEphemeralDir(payload);
+    const base = path.dirname(dir);
+    if (base === os.tmpdir() && !fs.existsSync(base)) return;
+    fs.mkdirSync(dir, { recursive: true });
+    const name = `${String(Date.now()).padStart(15, '0')}-${process.pid}-${Math.random().toString(36).slice(2, 8)}.txt`;
+    const finalPath = path.join(dir, name);
+    const tmpPath = `${finalPath}.tmp`;
+    fs.writeFileSync(tmpPath, String(text), 'utf8');
+    fs.renameSync(tmpPath, finalPath);
+  } catch (_) {}
+}
+
+function drainEphemeral(payload, state) {
+  const chunks = [];
+  let stateModified = false;
+  if (state && state.pendingEphemeral) {
+    chunks.push(String(state.pendingEphemeral));
+    delete state.pendingEphemeral;
+    stateModified = true;
+  }
+  try {
+    const dir = getEphemeralDir(payload);
+    if (fs.existsSync(dir)) {
+      const files = fs.readdirSync(dir).filter((f) => f.endsWith('.txt')).sort();
+      for (const f of files) {
+        const full = path.join(dir, f);
+        try {
+          const content = fs.readFileSync(full, 'utf8');
+          if (content) chunks.push(content);
+        } catch (_) {}
+        try { fs.rmSync(full, { force: true }); } catch (_) {}
+      }
+    }
+  } catch (_) {}
+  return { text: chunks.join('\n\n'), stateModified };
 }
 
 function runClaudeHook(scriptName, claudePayload, timeoutMs = 8000) {
   try {
-    const scriptPath = path.join(HOOKS_DIR, scriptName);
+    const scriptPath = localHook(scriptName);
     if (!fs.existsSync(scriptPath)) return { status: 0, stdout: '', stderr: '' };
     const res = spawnSync(process.execPath, [scriptPath], {
       input: JSON.stringify(claudePayload),
@@ -322,16 +586,14 @@ function handlePreInvocation(payload) {
     // A worker gets only what its own tool calls queued (the heavy reminder, step 5c), none of the
     // session's workflow reminders.
     const state = loadState(payload);
-    if (state.pendingEphemeral) {
-      const text = state.pendingEphemeral;
-      delete state.pendingEphemeral;
-      saveState(payload, state);
-      process.stdout.write(JSON.stringify({ injectSteps: [{ ephemeralMessage: text }] }));
+    const { text, stateModified } = drainEphemeral(payload, state);
+    if (stateModified) saveState(payload, state);
+    if (text) {
+      process.stdout.write(JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: text } }] }));
     }
     return;
   }
 
-  const cwd = payload.cwd || (payload.workspacePaths && payload.workspacePaths[0]) || process.cwd();
   const state = loadState(payload);
   const injectSteps = [];
   let stateChanged = false;
@@ -349,6 +611,8 @@ function handlePreInvocation(payload) {
     }
     if (lastCheckpointIdx !== -1 && lastUser) break;
   }
+
+  const isNewTurn = payload.invocationNum === 0 || Boolean(lastUser && lastUser.step_index !== state.lastUserStepIdx);
 
   // Clear sub-repo loaded set after compaction so sub-repo AGENTS.md is reminded again if needed
   if (typeof state.lastCheckpointIdx !== 'number') {
@@ -368,11 +632,11 @@ function handlePreInvocation(payload) {
     }
   }
 
-  // Pending context from previous tool calls (worktree-after-release, worker-start)
-  if (state.pendingEphemeral) {
-    injectSteps.push({ ephemeralMessage: state.pendingEphemeral });
-    delete state.pendingEphemeral;
-    stateChanged = true;
+  // Pending context from previous tool calls (worktree-after-release, worker-start, nap-context, dispatch-split, rules-budget)
+  const drained = drainEphemeral(payload, state);
+  if (drained.stateModified) stateChanged = true;
+  if (drained.text) {
+    injectSteps.push({ systemMessage: { systemMessage: drained.text } });
   }
 
   if (lastUser && lastUser.step_index !== state.lastUserStepIdx) {
@@ -381,14 +645,38 @@ function handlePreInvocation(payload) {
 
     try {
       const { containsSecretKeyword } = require(localHook(path.join('lib', 'secret-mentions.cjs')));
-      if (containsSecretKeyword(String(lastUser.content || ''))) {
+      if (containsSecretKeyword(stripUserRequest(lastUser.content))) {
         injectSteps.push({
-          ephemeralMessage:
-            'Security reminder: do not print raw credentials, API keys, tokens, JWTs, private keys, or secret values into the conversation. ' +
-            'Use [redacted], variable names, counts, or high-level status.',
+          systemMessage: {
+            systemMessage:
+              'Security reminder: do not print raw credentials, API keys, tokens, JWTs, private keys, or secret values into the conversation. ' +
+              'Use [redacted], variable names, counts, or high-level status.',
+          },
         });
       }
     } catch (_) {}
+  }
+
+  // Orca restart nudge: record baseline runtimeId as soon as startedWorkers is set (even mid-turn),
+  // then on any new turn check whether runtimeId changed and inject NOTE once.
+  if (state.startedWorkers) {
+    if (!state.orcaRuntimeId) {
+      const now = readOrcaRuntimeId();
+      if (now) {
+        state.orcaRuntimeId = now;
+        stateChanged = true;
+      }
+    } else if (isNewTurn) {
+      const now = readOrcaRuntimeId();
+      if (now && state.orcaRuntimeId !== now) {
+        try {
+          const { NOTE } = require(localHook('orca-restart-nudge.cjs'));
+          if (NOTE) injectSteps.push({ systemMessage: { systemMessage: NOTE } });
+        } catch (_) {}
+        state.orcaRuntimeId = now;
+        stateChanged = true;
+      }
+    }
   }
 
   if (stateChanged) {
@@ -449,6 +737,7 @@ function handlePreToolUse(payload) {
   const args = normalizeArgs(toolCall.args);
   const claudeTool = TOOL_MAP[agyTool] || agyTool;
   const cwd = args.Cwd || payload.cwd || (payload.workspacePaths && payload.workspacePaths[0]) || process.cwd();
+  const sessionCwd = payload.cwd || (payload.workspacePaths && payload.workspacePaths[0]) || cwd;
   const filePath =
     args.Path ||
     args.AbsolutePath ||
@@ -513,8 +802,28 @@ function handlePreToolUse(payload) {
     } catch (_) {}
   }
 
-  // 2. Scout block (.ckignore ignored heavy directories)
-  if (claudeTool === 'Read' || claudeTool === 'Bash' || claudeTool === 'Grep' || claudeTool === 'Glob') {
+  // 2. Scout guard: for Bash use `scout-guard.cjs` (only recursive scans of heavy folders; single-file
+  // reads like `cat target/manifest.json` and non-recursive `ls dist/` pass); for Grep/Glob keep
+  // `lib/scout-paths.cjs`. Single-file `Read` is never scout-blocked.
+  if (claudeTool === 'Bash' && command) {
+    try {
+      const { blockedDirs, findScan } = require(localHook('scout-guard.cjs'));
+      const cmd = scoutCommand(shellTool === 'PowerShell' ? command.replace(/\\/g, '/') : command);
+      const hit = findScan(cmd, blockedDirs(path.join(CLAUDE_DIR, '.ckignore')), cwd);
+      if (hit) {
+        process.stdout.write(
+          JSON.stringify({
+            decision: 'deny',
+            reason:
+              `scout-guard: \`${hit.cmd}\` walks the whole \`${hit.dir}\` folder (build output or dependencies), which floods ` +
+              'the context. Name the file you need (`cat`, `cp`, `grep -n` on that file pass), or narrow the scan to a subfolder ' +
+              `outside it. A folder you must scan: take it out with a \`!${hit.dir}\` line in ~/.claude/.ckignore.`,
+          })
+        );
+        return;
+      }
+    } catch (_) {}
+  } else if (claudeTool === 'Grep' || claudeTool === 'Glob') {
     try {
       const { checkScoutBlock } = require(localHook(path.join('lib', 'scout-paths.cjs')));
       const scout = checkScoutBlock({
@@ -523,8 +832,7 @@ function handlePreToolUse(payload) {
           file_path: filePath,
           path: filePath,
           pattern: args.Query || args.Pattern || '',
-          // On Windows read as PowerShell (no backslash escape) before the text flags are dropped.
-          command: claudeTool === 'Bash' ? scoutCommand(shellTool === 'PowerShell' ? command.replace(/\\/g, '/') : command) : command,
+          command: '',
         },
         options: {
           claudeDir: CLAUDE_DIR,
@@ -568,10 +876,27 @@ function handlePreToolUse(payload) {
     }
   }
 
+  // 4. Lark chat/mail secret guard (both direct & worker): redirect raw reads to scratchpad + redact-secrets.
+  if (claudeTool === 'Bash' && /\blark-cli\b/.test(command)) {
+    const res = runClaudeHook('lark-chat-secret-guard.cjs', {
+      tool_input: { command },
+      session_id: payload.conversationId,
+    });
+    if (res.status === 2) {
+      process.stdout.write(
+        JSON.stringify({
+          decision: 'deny',
+          reason: res.stderr || 'lark-chat-secret-guard: write chat/mail read to scratchpad and read through redact-secrets.cjs.',
+        })
+      );
+      return;
+    }
+  }
+
   // 5. A production write after another step in the same call (tier-c-guard), for workers too.
   if (claudeTool === 'Bash') {
     try {
-      const { chainedProdWrite } = require(path.join(HOOKS_DIR, 'tier-c-guard.cjs'));
+      const { chainedProdWrite } = require(localHook('tier-c-guard.cjs'));
       const chained = chainedProdWrite(command);
       if (chained) {
         process.stdout.write(JSON.stringify({
@@ -618,11 +943,55 @@ function handlePreToolUse(payload) {
     } catch (_) { /* no reminder */ }
   }
 
+  // 5d. Tier-C guard check 4 (both direct & worker): block Lark message send whose draft never
+  // appeared in visible text (PLANNER_RESPONSE.content or USER_INPUT.content, never thinking),
+  // an approved plan (under sessionCwd or cwd), or an Orca automation run. Fail-open when no JSONL
+  // transcript exists yet (e.g. Orca chat `.db` without `transcript.jsonl`).
+  if (claudeTool === 'Bash' && command && /\blark-cli\b/.test(command)) {
+    try {
+      const { larkSendText, shownToUser, matchesPlan } = require(localHook('tier-c-guard.cjs'));
+      const larkText = larkSendText(command, cwd);
+      if (larkText !== null) {
+        const tf = transcriptFile(payload);
+        if (isJsonlTranscript(tf)) {
+          let shown = shownToUser(agyRecordsToClaudeObjects(readChatRecords(tf, 512 * 1024, false)), larkText);
+          if (!shown) {
+            const size = fs.statSync(tf).size;
+            if (size > 512 * 1024) {
+              shown = shownToUser(agyRecordsToClaudeObjects(readChatRecords(tf, size, true)), larkText);
+            }
+          }
+          if (!shown) {
+            shown = sessionApprovedPlans(payload.conversationId, sessionCwd, cwd).some((p) => matchesPlan(p, larkText));
+          }
+          if (!shown) {
+            shown = agyAutomationRun(tf);
+          }
+          if (!shown) {
+            process.stdout.write(
+              JSON.stringify({
+                decision: 'deny',
+                reason:
+                  'tier-c-guard: Lark message draft has never been shown to the user in visible text (AGENTS.md § 3). ' +
+                  'Show the full draft in your reply and ask before sending.',
+              })
+            );
+            return;
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
   if (worker) return;
 
-  // 6. Umbrella sub-repo context guard (`nap-context-repo-con.cjs`)
-  if (claudeTool !== 'Read' && payload.conversationId && `${cwd}\n${filePath}\n${command}\n${args.Query || ''}\n${args.Pattern || ''}`.includes('repos')) {
-    const nap = (filePath && path.isAbsolute(filePath) && findUmbrellaNapHook(path.dirname(filePath))) ||
+  // 6. Umbrella sub-repo context guard (`nap-context-repo-con.cjs`), including `read_file`:
+  // reading the sub-repo's own root AGENTS.md/CLAUDE.md marks it loaded (still runs behindNote);
+  // touching any other file injects the sub-repo's AGENTS.md content (capped at 24,000 bytes) into
+  // the next PreInvocation `systemMessage`, falling back per-repo to a `read_file` reminder on read error.
+  const expandedFile = filePath ? expandHome(filePath) : '';
+  if (payload.conversationId && `${cwd}\n${expandedFile}\n${command}\n${args.Query || ''}\n${args.Pattern || ''}`.includes('repos')) {
+    const nap = (expandedFile && path.isAbsolute(expandedFile) && findUmbrellaNapHook(path.dirname(expandedFile))) ||
       findUmbrellaNapHook(cwd);
     if (nap) {
       try {
@@ -631,17 +1000,35 @@ function handlePreToolUse(payload) {
         if (stateDir !== os.tmpdir() && !process.env.NAP_CONTEXT_STATE_DIR) {
           process.env.NAP_CONTEXT_STATE_DIR = path.join(stateDir, 'claude-nap-context-repo-con');
         }
-        const { handle: napHandle } = require(nap.hookPath);
+        const { handle: napHandle, repoOf } = require(nap.hookPath);
+        let napTool = claudeTool === 'Bash' ? 'Bash' : 'Grep';
+        let napInput = {
+          command,
+          path: expandedFile,
+          pattern: args.Query || args.Pattern || '',
+        };
+        if (claudeTool === 'Read' && expandedFile) {
+          const absFile = path.resolve(cwd, expandedFile);
+          const subRepo = typeof repoOf === 'function' ? repoOf(absFile, cwd) : null;
+          const isRulesFile = Boolean(
+            subRepo &&
+              (samePath(absFile, path.join(nap.root, subRepo, 'AGENTS.md')) ||
+                samePath(absFile, path.join(nap.root, subRepo, 'CLAUDE.md')))
+          );
+          if (isRulesFile) {
+            napTool = 'Read';
+            napInput = { file_path: expandedFile };
+          } else {
+            napTool = 'Grep';
+            napInput = { path: expandedFile };
+          }
+        }
         const out = napHandle({
           session_id: payload.conversationId,
           hook_event_name: 'PreToolUse',
-          tool_name: claudeTool === 'Bash' ? 'Bash' : 'Grep',
+          tool_name: napTool,
           cwd,
-          tool_input: {
-            command,
-            path: filePath,
-            pattern: args.Query || args.Pattern || '',
-          },
+          tool_input: napInput,
         });
         // agy loads AGENTS.md, not CLAUDE.md, and reads files with read_file.
         const toAgy = (text) => String(text || '')
@@ -657,9 +1044,52 @@ function handlePreToolUse(payload) {
           );
           return;
         }
-        // The hook reminds instead of blocking: agy gets the reminder before its next step.
-        if (out?.hookSpecificOutput?.additionalContext) queueEphemeral(payload, toAgy(out.hookSpecificOutput.additionalContext));
+        if (out?.hookSpecificOutput?.additionalContext) {
+          const rawLines = String(out.hookSpecificOutput.additionalContext).split('\n');
+          const parts = [];
+          for (const line of rawLines) {
+            const m = /^Lệnh này chạm .+: Read (.+?) để nạp luật/.exec(line);
+            if (!m) {
+              if (line.trim()) parts.push(line);
+              continue;
+            }
+            const rawPaths = m[1].split(/,\s*/).map((p) => p.trim()).filter(Boolean);
+            const blocks = [];
+            for (const p of rawPaths) {
+              const agentsSibling = path.join(path.dirname(p), 'AGENTS.md');
+              const target = path.basename(p) === 'CLAUDE.md' && fs.existsSync(agentsSibling) ? agentsSibling : p;
+              try {
+                const content = fs.readFileSync(target, 'utf8');
+                blocks.push(`[Sub-repo rules: ${target}]\n${capBytesByLine(content, 24000)}`);
+              } catch (_) {
+                blocks.push(`Dùng tool read_file đọc ${target} để nạp luật của repo trước khi sửa gì trong đó.`);
+              }
+            }
+            if (blocks.length) parts.push(blocks.join('\n\n'));
+            else parts.push(toAgy(line));
+          }
+          if (parts.length) queueEphemeral(payload, parts.join('\n\n'));
+        }
       } catch (_) {}
+    }
+  }
+
+  // 6b. Push-base reminder (direct): remind once when pushing a branch that lacks its remote base.
+  if (claudeTool === 'Bash' && /\bgit\b[^\n]*\bpush\b/.test(command)) {
+    const res = runClaudeHook('push-base-reminder.cjs', {
+      tool_name: 'Bash',
+      tool_input: { command },
+      cwd,
+      session_id: payload.conversationId,
+    });
+    if (res.status === 2) {
+      process.stdout.write(
+        JSON.stringify({
+          decision: 'deny',
+          reason: res.stderr || 'push-base-reminder: branch lacks its remote base.',
+        })
+      );
+      return;
     }
   }
 
@@ -667,7 +1097,7 @@ function handlePreToolUse(payload) {
   // message is a question.
   if (claudeTool === 'Bash' && (TIER_C.test(stripHeredocs(command)) || remote)) {
     try {
-      const { isQuestion } = require(path.join(HOOKS_DIR, 'lib', 'user-intent.cjs'));
+      const { isQuestion } = require(localHook(path.join('lib', 'user-intent.cjs')));
       const tail = readJsonLines(transcriptFile(payload), 128 * 1024, false);
       let lastUser = null;
       for (let i = tail.length - 1; i >= 0; i--) {
@@ -676,8 +1106,9 @@ function handlePreToolUse(payload) {
           break;
         }
       }
-      if (lastUser && isQuestion(lastUser.content)) {
-        const quote = lastUser.content.replace(/\s+/g, ' ').slice(0, 160);
+      const lastText = lastUser ? stripUserRequest(lastUser.content) : '';
+      if (lastText && isQuestion(lastText)) {
+        const quote = lastText.replace(/\s+/g, ' ').slice(0, 160);
         const airflow = TIER_C.exec(stripHeredocs(command));
         const matched = airflow ? airflow[0] : `ssh ${remote.host} … ${remote.hit}`;
         process.stdout.write(
@@ -691,6 +1122,30 @@ function handlePreToolUse(payload) {
         return;
       }
     } catch (_) {}
+  }
+
+  // 7b. Merge test-strategy reminder: before `gh pr merge` / `glab mr merge`, block once if an
+  // approved plan of this session (under sessionCwd or cwd) has a non-empty `## Test strategy` section.
+  if (claudeTool === 'Bash' && /\bmerge\b/.test(command)) {
+    const mergeCwds = samePath(cwd, sessionCwd) ? [sessionCwd] : [sessionCwd, cwd];
+    for (const checkCwd of mergeCwds) {
+      const res = runClaudeHook('merge-test-strategy.cjs', {
+        tool_name: 'Bash',
+        tool_input: { command },
+        cwd: checkCwd,
+        session_id: payload.conversationId,
+        transcript_path: transcriptFile(payload),
+      });
+      if (res.status === 2) {
+        process.stdout.write(
+          JSON.stringify({
+            decision: 'deny',
+            reason: res.stderr || 'merge-test-strategy: verify each Test strategy line before merging.',
+          })
+        );
+        return;
+      }
+    }
   }
 
   // 8. Watch guard
@@ -728,37 +1183,210 @@ function handlePreToolUse(payload) {
     }
   }
 
-  // 10. Orca worker-start flag guard (when dispatching workers via Orca)
-  if (claudeTool === 'Bash' && WORKER_START.test(command) && !WORKER_START_HELP.test(command)) {
-    const noEffort = /--agent[ =]['"]?antigravity\b/.test(command) && !/--terminal\b/.test(command) && !/--effort[ =]['"]?[^\s'"]/.test(command);
-    let once = true;
-    try { once = require(path.join(HOOKS_DIR, 'lib', 'block-once.cjs')).firstTime(payload.conversationId, 'dispatch-split-guard-effort', command); } catch (_) {}
-    if (noEffort && once) {
-      process.stdout.write(
-        JSON.stringify({
-          decision: 'deny',
-          reason:
-            'dispatch-split-guard: an antigravity worker needs `--effort` (e.g. `--model gemini-4-hydrogen --effort high`); ' +
-            'without it agy runs Medium. Said once: if the command is right as it is, run it again unchanged.',
-        })
-      );
-      return;
-    }
+  // 10. Full dispatch-split-guard (when dispatching or messaging Orca workers).
+  // Uses `workerStarts(command).cmd` + `inert(...)` (matching `dispatch-split-guard.cjs:66-70`) so
+  // quoted text, commit messages and heredocs naming `orca orchestration send` in backticks are never hit.
+  if (claudeTool === 'Bash' && command && /\borca\s+orchestration\s+(?:worker-start|task-create|send|reply|dispatch)\b/.test(command)) {
+    const notes = [];
+    const flushNotes = () => {
+      if (notes.length) queueEphemeral(payload, `dispatch-split-guard: ${notes.join(' Also: ')}`);
+    };
+    try {
+      const dsg = require(localHook('dispatch-split-guard.cjs'));
+      const inert = (t) => t.replace(/\\[\s\S]|'[^']*'|"(?:[^"\\]|\\.)*"/g,
+        (m) => (m[0] === '\\' ? '' : m[0] === "'" ? "''" : m.replace(/\\[\s\S]/g, '')));
+      const starts = dsg.workerStarts(command);
+      const cleanedCmd = starts.cmd || '';
+      const isWorkerCmd = TO_WORKER.test(cleanedCmd) ||
+        /`\s*(?:\w+=\S*\s+)*orca\s+orchestration\s+(?:worker-start|task-create|send|reply|dispatch)\b/.test(inert(cleanedCmd));
+      if (!isWorkerCmd) {
+        // Not a real dispatch command (e.g. git commit message or heredoc mentioning orca).
+      } else {
+        const { firstTime, again } = require(localHook(path.join('lib', 'block-once.cjs')));
+        const { lintSpec } = require(localHook(path.join('lib', 'artifact-lint.cjs')));
+        const { isQuestion } = require(localHook(path.join('lib', 'user-intent.cjs')));
+        const sid = payload.conversationId;
+        const once = (f) => { let v; return () => (v === undefined ? (v = f()) : v); };
+        const agyTail = once(() => readJsonLines(transcriptFile(payload), 512 * 1024, false));
+        const claudeLines = once(() => agyRecordsToClaudeLines(agyTail()));
+
+        // 10a. Production writes handed to a worker (hard block)
+        const text = dsg.workerText(command, cwd);
+        const writes = dsg.prodWrites(text);
+        if (writes.length && !dsg.prodWriteAllowed(command, claudeLines())) {
+          process.stdout.write(JSON.stringify({
+            decision: 'deny',
+            reason:
+              `dispatch-split-guard: this hands a worker a production write (\`${writes[0].slice(0, 160)}\`). ` +
+              'A worker only scouts, builds the command and runs it with `--dry-run`, then reports the output; the coordinator ' +
+              'runs it for real and reads it back (ntv-autopilot stages/build.md § 1). Mark each such line `--dry-run`, or say the ' +
+              'worker must not run it. The user asked for this worker to write: add a `# Prod-write: "<their sentence>"` line.',
+          }));
+          return;
+        }
+
+        const onlyHelp = starts.segs.length > 0 && starts.segs.every((seg) => /\s(--help|-h)\b/.test(seg));
+        const sends = ORCA_SEND.test(inert(cleanedCmd));
+
+        // 10b. Stale approval gate (block-once, reading approved plans under sessionCwd or cwd)
+        if ((starts.segs.length && !onlyHelp) || sends) {
+          let gap = '';
+          try { gap = dsg.gateGap(sessionApprovedPlans(sid, sessionCwd, cwd), claudeLines()); } catch (_) { gap = ''; }
+          if (gap && firstTime(sid, 'dispatch-split-guard-gate', command)) {
+            process.stdout.write(JSON.stringify({
+              decision: 'deny',
+              reason:
+                `dispatch-split-guard: ${gap}. New work for a worker runs only after the user answers a run ` +
+                'question ("Chạy … không?") naming it; a content answer, a pick or an agreed view is no run approval, and a ' +
+                'message that adds work sends the plan back to `draft` (ntv-autopilot stages/plan.md § Run). Answer the user ' +
+                `first, gather the change into the plan, ask the gate. Answering a worker's question needs no gate.${again(sid)}`,
+            }));
+            return;
+          }
+        }
+
+        // 10c. Advisory spec checks (readsInbox & lintSpec)
+        if (dsg.newSpecs(command, cwd).some((spec) => spec !== null && !dsg.readsInbox(spec))) {
+          notes.push(
+            'the spec never asks the worker to read its inbox mid-turn, so a correction may land only after its ' +
+            'turn (ntv-autopilot stages/build.md § 2, ntv-autopilot adapters/orca.md). If you need to steer it, `send` the line: "chạy `orca orchestration check --peek` ' +
+            'trước mỗi commit, trước lệnh dài và sau khoảng mỗi 10 lệnh; có tin mới của coordinator thì làm theo trước".'
+          );
+        }
+        const gaps = [...new Set(dsg.newSpecs(command, cwd, true).filter((s) => s !== null).flatMap(lintSpec))];
+        if (gaps.length) {
+          notes.push(
+            `the spec lacks ${gaps.join(', ')} (ntv-autopilot templates/spec.md, templates/review-brief.md for a ` +
+            'reviewer): send the worker each field now; a field that does not apply says so ("không áp dụng").'
+          );
+        }
+
+        if (starts.segs.length && !onlyHelp) {
+          // 10d. Unpinned Claude model (block-once)
+          const model = dsg.unpinnedClaudeModel(command, starts);
+          if (model && firstTime(sid, 'dispatch-split-guard-model', command)) {
+            process.stdout.write(JSON.stringify({
+              decision: 'deny',
+              reason:
+                `dispatch-split-guard: a claude worker takes a bare alias (\`--model opus\`, sonnet, ` +
+                `fable, haiku), not \`${model}\` (ntv-autopilot adapters/orca.md): an id outside Orca's catalog drops the worker's ` +
+                `\`Approve for me\` mode.${again(sid)}`,
+            }));
+            return;
+          }
+
+          // 10e. Unasked Claude worker (block-once, reading recent agy USER_INPUT prompts + payload.lastUserInput fallback)
+          const hasClaude = starts.segs.some((seg) => /--agent(?:\s+|=)['"]?claude\b/.test(seg) && !/\s--retry-of\b/.test(seg));
+          if (hasClaude && !HARNESS_CWD.test(String(cwd || '')) && !HARNESS_CALL.test(String(text || ''))) {
+            const asked = agyUserPrompts(agyTail(), payload).slice(-10).some((t) => CLAUDE_ASKED.test(t));
+            if (!asked && firstTime(sid, 'dispatch-split-guard-claude', command)) {
+              process.stdout.write(JSON.stringify({
+                decision: 'deny',
+                reason:
+                  'dispatch-split-guard: Claude (worker, subagent, kongming) works only when the user asked for it in this block, or on harness text ' +
+                  'Claude Code loads (rules, CLAUDE.md, skills, hook reminders; ntv-autopilot stages/build.md § 2, Chọn model): do it yourself, give it to the agent that section names ' +
+                  `after reading its quota, or ask the user. Read-only scouting is \`ntv-scout\`.${again(sid)}`,
+              }));
+              return;
+            }
+          }
+
+          // 10f. Missing --effort on antigravity worker (block-once)
+          const hasEffort = (s) => /--effort[ =]['"]?[^\s'"]/.test(s);
+          const missingEffort = starts.segs.some((seg) =>
+            /--agent[ =]['"]?antigravity\b/.test(seg) && !/--terminal\b/.test(seg) &&
+            !hasEffort(/\$\{?[@*]/.test(seg) ? cleanedCmd : seg)
+          );
+          if (missingEffort && firstTime(sid, 'dispatch-split-guard-effort', command)) {
+            process.stdout.write(JSON.stringify({
+              decision: 'deny',
+              reason:
+                'dispatch-split-guard: an antigravity worker needs a bare slug plus `--effort`, ' +
+                'its `agy models` row minus the `-low|-medium|-high|-xhigh` suffix (ntv-autopilot adapters/orca.md); without it agy ' +
+                `runs Medium. A model with one level gets exactly that level (\`agy models\`).${again(sid)}`,
+            }));
+            return;
+          }
+
+          // 10g. Advisory Track split verdict (skipped when all segments are --retry-of)
+          if (!starts.segs.every((seg) => /\s--retry-of\b/.test(seg))) {
+            const ctx = { serial: once(() => agyUserAskedSerial(agyTail(), isQuestion, payload)) };
+            const problem = dsg.verdict(claudeLines(), { command }, ctx, { advisory: true });
+            if (problem) notes.push(problem);
+          }
+
+          // Mark this session as having started workers (used by PreInvocation `orca-restart-nudge`)
+          const st = loadState(payload);
+          if (!st.startedWorkers) {
+            st.startedWorkers = true;
+            saveState(payload, st);
+          }
+        }
+      }
+    } catch (_) { /* fail-open */ }
+    flushNotes();
   }
 
-  // 11. Rules budget guard
+  // 10b. Ask format guard (`ask-format-guard.cjs`) on `ask_question`
+  if (claudeTool === 'AskUserQuestion') {
+    try {
+      const { runOnQuestions } = require(localHook('ask-format-guard.cjs'));
+      const rawQs = Array.isArray(args.Questions) ? args.Questions : Array.isArray(args.questions) ? args.questions : [];
+      const normalized = { questions: rawQs.map((q) => ({ question: String(q?.question ?? q?.Question ?? '') })) };
+      const runOn = runOnQuestions(normalized);
+      if (runOn.length && require(localHook(path.join('lib', 'block-once.cjs'))).firstTime(payload.conversationId, 'ask-format-guard', runOn.join('\n'))) {
+        process.stdout.write(
+          JSON.stringify({
+            decision: 'deny',
+            reason:
+              'ask-format-guard: a question holds more than one line (several sentences, a list or a draft). Orca shows ' +
+              'at most 4 lines of it (2 in a short chat pane) and the rest scrolls inside the box. Keep the question to one ' +
+              'line that names what it decides (AGENTS.md § 6); put the context, the list and any draft in your reply, ' +
+              'then send the ask again.' +
+              (payload.conversationId ? ' Said once: the same ask sent again passes.' : ''),
+          })
+        );
+        return;
+      }
+    } catch (_) {}
+  }
+
+  // 11. Rules budget guard (supports Write + Append, single Edit, and multi-edit `args.Edits` / `ReplacementChunks`)
   if ((claudeTool === 'Write' || claudeTool === 'Edit') && filePath) {
-    const resolved = path.resolve(expandHome(filePath));
+    const resolved = path.resolve(cwd, expandHome(filePath));
     const newContent = String(args.Content ?? args.CodeContent ?? '');
+    const isAppend = claudeTool === 'Write' && Boolean(args.Append);
+    const writeContent = isAppend && fs.existsSync(resolved) ? fs.readFileSync(resolved, 'utf8') + newContent : newContent;
     const targetText = String(args.Target ?? args.TargetContent ?? '');
     const replacementText = String(args.Replacement ?? args.ReplacementContent ?? '');
+    const rawEdits = Array.isArray(args.Edits) ? args.Edits : Array.isArray(args.ReplacementChunks) ? args.ReplacementChunks : null;
+    const normalizedEdits = rawEdits
+      ? rawEdits.map((e) => {
+          const ne = normalizeArgs(e);
+          return {
+            old_string: String(ne.Target ?? ne.TargetContent ?? ''),
+            new_string: String(ne.Replacement ?? ne.ReplacementContent ?? ''),
+            replace_all: agyTool === 'edit_file' ? true : Boolean(ne.AllowMultiple ?? args.AllowMultiple),
+          };
+        })
+      : null;
     if (samePath(resolved, AGY_AGENTS_MD)) {
-      const nextContent =
-        claudeTool === 'Write'
-          ? newContent
-          : fs.existsSync(resolved)
-          ? fs.readFileSync(resolved, 'utf8').replace(targetText, replacementText)
-          : '';
+      let nextContent = '';
+      if (claudeTool === 'Write') {
+        nextContent = writeContent;
+      } else if (fs.existsSync(resolved)) {
+        let s = fs.readFileSync(resolved, 'utf8');
+        if (normalizedEdits) {
+          for (const e of normalizedEdits) {
+            if (!e.old_string) continue;
+            s = e.replace_all ? s.split(e.old_string).join(e.new_string) : s.replace(e.old_string, () => e.new_string);
+          }
+        } else if (targetText) {
+          const replaceAll = agyTool === 'edit_file' || Boolean(args.AllowMultiple);
+          s = replaceAll ? s.split(targetText).join(replacementText) : s.replace(targetText, () => replacementText);
+        }
+        nextContent = s;
+      }
       if (Buffer.byteLength(nextContent, 'utf8') > 24000) {
         process.stdout.write(
           JSON.stringify({
@@ -769,19 +1397,23 @@ function handlePreToolUse(payload) {
         return;
       }
     } else {
+      const hookTool = normalizedEdits ? 'MultiEdit' : claudeTool;
       const claudeInput =
         claudeTool === 'Write'
-          ? { file_path: resolved, content: newContent }
+          ? { file_path: resolved, content: writeContent }
+          : normalizedEdits
+          ? { file_path: resolved, edits: normalizedEdits }
           : {
               file_path: resolved,
               old_string: targetText,
               new_string: replacementText,
-              replace_all: Boolean(args.AllowMultiple),
+              replace_all: agyTool === 'edit_file' || Boolean(args.AllowMultiple),
             };
       const res = runClaudeHook('rules-budget.cjs', {
-        tool_name: claudeTool,
+        tool_name: hookTool,
         tool_input: claudeInput,
         cwd,
+        session_id: payload.conversationId,
       });
       try {
         const ctx = res.stdout && JSON.parse(res.stdout).hookSpecificOutput?.additionalContext;
@@ -799,17 +1431,20 @@ function handlePostToolUse(payload) {
   const toolCall = payload.toolCall || {};
   const args = normalizeArgs(toolCall.args);
   const command = String(args.CommandLine || '');
-  const toolOutput = String(payload.toolOutput || payload.output || '');
+  const errText = payload.error ? String(payload.error) : '';
+  let cachedStepOutput;
+  const getStepOutput = () => (cachedStepOutput === undefined ? (cachedStepOutput = readStepOutput(payload)) : cachedStepOutput);
 
   if (toolCall.name === 'run_command') {
     // A release, or a worker-show of a worker Orca released by itself: the hook reads the output.
     if (/\borca\s+orchestration\s+worker-(release|show)\b/.test(command)) {
+      const stepOutput = getStepOutput();
       const res = runClaudeHook(
         'worktree-after-release.cjs',
         {
           tool_name: 'Bash',
           tool_input: { command },
-          tool_response: { stdout: toolOutput, stderr: '' },
+          tool_response: { stdout: stepOutput, stderr: errText },
         },
         10000
       );
@@ -823,18 +1458,25 @@ function handlePostToolUse(payload) {
     }
 
     if ((WORKER_START.test(command) && !WORKER_START_HELP.test(command)) || ORCA_SEND.test(command)) {
+      const stepOutput = getStepOutput();
       for (const hookName of ['worker-start-receipt.cjs']) {
-        const res = runClaudeHook(
-          hookName,
-          {
-            hook_event_name: 'PostToolUse',
-            session_id: payload.conversationId,
-            tool_name: 'Bash',
-            tool_input: { command },
-            tool_response: { stdout: toolOutput, stderr: '' },
-          },
-          12000
-        );
+        const hookPayload = errText
+          ? {
+              hook_event_name: 'PostToolUseFailure',
+              session_id: payload.conversationId,
+              tool_name: 'Bash',
+              tool_input: { command },
+              error: errText + (stepOutput ? `\n${stepOutput}` : ''),
+              tool_response: { stdout: stepOutput, stderr: errText },
+            }
+          : {
+              hook_event_name: 'PostToolUse',
+              session_id: payload.conversationId,
+              tool_name: 'Bash',
+              tool_input: { command },
+              tool_response: { stdout: stepOutput, stderr: '' },
+            };
+        const res = runClaudeHook(hookName, hookPayload, 12000);
         if (res.stdout) {
           try {
             const parsed = JSON.parse(res.stdout);
@@ -863,15 +1505,19 @@ function handlePostToolUse(payload) {
 
 function handleStop(payload) {
   if (isDispatchedWorker(payload)) return;
+  if (payload.continuationActive === true) return;
   if (payload.terminationReason && payload.terminationReason !== 'NO_TOOL_CALL') return;
 
   const tail = readJsonLines(transcriptFile(payload), 256 * 1024, false);
   let lastPlanner = null;
+  let lastUserStepIdx = -1;
   for (let i = tail.length - 1; i >= 0; i--) {
-    if (tail[i].type === 'USER_INPUT') break;
-    if (tail[i].type === 'PLANNER_RESPONSE' && typeof tail[i].content === 'string' && tail[i].content.trim()) {
-      lastPlanner = tail[i];
+    if (tail[i].type === 'USER_INPUT') {
+      if (typeof tail[i].step_index === 'number') lastUserStepIdx = tail[i].step_index;
       break;
+    }
+    if (!lastPlanner && tail[i].type === 'PLANNER_RESPONSE' && typeof tail[i].content === 'string' && tail[i].content.trim()) {
+      lastPlanner = tail[i];
     }
   }
   if (!lastPlanner) return;
@@ -883,17 +1529,16 @@ function handleStop(payload) {
   const notes = [];
 
   try {
-    const { isEnglishReply, reportGap } = require(path.join(HOOKS_DIR, 'turn-guard.cjs'));
+    const { isEnglishReply, reportGap } = require(localHook('turn-guard.cjs'));
     if (isEnglishReply(reply)) {
       notes.push(
         'the reply you just ended the turn with is in English. Send it again in Vietnamese, labels included (AGENTS.md § 6); technical terms and code stay as they are.'
       );
     }
-    // Said once a session: a Stop hook here has no stop_hook_active, so a note agy ignores would
-    // otherwise cost a full turn on every later reply.
-    const gap = state.reportNudged ? [] : reportGap(reply);
+    const nudgedThisUserTurn = lastUserStepIdx >= 0 && state.lastReportNudgedUserIdx === lastUserStepIdx;
+    const gap = nudgedThisUserTurn ? [] : reportGap(reply);
     if (gap.length) {
-      state.reportNudged = true;
+      if (lastUserStepIdx >= 0) state.lastReportNudgedUserIdx = lastUserStepIdx;
       notes.push(
         `the report lacks ${gap.map((f) => `\`${f}:\``).join(' and ')}: add \`Ngoài phạm vi:\` (each known defect in another repo or needing someone else\'s call, which wins, one line each, asked in the block\'s last question; one in the repo or system the block changes is fixed now; ` +
           'or "không" if none) and `CHƯA kiểm:` (each claim not checked, or "không").'

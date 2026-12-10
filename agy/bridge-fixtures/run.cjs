@@ -67,16 +67,20 @@ for (const d of (() => { try { return fs.readdirSync(os.tmpdir()); } catch (_) {
     let pid = 0;
     try { pid = Number(fs.readFileSync(path.join(p, 'run.pid'), 'utf8')); } catch (_) { /* no pid file */ }
     const gone = (pid > 0 && !alive(pid)) || Date.now() - fs.statSync(p).mtimeMs > STALE_MS;
-    if (gone) fs.rmSync(p, { recursive: true, force: true });
+    if (gone) fs.rmSync(p, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   } catch (_) { /* gone or busy */ }
 }
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bridge-fixtures-'));
-fs.writeFileSync(path.join(root, 'run.pid'), String(process.pid));
+const pidTmp = path.join(root, 'run.pid.tmp');
+fs.writeFileSync(pidTmp, String(process.pid));
+fs.renameSync(pidTmp, path.join(root, 'run.pid'));
 process.on('exit', () => { try { fs.rmSync(root, { recursive: true, force: true }); } catch (_) { /* the next run removes it */ } });
 const ws = path.join(root, 'ws');
 fs.mkdirSync(ws);
 fs.writeFileSync(path.join(ws, '.env'), 'FIXTURE=not-a-secret\n');
 fs.writeFileSync(path.join(ws, 'README.md'), '# fixture\n');
+fs.mkdirSync(path.join(ws, 'target'), { recursive: true });
+fs.writeFileSync(path.join(ws, 'target', 'manifest.json'), '{"nodes":{}}\n');
 
 let n = 0;
 // A conversation laid out as the given mode stores it; `worker` puts the Orca preamble first.
@@ -109,17 +113,30 @@ function payload(mode, convo, toolCall, extra = {}) {
   return { ...fillVars(TEMPLATES[mode], convo.vars), toolCall, ...extra };
 }
 
-function bridgeFull(p, tmp, event = 'PreToolUse') {
+function bridgeFull(p, tmp, event = 'PreToolUse', extraEnv = {}) {
   const r = spawnSync(process.execPath, [BRIDGE, event], {
-    input: JSON.stringify(p), encoding: 'utf8', timeout: 20000, env: { ...process.env, TMPDIR: tmp, TEMP: tmp, TMP: tmp, BRIDGE_FIXTURE: '1' },
+    input: JSON.stringify(p), encoding: 'utf8', timeout: 20000,
+    env: { ...process.env, TMPDIR: tmp, TEMP: tmp, TMP: tmp, BRIDGE_FIXTURE: '1', ...extraEnv },
   });
-  if (r.error || r.status !== 0) return { decision: `crash (${r.error ? r.error.message : `exit ${r.status}`})`, reason: '' };
+  if (r.error || r.status !== 0) return { decision: `crash (${r.error ? r.error.message : `exit ${r.status}`})`, reason: '', injectSteps: [], out: {} };
   try {
     const out = JSON.parse(r.stdout || '{}');
-    return { decision: out.decision || 'allow', reason: String(out.reason || '') };
+    return {
+      decision: out.decision || 'allow',
+      reason: String(out.reason || ''),
+      injectSteps: Array.isArray(out.injectSteps) ? out.injectSteps : [],
+      out,
+    };
   } catch (_) {
-    return { decision: 'unparsable output', reason: '' };
+    return { decision: 'unparsable output', reason: '', injectSteps: [], out: {} };
   }
+}
+
+function readSystemMessages(res) {
+  const steps = res.injectSteps || [];
+  const hasDeprecated = steps.some((s) => s && Object.prototype.hasOwnProperty.call(s, 'ephemeralMessage'));
+  const text = steps.map((s) => s?.systemMessage?.systemMessage || '').filter(Boolean).join('\n');
+  return { text, hasDeprecated };
 }
 
 function bridge(p, tmp) {
@@ -209,16 +226,33 @@ for (const [name, mode, toolCall, want, extra] of cases) {
     ['a report written with cat > file <<EOF quoting build output', 'chat', true, null,
       `cat > /tmp/report.md <<'EOF'\n${log}\nEOF`, 'allow', null],
     ['a script fed to bash still has its reads checked', 'chat', true, null,
-      "bash <<'EOF'\nls dist/\nEOF", 'deny', /SCOUT BLOCK/],
+      "bash <<'EOF'\nls -R dist/\nEOF", 'deny', /scout-guard:/],
     ['a message sent beside a real read: the read is still blocked', 'chat', true, null,
-      `orca orchestration send ${send} --body "xong" && ls dist/`, 'deny', /SCOUT BLOCK/],
-    ['ls dist/ still blocked', 'chat', true, null, 'ls dist/', 'deny', /SCOUT BLOCK/],
+      `orca orchestration send ${send} --body "xong" && ls -R dist/`, 'deny', /scout-guard:/],
+    ['ls -R dist/ still blocked', 'chat', true, null, 'ls -R dist/', 'deny', /scout-guard:/],
+    ['ls dist/ (non-recursive) allowed by scout-guard', 'chat', true, null, 'ls dist/', 'allow', null],
+    ['cat target/manifest.json allowed by scout-guard', 'chat', true, null, 'cat target/manifest.json', 'allow', null],
   ];
   for (const [name, mode, worker, said, cmd, want, why] of remoteCases) {
     const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
     const got = bridgeFull(payload(mode, start(mode, worker, said), run(cmd)), tmp);
     const ok = got.decision === want && (!why || why.test(got.reason));
     report(ok, name, ok ? '' : `got ${got.decision}: ${got.reason.slice(0, 160)}`);
+  }
+  {
+    const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
+    const got = bridgeFull(payload('cli', conversation('cli', false),
+      { id: 'toolu_01', name: 'read_file', args: { Path: path.join(ws, 'target', 'manifest.json') } }), tmp);
+    report(got.decision === 'allow', 'read_file on target/manifest.json allowed (not scout-blocked)',
+      got.decision === 'allow' ? '' : `got ${got.decision}: ${got.reason.slice(0, 120)}`);
+  }
+  {
+    const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
+    const got = bridgeFull(payload('cli', conversation('cli', false),
+      { id: 'toolu_01', name: 'grep_search', args: { Query: 'foo', SearchPath: path.join(ws, 'node_modules') } }), tmp);
+    report(got.decision === 'deny' && /SCOUT BLOCK/.test(got.reason),
+      'grep_search on node_modules still blocked by scout-paths',
+      got.decision === 'deny' ? '' : `got ${got.decision}: ${got.reason.slice(0, 120)}`);
   }
   {
     const name = 'docker inspect of the config: denied once per conversation, then passes';
@@ -258,27 +292,74 @@ if (NAP && fs.existsSync(NAP)) {
   // One tool call: its decision, then the reminder agy gets before its next step ('' when none).
   const touch = (mode, convo, toolCall, ctx, tmp) => {
     const decision = bridge(payload(mode, convo, toolCall, ctx), tmp);
-    const r = spawnSync(process.execPath, [BRIDGE, 'PreInvocation'], {
-      input: JSON.stringify(payload(mode, convo, undefined, { ...ctx, toolCall: undefined })),
-      encoding: 'utf8', timeout: 20000, env: { ...process.env, TMPDIR: tmp, TEMP: tmp, TMP: tmp, BRIDGE_FIXTURE: '1' },
-    });
-    let note = '';
-    try { note = (JSON.parse(r.stdout || '{}').injectSteps || []).map((s) => s.ephemeralMessage || '').join('\n'); } catch (_) { /* none */ }
-    return { decision, note };
+    const pre = bridgeFull(payload(mode, convo, undefined, { ...ctx, toolCall: undefined }), tmp, 'PreInvocation');
+    const { text: note, hasDeprecated } = readSystemMessages(pre);
+    return { decision, note, hasDeprecated };
   };
-  const remindsOf = (t, name) => t.decision === 'allow' && new RegExp(`${name}[\\\\/]AGENTS\\.md`).test(t.note) &&
-    !/CLAUDE\.md/.test(t.note) && /read_file/.test(t.note);
-  const silent = (t) => t.decision === 'allow' && !/AGENTS\.md/.test(t.note);
-  const show = (t) => `${t.decision}/${t.note ? 'reminded' : 'silent'}`;
+  const remindsOf = (t, name) => t.decision === 'allow' && !t.hasDeprecated &&
+    new RegExp(`\\[Sub-repo rules: .*${name}[\\\\/]AGENTS\\.md\\]`).test(t.note) &&
+    t.note.includes(`# rules of ${name}`) && !/CLAUDE\.md/.test(t.note);
+  const silent = (t) => t.decision === 'allow' && !t.hasDeprecated && !/AGENTS\.md/.test(t.note);
+  const show = (t) => `${t.decision}/${t.hasDeprecated ? 'deprecated-ephemeral' : t.note ? 'injected' : 'silent'}`;
   const run = (cmd, cwd) => ({ name: 'run_command', args: { CommandLine: cmd, Cwd: cwd } });
 
   {
-    const name = 'umbrella: first command in sub-repo is allowed and reminds once, naming AGENTS.md and read_file';
+    const name = 'umbrella: first command in sub-repo is allowed and injects AGENTS.md content via systemMessage';
     const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
     const convo = conversation('chat', false);
     const first = touch('chat', convo, run('ls', repo), home, tmp);
     const ok = remindsOf(first, 'demo');
-    report(ok, name, ok ? '' : `decision=${first.decision}, note=${first.note.slice(0, 120)}`);
+    report(ok, name, ok ? '' : `decision=${first.decision}, hasDeprecated=${first.hasDeprecated}, note=${first.note.slice(0, 160)}`);
+  }
+  {
+    const name = 'umbrella: read_file on a normal file in sub-repo injects AGENTS.md; read_file on AGENTS.md marks loaded without re-injecting';
+    const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
+    const srcFile = path.join(repo, 'app.js');
+    fs.writeFileSync(srcFile, 'console.log(1);\n');
+    const convo1 = conversation('cli', false);
+    const onSrc = touch('cli', convo1, { id: 'toolu_01', name: 'read_file', args: { Path: srcFile } }, home, tmp);
+    const afterSrc = touch('cli', convo1, run('ls', repo), home, tmp);
+    const convo2 = conversation('cli', false);
+    const onRules = touch('cli', convo2, { id: 'toolu_01', name: 'read_file', args: { Path: path.join(repo, 'AGENTS.md') } }, home, tmp);
+    const afterRules = touch('cli', convo2, run('ls', repo), home, tmp);
+    const ok = remindsOf(onSrc, 'demo') && silent(afterSrc) && silent(onRules) && silent(afterRules);
+    report(ok, name, ok ? '' : `onSrc=${show(onSrc)}, afterSrc=${show(afterSrc)}, onRules=${show(onRules)}, afterRules=${show(afterRules)}`);
+  }
+  {
+    const name = 'umbrella: sub-repo AGENTS.md over 24,000 bytes is truncated at line boundary';
+    const bigRepo = path.join(umbrella, 'repos', 'systems', 'big');
+    fs.mkdirSync(path.join(bigRepo, '.git'), { recursive: true });
+    const bigLine = 'Rule line with Vietnamese text kiểm tra giới hạn 24000 bytes.\n';
+    const bigText = '# rules of big\n' + bigLine.repeat(600);
+    fs.writeFileSync(path.join(bigRepo, 'CLAUDE.md'), bigText);
+    fs.writeFileSync(path.join(bigRepo, 'AGENTS.md'), bigText);
+    const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
+    const convo = conversation('chat', false);
+    const first = touch('chat', convo, run('ls', bigRepo), home, tmp);
+    const ok = first.decision === 'allow' && !first.hasDeprecated &&
+      /\[Sub-repo rules: .*big[\\/]AGENTS\.md\]/.test(first.note) &&
+      first.note.includes('[truncated at 24,000 bytes]') &&
+      Buffer.byteLength(first.note, 'utf8') < 25000;
+    report(ok, name, ok ? '' : `len=${Buffer.byteLength(first.note, 'utf8')}, note=${first.note.slice(0, 140)}`);
+  }
+  {
+    const name = 'umbrella: fallback to read_file reminder when AGENTS.md cannot be read (and partial fallback preserves readable sibling)';
+    const badRepo = path.join(umbrella, 'repos', 'systems', 'unreadable');
+    fs.mkdirSync(path.join(badRepo, '.git'), { recursive: true });
+    fs.mkdirSync(path.join(badRepo, 'AGENTS.md'), { recursive: true }); // directory -> EISDIR on readFileSync
+    const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
+    const convo = conversation('chat', false);
+    const first = touch('chat', convo, run('ls', badRepo), home, tmp);
+    const okSingle = first.decision === 'allow' && !first.hasDeprecated &&
+      /unreadable[\\/]AGENTS\.md/.test(first.note) && /read_file/.test(first.note);
+    // F11: touching both a readable repo and an unreadable repo injects demo's content AND keeps read_file reminder for unreadable
+    const convo2 = conversation('chat', false);
+    const mixed = touch('chat', convo2, run(`ls ${repo} ${badRepo}`, umbrella), home, tmp);
+    const okMixed = mixed.decision === 'allow' && !mixed.hasDeprecated &&
+      /\[Sub-repo rules: .*demo[\\/]AGENTS\.md\]/.test(mixed.note) && mixed.note.includes('# rules of demo') &&
+      /unreadable[\\/]AGENTS\.md/.test(mixed.note) && /read_file/.test(mixed.note);
+    const ok = okSingle && okMixed;
+    report(ok, name, ok ? '' : `single=${first.note.slice(0, 120)}, mixed=${mixed.note.slice(0, 160)}`);
   }
   {
     const name = 'umbrella: one command touching two sub-repos names both AGENTS.md, no CLAUDE.md';
@@ -364,20 +445,492 @@ if (NAP && fs.existsSync(NAP)) {
     const convo = conversation('chat', true);
     const step = (cmd) => {
       const decision = bridge(payload('chat', convo, { name: 'run_command', args: { CommandLine: cmd, Cwd: ws } }), tmp);
-      const r = spawnSync(process.execPath, [BRIDGE, 'PreInvocation'], {
-        input: JSON.stringify(payload('chat', convo, undefined)), encoding: 'utf8', timeout: 20000,
-        env: { ...process.env, TMPDIR: tmp, TEMP: tmp, TMP: tmp, BRIDGE_FIXTURE: '1' },
-      });
-      let note = '';
-      try { note = (JSON.parse(r.stdout || '{}').injectSteps || []).map((x) => x.ephemeralMessage || '').join('\n'); } catch (_) { /* none */ }
-      return { decision, reminded: /heavy-reminder/.test(note) };
+      const pre = bridgeFull(payload('chat', convo, undefined), tmp, 'PreInvocation');
+      const { text: note, hasDeprecated } = readSystemMessages(pre);
+      return { decision, reminded: !hasDeprecated && /heavy-reminder/.test(note), hasDeprecated };
     };
     const wrapped = step('node ~/.claude/scripts/heavy.cjs -- npm run build');
     const first = step('npm run build');
     const second = step('npm test');
-    const ok = [wrapped, first, second].every((t) => t.decision === 'allow') && !wrapped.reminded && first.reminded && !second.reminded;
+    const ok = [wrapped, first, second].every((t) => t.decision === 'allow' && !t.hasDeprecated) && !wrapped.reminded && first.reminded && !second.reminded;
     report(ok, name, ok ? '' : `wrapped=${JSON.stringify(wrapped)}, first=${JSON.stringify(first)}, second=${JSON.stringify(second)}`);
   }
+}
+
+// Part A.2: PostToolUse reads real command output from transcript_full.jsonl and passes payload.error as PostToolUseFailure.
+{
+  const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
+  const fakeHome = fs.mkdtempSync(path.join(root, 'home-'));
+  const convo = conversation('cli', false);
+  fs.appendFileSync(convo.transcript, JSON.stringify({
+    step_index: 7, source: 'MODEL', type: 'GENERIC', status: 'DONE',
+    content: 'Created At: 2026-12-10T14:00:00+07:00\nCompleted At: 2026-12-10T14:00:01+07:00\nCommand exited with code 1.\n\nCommand output:\nDispatch ctx_aabbccddeeff is running; only a settled worker can release\n',
+  }) + '\n');
+  const post = bridgeFull(payload('cli', convo,
+    { id: 'toolu_07', name: 'run_command', args: { CommandLine: 'orca orchestration worker-release --dispatch ctx_aabbccddeeff', Cwd: ws } },
+    { stepIdx: 7 }), tmp, 'PostToolUse', { HOME: fakeHome, USERPROFILE: fakeHome });
+  const pre = bridgeFull(payload('cli', convo, undefined), tmp, 'PreInvocation', { HOME: fakeHome, USERPROFILE: fakeHome });
+  const { text, hasDeprecated } = readSystemMessages(pre);
+  const ok = post.decision === 'allow' && !hasDeprecated && /worktree-after-release/.test(text) && /chưa release/.test(text);
+  report(ok, 'PostToolUse: worktree-after-release reads step output from transcript_full.jsonl',
+    ok ? '' : `hasDeprecated=${hasDeprecated}, text=${text.slice(0, 160)}`);
+}
+{
+  const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
+  const fakeHome = fs.mkdtempSync(path.join(root, 'home-'));
+  const convo = conversation('cli', false);
+  fs.appendFileSync(convo.transcript, JSON.stringify({
+    step_index: 9, source: 'MODEL', type: 'GENERIC', status: 'DONE',
+    content: 'Created At: 2026-12-10T14:00:00+07:00\nCompleted At: 2026-12-10T14:00:01+07:00\nCommand exited with code 1.\n\nCommand output:\n{"ok":false,"error":{"code":"selector_not_found","message":"worktree not registered"}}\n',
+  }) + '\n');
+  const post = bridgeFull(payload('cli', convo,
+    { id: 'toolu_09', name: 'run_command', args: { CommandLine: 'orca orchestration worker-start --agent claude --model opus --spec "x"', Cwd: ws } },
+    { stepIdx: 9, error: 'Command exited with code 1' }), tmp, 'PostToolUse', { HOME: fakeHome, USERPROFILE: fakeHome });
+  const pre = bridgeFull(payload('cli', convo, undefined), tmp, 'PreInvocation', { HOME: fakeHome, USERPROFILE: fakeHome });
+  const { text, hasDeprecated } = readSystemMessages(pre);
+  const ok = post.decision === 'allow' && !hasDeprecated && /worker-start-receipt/.test(text) && /selector_not_found/.test(text);
+  report(ok, 'PostToolUse: worker-start-receipt gets PostToolUseFailure with payload.error + transcript output',
+    ok ? '' : `hasDeprecated=${hasDeprecated}, text=${text.slice(0, 160)}`);
+}
+// F5: PostToolUse with stepIdx missing from transcript must NOT fall back to an older GENERIC step output.
+{
+  const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
+  const fakeHome = fs.mkdtempSync(path.join(root, 'home-'));
+  const convo = conversation('cli', false);
+  fs.appendFileSync(convo.transcript, JSON.stringify({
+    step_index: 5, source: 'MODEL', type: 'GENERIC', status: 'DONE',
+    content: 'Created At: 2026-12-10T14:00:00+07:00\nCompleted At: 2026-12-10T14:00:01+07:00\nCommand exited with code 1.\n\nCommand output:\nDispatch ctx_aabbccddeeff is running; only a settled worker can release\n',
+  }) + '\n');
+  const post = bridgeFull(payload('cli', convo,
+    { id: 'toolu_09', name: 'run_command', args: { CommandLine: 'orca orchestration worker-release --dispatch ctx_aabbccddeeff', Cwd: ws } },
+    { stepIdx: 9 }), tmp, 'PostToolUse', { HOME: fakeHome, USERPROFILE: fakeHome });
+  const pre = bridgeFull(payload('cli', convo, undefined), tmp, 'PreInvocation', { HOME: fakeHome, USERPROFILE: fakeHome });
+  const { text } = readSystemMessages(pre);
+  const ok = post.decision === 'allow' && !/chưa release/.test(text);
+  report(ok, 'PostToolUse (F5): missing stepIdx does not read stale GENERIC output from an earlier step',
+    ok ? '' : `text=${text.slice(0, 160)}`);
+}
+
+// Part A.3 + F6 + F7 + F10: tier-c-guard check 4 — Lark draft check (visible text, approved plan, worker, .db fail-open, automationRun, sessionCwd).
+{
+  const fakeHome = fs.mkdtempSync(path.join(root, 'home-'));
+  const emptyAutos = path.join(fakeHome, 'autos-empty.json');
+  fs.writeFileSync(emptyAutos, '[]');
+  const envHome = { HOME: fakeHome, USERPROFILE: fakeHome, TIER_C_AUTOMATIONS: emptyAutos };
+  const cmd = 'lark-cli im +messages-send --chat-id oc_1 --text "Bao cao hom nay da hoan tat 100%"';
+  const runCall = { name: 'run_command', args: { CommandLine: cmd, Cwd: ws } };
+
+  // Draft only in thinking -> deny
+  {
+    const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
+    const convo = conversation('cli', false);
+    fs.appendFileSync(convo.transcript, JSON.stringify({
+      type: 'PLANNER_RESPONSE', step_index: 1,
+      thinking: 'Draft: Bao cao hom nay da hoan tat 100%',
+      content: 'Em chuẩn bị gửi báo cáo nhé.',
+    }) + '\n');
+    const got = bridgeFull(payload('cli', convo, runCall), tmp, 'PreToolUse', envHome);
+    const ok = got.decision === 'deny' && /tier-c-guard/.test(got.reason);
+    report(ok, 'tier-c-guard check 4: Lark send blocked when draft only in thinking, not visible text',
+      ok ? '' : `got ${got.decision}: ${got.reason.slice(0, 160)}`);
+  }
+  // Draft shown in PLANNER_RESPONSE.content -> allow
+  {
+    const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
+    const convo = conversation('cli', false);
+    fs.appendFileSync(convo.transcript, JSON.stringify({
+      type: 'PLANNER_RESPONSE', step_index: 1,
+      content: 'Bản nháp gửi nhóm:\n> Bao cao hom nay da hoan tat 100%',
+    }) + '\n');
+    const got = bridgeFull(payload('cli', convo, runCall), tmp, 'PreToolUse', envHome);
+    report(got.decision === 'allow', 'tier-c-guard check 4: Lark send allowed after draft shown in PLANNER_RESPONSE.content',
+      got.decision === 'allow' ? '' : `got ${got.decision}: ${got.reason.slice(0, 160)}`);
+  }
+  // Draft matched in approved plan under payload.cwd even when args.Cwd is another subdir (F10) -> allow
+  {
+    const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
+    const convo = conversation('cli', false);
+    const subDir = path.join(ws, 'sub-wt');
+    fs.mkdirSync(subDir, { recursive: true });
+    const slug = ws.replace(/[^A-Za-z0-9]/g, '-');
+    const planDir = path.join(fakeHome, '.claude', 'plans', slug);
+    fs.mkdirSync(planDir, { recursive: true });
+    fs.writeFileSync(path.join(planDir, 'send-plan.md'),
+      `---\nstatus: approved\nsession: ${convo.cid}\n---\n\n## Actions\n\n> Bao cao hom nay da hoan tat <pct>\n`);
+    const got = bridgeFull(payload('cli', convo, { name: 'run_command', args: { CommandLine: cmd, Cwd: subDir } }), tmp, 'PreToolUse', envHome);
+    report(got.decision === 'allow', 'tier-c-guard check 4 (F10): Lark send allowed when matching approved plan under payload.cwd while args.Cwd differs',
+      got.decision === 'allow' ? '' : `got ${got.decision}: ${got.reason.slice(0, 160)}`);
+  }
+  // F6: Orca chat .db without brain transcript.jsonl fails open -> allow
+  {
+    const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
+    const convo = conversation('chat', false, false);
+    const got = bridgeFull(payload('chat', convo, runCall), tmp, 'PreToolUse', envHome);
+    report(got.decision === 'allow', 'tier-c-guard check 4 (F6): chat .db without JSONL transcript fails open',
+      got.decision === 'allow' ? '' : `got ${got.decision}: ${got.reason.slice(0, 160)}`);
+  }
+  // F7: Worker sending fabricated Lark message -> deny; worker sending draft present in its spec -> allow
+  {
+    const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
+    const wFab = conversation('cli', true);
+    const denied = bridgeFull(payload('cli', wFab, runCall), tmp, 'PreToolUse', envHome);
+    const wSpec = conversation('cli', true);
+    fs.writeFileSync(wSpec.transcript, JSON.stringify({
+      type: 'USER_INPUT', step_index: 0,
+      content: `<USER_REQUEST>\n${PREAMBLE}\nDraft: Bao cao hom nay da hoan tat 100%\n</USER_REQUEST>`,
+    }) + '\n');
+    const allowed = bridgeFull(payload('cli', wSpec, runCall), tmp, 'PreToolUse', envHome);
+    const ok = denied.decision === 'deny' && /tier-c-guard/.test(denied.reason) && allowed.decision === 'allow';
+    report(ok, 'tier-c-guard check 4 (F7): worker blocked on fabricated Lark send; allowed when draft is in spec',
+      ok ? '' : `denied=${denied.decision}, allowed=${allowed.decision}:${allowed.reason.slice(0, 120)}`);
+  }
+  // F7: Orca automation run matching TIER_C_AUTOMATIONS -> allow
+  {
+    const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
+    const convo = conversation('cli', false);
+    fs.writeFileSync(convo.transcript, JSON.stringify({
+      type: 'USER_INPUT', step_index: 0,
+      content: '<USER_REQUEST>\nChạy báo cáo sáng tự động gửi nhóm Lark\n</USER_REQUEST>',
+    }) + '\n');
+    const autoFile = path.join(tmp, 'autos.json');
+    fs.writeFileSync(autoFile, JSON.stringify([{ prompt: 'Chạy báo cáo sáng tự động gửi nhóm Lark mỗi 8h' }]));
+    const got = bridgeFull(payload('cli', convo, runCall), tmp, 'PreToolUse', { HOME: fakeHome, USERPROFILE: fakeHome, TIER_C_AUTOMATIONS: autoFile });
+    report(got.decision === 'allow', 'tier-c-guard check 4 (F7): Orca automation run passes without prior draft',
+      got.decision === 'allow' ? '' : `got ${got.decision}: ${got.reason.slice(0, 160)}`);
+  }
+}
+
+// Part A.5: PreInvocation secret-mentions uses systemMessage, Stop respects continuationActive, rules-budget supports edit_file Edits.
+{
+  const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
+  const convo = conversation('cli', false);
+  fs.appendFileSync(convo.transcript, JSON.stringify({ type: 'USER_INPUT', step_index: 2, content: 'Kiểm tra API key giúp' }) + '\n');
+  const pre = bridgeFull(payload('cli', convo, undefined), tmp, 'PreInvocation');
+  const { text, hasDeprecated } = readSystemMessages(pre);
+  const ok = !hasDeprecated && /Security reminder/.test(text);
+  report(ok, 'PreInvocation: secret-mentions injects via systemMessage (no deprecated ephemeralMessage)',
+    ok ? '' : `hasDeprecated=${hasDeprecated}, text=${text.slice(0, 120)}`);
+}
+{
+  const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
+  const convo = conversation('cli', false);
+  const badReport = '# Xong\n\n**Antigravity đã làm:** sửa xong.';
+  const english = 'I finished updating every file in the repository and verified that all automated tests pass without errors or warnings.';
+  const runStop = (step, content, continuationActive) => {
+    fs.appendFileSync(convo.transcript, JSON.stringify({ type: 'PLANNER_RESPONSE', step_index: step, content }) + '\n');
+    return bridgeFull(payload('cli', convo, undefined, { terminationReason: 'NO_TOOL_CALL', continuationActive }), tmp, 'Stop');
+  };
+  const turn1 = runStop(1, badReport, false);
+  const contEng = runStop(3, english, true);
+  fs.appendFileSync(convo.transcript, JSON.stringify({ type: 'USER_INPUT', step_index: 4, content: '<USER_REQUEST>\nlàm tiếp\n</USER_REQUEST>' }) + '\n');
+  const turn2 = runStop(5, badReport, false);
+  const ok = turn1.decision === 'continue' && /report lacks/.test(turn1.reason) &&
+    contEng.decision === 'allow' &&
+    turn2.decision === 'continue' && /report lacks/.test(turn2.reason);
+  report(ok, 'Stop (F8): continuationActive skips both reportGap and isEnglishReply; new user turn checks reportGap again',
+    ok ? '' : `turn1=${turn1.decision}, contEng=${contEng.decision}:${contEng.reason.slice(0, 80)}, turn2=${turn2.decision}`);
+}
+{
+  const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
+  const fakeHome = fs.mkdtempSync(path.join(root, 'home-'));
+  const envHome = { HOME: fakeHome, USERPROFILE: fakeHome };
+  const agentsPath = path.join(fakeHome, '.gemini', 'config', 'AGENTS.md');
+  fs.mkdirSync(path.dirname(agentsPath), { recursive: true });
+  fs.writeFileSync(agentsPath, '# Rules\nA_SLOT\nB_SLOT\n');
+  const convo = conversation('cli', false);
+  const denyRes = bridgeFull(payload('cli', convo, {
+    id: 'toolu_e1', name: 'edit_file',
+    args: { Path: agentsPath, Edits: [{ Target: 'A_SLOT', Replacement: 'a'.repeat(13000) }, { Target: 'B_SLOT', Replacement: 'b'.repeat(13000) }] },
+  }), tmp, 'PreToolUse', envHome);
+  // F9: write_file with Append: true pushing AGENTS.md over 24,000 bytes -> deny
+  fs.writeFileSync(agentsPath, 'x'.repeat(20000));
+  const appendDeny = bridgeFull(payload('cli', convo, {
+    id: 'toolu_a1', name: 'write_file',
+    args: { Path: agentsPath, Content: 'y'.repeat(5000), Append: true },
+  }), tmp, 'PreToolUse', envHome);
+  const notePath = path.join(fakeHome, '.claude', 'session-notes', 'demo', 'note.md');
+  fs.mkdirSync(path.dirname(notePath), { recursive: true });
+  fs.writeFileSync(notePath, '---\nstatus: open\n---\n\n## Mục tiêu\nA\n\n## Quyết định\nB\n');
+  const noteEdit = bridgeFull(payload('cli', convo, {
+    id: 'toolu_e2', name: 'edit_file',
+    args: { Path: notePath, Edits: [{ Target: 'A', Replacement: 'A1' }, { Target: '## Quyết định\nB', Replacement: '## Quyết định\nB\n\n## Extra Section\nfoo' }] },
+  }), tmp, 'PreToolUse', envHome);
+  const pre = bridgeFull(payload('cli', convo, undefined), tmp, 'PreInvocation', envHome);
+  const { text, hasDeprecated } = readSystemMessages(pre);
+  const ok = denyRes.decision === 'deny' && /rules-budget/.test(denyRes.reason) &&
+    appendDeny.decision === 'deny' && /rules-budget/.test(appendDeny.reason) &&
+    noteEdit.decision === 'allow' && !hasDeprecated && /rules-budget/.test(text) && /Extra Section/.test(text);
+  report(ok, 'rules-budget (F9): enforces 24KB cap on edit_file Edits and write_file Append, checks session-note via MultiEdit',
+    ok ? '' : `denyRes=${denyRes.decision}, appendDeny=${appendDeny.decision}, noteEdit=${noteEdit.decision}, text=${text.slice(0, 120)}`);
+}
+
+// Part B.1: lark-chat-secret-guard (both direct & worker).
+{
+  for (const isWorker of [false, true]) {
+    const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
+    const convo = conversation('chat', isWorker);
+    const rawCmd = { name: 'run_command', args: { CommandLine: 'lark-cli im +chat-messages-list --chat-id oc_1', Cwd: ws } };
+    const redirCmd = { name: 'run_command', args: { CommandLine: 'lark-cli im +chat-messages-list --chat-id oc_1 > /tmp/msgs.json', Cwd: ws } };
+    const first = bridgeFull(payload('chat', convo, rawCmd), tmp);
+    const second = bridgeFull(payload('chat', convo, rawCmd), tmp);
+    const redir = bridgeFull(payload('chat', convo, redirCmd), tmp);
+    const ok = first.decision === 'deny' && /lark-chat-secret-guard/.test(first.reason) &&
+      second.decision === 'allow' && redir.decision === 'allow';
+    report(ok, `lark-chat-secret-guard (${isWorker ? 'worker' : 'direct'}): denies raw read once, allows rerun and redirected read`,
+      ok ? '' : `first=${first.decision}, second=${second.decision}, redir=${redir.decision}`);
+  }
+}
+
+// Part B.2: push-base-reminder (direct, temp git repo behind origin/main).
+{
+  const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
+  const fakeHome = fs.mkdtempSync(path.join(root, 'home-'));
+  const gitEnv = {
+    ...process.env, HOME: fakeHome, USERPROFILE: fakeHome,
+    GIT_CONFIG_GLOBAL: path.join(fakeHome, '.gitconfig'), GIT_CONFIG_NOSYSTEM: '1',
+    GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 't@example.com',
+    GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 't@example.com',
+  };
+  const g = (args, cwd) => spawnSync('git', args, { cwd, encoding: 'utf8', env: gitEnv });
+  const bare = path.join(root, 'bare.git');
+  const work = path.join(root, 'push-work');
+  fs.mkdirSync(bare);
+  g(['init', '--bare', '-b', 'main'], bare);
+  g(['clone', bare, work], root);
+  fs.writeFileSync(path.join(work, 'a.txt'), '1\n');
+  g(['add', '.'], work);
+  g(['commit', '-m', 'init'], work);
+  g(['push', '-u', 'origin', 'main'], work);
+  g(['checkout', '-b', 'feat'], work);
+  fs.writeFileSync(path.join(work, 'feat.txt'), 'f\n');
+  g(['add', '.'], work);
+  g(['commit', '-m', 'feat'], work);
+  g(['checkout', 'main'], work);
+  fs.writeFileSync(path.join(work, 'b.txt'), '2\n');
+  g(['add', '.'], work);
+  g(['commit', '-m', 'main ahead'], work);
+  g(['push', 'origin', 'main'], work);
+  g(['checkout', 'feat'], work);
+
+  const convo = conversation('cli', false);
+  const pushCall = { name: 'run_command', args: { CommandLine: 'git push origin feat', Cwd: work } };
+  const first = bridgeFull(payload('cli', convo, pushCall, { cwd: work }), tmp, 'PreToolUse', { HOME: fakeHome, USERPROFILE: fakeHome });
+  const second = bridgeFull(payload('cli', convo, pushCall, { cwd: work }), tmp, 'PreToolUse', { HOME: fakeHome, USERPROFILE: fakeHome });
+  const ok = first.decision === 'deny' && /push-base-reminder/.test(first.reason) && second.decision === 'allow';
+  report(ok, 'push-base-reminder: blocks push of branch behind origin/main once, then passes',
+    ok ? '' : `first=${first.decision}:${first.reason.slice(0, 120)}, second=${second.decision}`);
+}
+
+// Part B.3: dispatch-split-guard full (prodWrites, unpinnedClaudeModel, claudeUnasked, missingEffort, advisory notes).
+{
+  const fakeHome = fs.mkdtempSync(path.join(root, 'home-'));
+  const envHome = { HOME: fakeHome, USERPROFILE: fakeHome };
+  // prodWrites
+  {
+    const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
+    const convo = conversation('cli', false);
+    const got = bridgeFull(payload('cli', convo, {
+      name: 'run_command',
+      args: { CommandLine: 'orca orchestration worker-start --agent antigravity --model gemini-4-neon --effort high --spec "Chạy lark-cli im +messages-send --chat-id oc_1 --text hi"', Cwd: ws },
+    }), tmp, 'PreToolUse', envHome);
+    const ok = got.decision === 'deny' && /dispatch-split-guard/.test(got.reason) && /production write/.test(got.reason);
+    report(ok, 'dispatch-split-guard: denies worker-start carrying a Lark production write',
+      ok ? '' : `got ${got.decision}: ${got.reason.slice(0, 160)}`);
+  }
+  // unpinnedClaudeModel
+  {
+    const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
+    const convo = conversation('cli', false);
+    fs.appendFileSync(convo.transcript, JSON.stringify({ type: 'USER_INPUT', step_index: 1, content: 'Giao worker claude sửa giúp' }) + '\n');
+    const call = { name: 'run_command', args: { CommandLine: 'orca orchestration worker-start --agent claude --model claude-opus-4-6 --spec "fix"', Cwd: ws } };
+    const first = bridgeFull(payload('cli', convo, call), tmp, 'PreToolUse', envHome);
+    const second = bridgeFull(payload('cli', convo, call), tmp, 'PreToolUse', envHome);
+    const ok = first.decision === 'deny' && /bare alias/.test(first.reason) && second.decision === 'allow';
+    report(ok, 'dispatch-split-guard: blocks unpinned claude model once, then passes',
+      ok ? '' : `first=${first.decision}:${first.reason.slice(0, 120)}, second=${second.decision}`);
+  }
+  // F3: git commit quoting backtick `orca orchestration send` and `lark-cli im +messages-send` must NOT trigger dispatch-split-guard
+  {
+    const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
+    const convo = conversation('cli', false);
+    const got = bridgeFull(payload('cli', convo, {
+      name: 'run_command',
+      args: { CommandLine: "git commit -m 'docs: mention `orca orchestration send` and `lark-cli im +messages-send`'", Cwd: ws },
+    }), tmp, 'PreToolUse', envHome);
+    report(got.decision === 'allow', 'dispatch-split-guard (F3): git commit quoting backtick orca orchestration send is allowed',
+      got.decision === 'allow' ? '' : `got ${got.decision}: ${got.reason.slice(0, 160)}`);
+  }
+  // claudeUnasked + F1 (<USER_REQUEST> wrapping & Orca message filtering) + F14 (lastUserInput fallback)
+  {
+    const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
+    const convo = conversation('cli', false);
+    // F1: Orca message wrapped in <USER_REQUEST> naming claude must be filtered out, not counted as user asking for claude
+    fs.appendFileSync(convo.transcript, JSON.stringify({
+      type: 'USER_INPUT', step_index: 1,
+      content: '<USER_REQUEST>\n──── From: w1 (ctx_1) (worker_done) ────\nclaude worker done\n</USER_REQUEST>',
+    }) + '\n');
+    const call = { name: 'run_command', args: { CommandLine: 'orca orchestration worker-start --agent claude --model opus --spec "fix app"', Cwd: ws } };
+    const denied = bridgeFull(payload('cli', convo, call), tmp, 'PreToolUse', envHome);
+    const convo2 = conversation('cli', false);
+    fs.appendFileSync(convo2.transcript, JSON.stringify({
+      type: 'USER_INPUT', step_index: 1, content: '<USER_REQUEST>\nDùng claude worker làm đi\n</USER_REQUEST>',
+    }) + '\n');
+    const allowed = bridgeFull(payload('cli', convo2, call), tmp, 'PreToolUse', envHome);
+    // F14: fallback to payload.lastUserInput when transcript lacks the latest user prompt
+    const convo3 = conversation('cli', false);
+    const allowedFallback = bridgeFull(payload('cli', convo3, call, {
+      lastUserInput: '<USER_REQUEST>\nGiao claude worker sửa giúp\n</USER_REQUEST>',
+    }), tmp, 'PreToolUse', envHome);
+    const ok = denied.decision === 'deny' && /Claude \(worker/.test(denied.reason) &&
+      allowed.decision === 'allow' && allowedFallback.decision === 'allow';
+    report(ok, 'dispatch-split-guard (F1/F14): strips <USER_REQUEST>, ignores Orca mail, allows asked claude and lastUserInput fallback',
+      ok ? '' : `denied=${denied.decision}, allowed=${allowed.decision}, fallback=${allowedFallback.decision}`);
+  }
+  // missingEffort
+  {
+    const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
+    const convo = conversation('cli', false);
+    const call = { name: 'run_command', args: { CommandLine: 'orca orchestration worker-start --agent antigravity --model gemini-4-neon --spec "fix"', Cwd: ws } };
+    const first = bridgeFull(payload('cli', convo, call), tmp, 'PreToolUse', envHome);
+    const second = bridgeFull(payload('cli', convo, call), tmp, 'PreToolUse', envHome);
+    const ok = first.decision === 'deny' && /--effort/.test(first.reason) && second.decision === 'allow';
+    report(ok, 'dispatch-split-guard: blocks antigravity worker-start without --effort once, then passes',
+      ok ? '' : `first=${first.decision}:${first.reason.slice(0, 120)}, second=${second.decision}`);
+  }
+  // gateGap (F1: real agy CLI <USER_REQUEST> wrapping around user message newer than approved plan timestamp)
+  {
+    const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
+    const convo = conversation('cli', false);
+    const slug = ws.replace(/[^A-Za-z0-9]/g, '-');
+    const planDir = path.join(fakeHome, '.claude', 'plans', slug);
+    fs.mkdirSync(planDir, { recursive: true });
+    fs.writeFileSync(path.join(planDir, 'stale.md'),
+      `---\nstatus: approved\nsession: ${convo.cid}\napproved: "ok" (2026-12-10 10:00)\n---\n\n## Goal\nTest\n`);
+    fs.appendFileSync(convo.transcript, JSON.stringify({
+      type: 'USER_INPUT', step_index: 2, created_at: '2026-12-10T04:05:00Z',
+      content: '<USER_REQUEST>\nthêm yêu cầu mới\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\ntime\n</ADDITIONAL_METADATA>',
+    }) + '\n');
+    const call = { name: 'run_command', args: { CommandLine: 'orca orchestration worker-start --agent antigravity --model gemini-4-neon --effort high --spec "fix"', Cwd: ws } };
+    const first = bridgeFull(payload('cli', convo, call), tmp, 'PreToolUse', envHome);
+    const second = bridgeFull(payload('cli', convo, call), tmp, 'PreToolUse', envHome);
+    const ok = first.decision === 'deny' && /user wrote after the plan was approved/.test(first.reason) && second.decision === 'allow';
+    report(ok, 'dispatch-split-guard (F1): gateGap catches <USER_REQUEST>-wrapped user message after approved plan',
+      ok ? '' : `first=${first.decision}:${first.reason.slice(0, 120)}, second=${second.decision}`);
+  }
+  // Advisory notes (readsInbox, lintSpec, Track verdict)
+  {
+    const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
+    const convo = conversation('cli', false);
+    const call = {
+      name: 'run_command',
+      args: {
+        CommandLine: '# Track: w1 ← taskA [src/a.js] | taskB [src/b.js]\norca orchestration worker-start --agent antigravity --model gemini-4-neon --effort high --spec "Sửa a.js và b.js"',
+        Cwd: ws,
+      },
+    };
+    const res = bridgeFull(payload('cli', convo, call), tmp, 'PreToolUse', envHome);
+    const pre = bridgeFull(payload('cli', convo, undefined), tmp, 'PreInvocation', envHome);
+    const { text, hasDeprecated } = readSystemMessages(pre);
+    const ok = res.decision === 'allow' && !hasDeprecated &&
+      /dispatch-split-guard:/.test(text) && /check --peek/.test(text) &&
+      /Lệnh test của repo:/.test(text) && /share no source file/.test(text);
+    report(ok, 'dispatch-split-guard: queues advisory notes (readsInbox, lintSpec, Track verdict) into PreInvocation systemMessage',
+      ok ? '' : `res=${res.decision}, text=${text.slice(0, 220)}`);
+  }
+}
+
+// Part B.4: ask-format-guard on ask_question.
+{
+  const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
+  const convo = conversation('cli', false);
+  const multi = { name: 'ask_question', args: { questions: [{ question: 'Câu một là bối cảnh dài. Câu hai hỏi chọn gì?', options: ['A', 'B'] }] } };
+  const single = { name: 'ask_question', args: { questions: [{ question: 'Chọn phương án nào?', options: ['A', 'B'] }] } };
+  const first = bridgeFull(payload('cli', convo, multi), tmp);
+  const second = bridgeFull(payload('cli', convo, multi), tmp);
+  const okSingle = bridgeFull(payload('cli', convo, single), tmp);
+  const ok = first.decision === 'deny' && /ask-format-guard/.test(first.reason) &&
+    second.decision === 'allow' && okSingle.decision === 'allow';
+  report(ok, 'ask-format-guard: blocks multi-sentence ask_question once, passes rerun and single-line ask',
+    ok ? '' : `first=${first.decision}, second=${second.decision}, single=${okSingle.decision}`);
+}
+
+// Part B.5 + F4: orca-restart-nudge captures baseline runtimeId on mid-turn PreInvocation(1) after worker-start, then nudges immediately on Turn 2 restart.
+{
+  const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
+  const statusFile = path.join(tmp, 'orca-status.json');
+  const writeStatus = (id) => fs.writeFileSync(statusFile, JSON.stringify({ result: { runtime: { runtimeId: id } } }));
+  const convo = conversation('cli', false);
+  const envStatus = { ORCA_RESTART_STATUS: statusFile };
+  writeStatus('rt-1');
+  // Turn 1 start (before worker-start)
+  bridgeFull(payload('cli', convo, undefined, { invocationNum: 0 }), tmp, 'PreInvocation', envStatus);
+  // Turn 1 launches worker
+  bridgeFull(payload('cli', convo, {
+    name: 'run_command',
+    args: { CommandLine: 'orca orchestration worker-start --agent antigravity --model gemini-4-neon --effort high --spec "Lệnh test của repo: x\nDocs của repo phải đọc: y\nMâu thuẫn: z\nchạy orca orchestration check --peek"', Cwd: ws },
+  }), tmp, 'PreToolUse', envStatus);
+  // Turn 1 next invocation (same turn, invocationNum: 1) captures baseline rt-1 silently
+  const preMid = bridgeFull(payload('cli', convo, undefined, { invocationNum: 1 }), tmp, 'PreInvocation', envStatus);
+  const mMid = readSystemMessages(preMid);
+  // Orca restarts before Turn 2
+  writeStatus('rt-2');
+  fs.appendFileSync(convo.transcript, JSON.stringify({ type: 'USER_INPUT', step_index: 4, content: '<USER_REQUEST>\ntiếp tục\n</USER_REQUEST>' }) + '\n');
+  const pre2 = bridgeFull(payload('cli', convo, undefined, { invocationNum: 0 }), tmp, 'PreInvocation', envStatus);
+  const m2 = readSystemMessages(pre2);
+  fs.appendFileSync(convo.transcript, JSON.stringify({ type: 'USER_INPUT', step_index: 6, content: '<USER_REQUEST>\nxong chưa\n</USER_REQUEST>' }) + '\n');
+  const pre3 = bridgeFull(payload('cli', convo, undefined, { invocationNum: 0 }), tmp, 'PreInvocation', envStatus);
+  const m3 = readSystemMessages(pre3);
+  const ok = !mMid.hasDeprecated && !/orca-restart-nudge/.test(mMid.text) &&
+    !m2.hasDeprecated && /orca-restart-nudge/.test(m2.text) &&
+    !m3.hasDeprecated && !/orca-restart-nudge/.test(m3.text);
+  report(ok, 'orca-restart-nudge (F4): captures baseline on Turn 1 PreInvocation(1), nudges on very first restart at Turn 2, silent after',
+    ok ? '' : `mMid=${mMid.text.slice(0, 60)}, m2=${m2.text.slice(0, 80)}, m3=${m3.text.slice(0, 60)}`);
+}
+
+// Part B.6 + F10: merge-test-strategy finds approved plan under payload.cwd even when args.Cwd is a subdir/worktree.
+{
+  const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
+  const fakeHome = fs.mkdtempSync(path.join(root, 'home-'));
+  const envHome = { HOME: fakeHome, USERPROFILE: fakeHome };
+  const convo = conversation('cli', false);
+  const subDir = path.join(ws, 'sub-merge');
+  fs.mkdirSync(subDir, { recursive: true });
+  const slug = ws.replace(/[^A-Za-z0-9]/g, '-');
+  const planDir = path.join(fakeHome, '.claude', 'plans', slug);
+  fs.mkdirSync(planDir, { recursive: true });
+  fs.writeFileSync(path.join(planDir, 'p.md'),
+    `---\nstatus: approved\nsession: ${convo.cid}\n---\n\n## Test strategy\n- Chạy smoke test trên staging\n`);
+  const mergeCall = { name: 'run_command', args: { CommandLine: 'gh pr merge 42 --squash', Cwd: subDir } };
+  const first = bridgeFull(payload('cli', convo, mergeCall), tmp, 'PreToolUse', envHome);
+  const second = bridgeFull(payload('cli', convo, mergeCall), tmp, 'PreToolUse', envHome);
+  const ok = first.decision === 'deny' && /merge-test-strategy/.test(first.reason) && /smoke test trên staging/.test(first.reason) &&
+    second.decision === 'allow';
+  report(ok, 'merge-test-strategy (F10): blocks gh pr merge once with approved Test strategy under payload.cwd while args.Cwd differs',
+    ok ? '' : `first=${first.decision}:${first.reason.slice(0, 120)}, second=${second.decision}`);
+}
+
+// F12: per-message ephemeral queue dir keeps messages from multiple tool calls without losing any via state race.
+{
+  const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
+  const fakeHome = fs.mkdtempSync(path.join(root, 'home-'));
+  const envHome = { HOME: fakeHome, USERPROFILE: fakeHome };
+  const convo = conversation('cli', false);
+  // Queue 1: heavy-reminder
+  bridgeFull(payload('cli', convo, { name: 'run_command', args: { CommandLine: 'npm run build', Cwd: ws } }), tmp, 'PreToolUse', envHome);
+  // Queue 2: dispatch-split-guard advisory
+  bridgeFull(payload('cli', convo, {
+    name: 'run_command',
+    args: { CommandLine: 'orca orchestration worker-start --agent antigravity --model gemini-4-neon --effort high --spec "sửa x"', Cwd: ws },
+  }), tmp, 'PreToolUse', envHome);
+  const queueDir = path.join(convo.vars['{CLI_BRAIN}'], '.system_generated', `agy-ephemeral-${convo.cid}`);
+  const queuedFiles = fs.existsSync(queueDir) ? fs.readdirSync(queueDir).filter((f) => f.endsWith('.txt')) : [];
+  const pre = bridgeFull(payload('cli', convo, undefined), tmp, 'PreInvocation', envHome);
+  const { text, hasDeprecated } = readSystemMessages(pre);
+  const afterFiles = fs.existsSync(queueDir) ? fs.readdirSync(queueDir).filter((f) => f.endsWith('.txt')) : [];
+  const ok = queuedFiles.length === 2 && afterFiles.length === 0 && !hasDeprecated &&
+    /heavy-reminder/.test(text) && /dispatch-split-guard/.test(text);
+  report(ok, 'ephemeral queue (F12): stores each queued note as its own file and drains all in PreInvocation',
+    ok ? '' : `queued=${queuedFiles.length}, after=${afterFiles.length}, text=${text.slice(0, 140)}`);
 }
 
 for (const mode of ['cli', 'chat']) {
@@ -387,7 +940,7 @@ for (const mode of ['cli', 'chat']) {
   report(storedMode(mode, worker, tmp) === 'worker', `${mode} worker detected`);
   const direct = conversation(mode, false);
   bridge(payload(mode, direct, { name: 'run_command', args: { CommandLine: 'ls', Cwd: ws } }), tmp);
-  report(storedMode(mode, direct, tmp) !== 'worker', `${mode} direct session not taken for a worker`);
+  report(storedMode(mode, direct, tmp) === 'direct', `${mode} direct session cached as direct (F13)`);
 }
 
 fs.rmSync(root, { recursive: true, force: true });

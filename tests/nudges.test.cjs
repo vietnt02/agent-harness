@@ -627,7 +627,13 @@ test('agy bridge: a coordinator is told the verdict of the replay it launched on
     const post = (cid) => spawnSync(process.execPath, [path.join(__dirname, '..', 'agy', 'claude-hook-bridge.cjs'), 'PostToolUse'], {
       input: JSON.stringify({ conversationId: cid, toolCall: { name: 'run_command', args: { CommandLine: 'git status' } } }),
       encoding: 'utf8', timeout: 20000, env: { ...process.env, HOME: home, USERPROFILE: home, TMPDIR: tmp, TEMP: tmp, TMP: tmp } });
-    const queued = (cid) => { try { return JSON.parse(fs.readFileSync(path.join(tmp, `agy-hook-state-${cid}.json`), 'utf8')).pendingEphemeral || ''; } catch (_) { return ''; } };
+    const queued = (cid) => {
+      const pre = spawnSync(process.execPath, [path.join(__dirname, '..', 'agy', 'claude-hook-bridge.cjs'), 'PreInvocation'], {
+        input: JSON.stringify({ conversationId: cid }),
+        encoding: 'utf8', timeout: 20000, env: { ...process.env, HOME: home, USERPROFILE: home, TMPDIR: tmp, TEMP: tmp, TMP: tmp },
+      });
+      try { return (JSON.parse(pre.stdout || '{}').injectSteps || []).map((s) => s?.systemMessage?.systemMessage || '').join('\n'); } catch (_) { return ''; }
+    };
     write();
     assert.equal(post('other-chat').status, 0);
     assert.equal(queued('other-chat'), '', 'another conversation is not told');
