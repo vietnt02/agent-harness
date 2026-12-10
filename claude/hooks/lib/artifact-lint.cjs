@@ -22,12 +22,25 @@ function fieldValue(text, label) {
   return m ? m[1].trim() : null;
 }
 
+// Lines inside a level-2 heading (`## <heading>`) up to the next `## ` heading, or ''.
+function sectionBody(body, heading) {
+  const lines = body.split('\n');
+  const start = lines.findIndex((l) => new RegExp(`^##[ \\t]+${esc(heading)}[ \\t]*$`).test(l));
+  if (start < 0) return '';
+  const end = lines.findIndex((l, i) => i > start && /^##[ \t]+/.test(l));
+  return lines.slice(start + 1, end < 0 ? lines.length : end).join('\n');
+}
+
 // What a plan lacks: `## <heading>` for each missing heading, `<label>:` for each empty field.
 function lintPlan(text) {
   const body = bodyOf(text);
   const have = new Set([...body.matchAll(/^##[ \t]+(.+?)[ \t]*$/gm)].map((m) => m[1]));
   const missing = PLAN_HEADINGS.filter((h) => !have.has(h)).map((h) => `## ${h}`);
   for (const f of PLAN_FIELDS) if (!fieldValue(body, f)) missing.push(`${f}:`);
+  const output = sectionBody(body, 'Hợp đồng đầu ra');
+  if (output.trim() && !/không đổi hợp đồng/i.test(output) && !fieldValue(output, 'Phạm vi dòng')) {
+    missing.push('Phạm vi dòng:');
+  }
   return missing;
 }
 
