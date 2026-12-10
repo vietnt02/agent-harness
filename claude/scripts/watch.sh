@@ -105,7 +105,14 @@ if [ $once -eq 0 ] || [ -n "$deadline" ]; then
     || die "--deadline over 5m needs --why-wait: a run more than 5 min away is triggered by hand, not waited on"
 fi
 
-key=$(printf '%s\n' "$check" "$ok" "$wait" "$stderr_ok" | shasum | cut -c1-16)
+hash_cmd() {
+  if command -v shasum >/dev/null 2>&1; then shasum
+  elif command -v sha1sum >/dev/null 2>&1; then sha1sum
+  else sha256sum
+  fi
+}
+key=$(printf '%s\n' "$check" "$ok" "$wait" "$stderr_ok" | hash_cmd | cut -c1-16)
+[ -n "$key" ] || die "cannot hash watch key (need shasum, sha1sum or sha256sum)"
 mark="$MARK_DIR/$key"
 out=$(mktemp) err=$(mktemp)
 pid=
