@@ -6,7 +6,7 @@ Bộ cấu hình và harness dùng chung cho Claude Code và Antigravity (`agy`)
 
 Harness quản:
 - Các symlink bộ cài tạo trong `~/.claude` và `~/.gemini/config` (file có sẵn ở đích được dời vào thư mục sao lưu trước), và các hook nó đăng ký trong `settings.json`.
-- Các template phần riêng (`rules/mine/*`, `GEMINI.md`): chỉ tạo khi chưa có, không ghi đè.
+- Các template phần riêng (`rules/mine/*`): chỉ tạo khi chưa có, không ghi đè.
 - Rule, skill `ntv-*`, hook, script của chính repo này: chỉ chứa thứ đúng trên mọi máy.
 
 Harness không đụng:
@@ -56,7 +56,7 @@ Harness không đụng:
 
 - Khi repo có thay đổi nội dung file: chỉ cần chạy `git pull`. Do các file được liên kết bằng symlink nên các thay đổi sẽ có hiệu lực ngay lập tức.
 - Khi repo có thêm file mới hoặc thư mục skill mới: chạy lại `./install.sh` (trên Windows: `node install.cjs`) để tạo symlink cho các item mới.
-- Khi sửa `claude/rules/agent-harness/communication-style.md`: chạy lại `./install.sh` (trên Windows: `node install.cjs`) để bộ cài bơm bản đã chuyển danh xưng sang `~/.gemini/config/rules/communication-style.md` cho `agy`.
+- Khi sửa `claude/rules/agent-harness/communication-style.md` hoặc `~/.claude/rules/mine/*.md`: chạy lại `./install.sh` (trên Windows: `node install.cjs`) để bộ cài bơm bản cập nhật sang `~/.gemini/config/rules/` cho `agy`.
 
 ## Gỡ bỏ / Khôi phục
 
@@ -66,11 +66,10 @@ Harness không đụng:
 
 ## Các bước sau khi cài đặt
 
-Điền thông tin cá nhân vào 4 file (đã được tạo từ template; cài lại không ghi đè):
+Điền thông tin cá nhân vào 3 file trong `~/.claude/rules/mine/` (đã được tạo từ template; cài lại không ghi đè; bộ cài tự bơm phẳng 3 file này sang `~/.gemini/config/rules/mine-*.md` cho `agy` và tự sao lưu gỡ `~/.gemini/config/GEMINI.md` cũ nếu có):
 1. `~/.claude/rules/mine/identities.md`: Cấu hình tài khoản GitHub / GitLab tương ứng theo từng đường dẫn repo.
 2. `~/.claude/rules/mine/user-profile.md`: Thông tin cá nhân, vai trò, quyền hạn và quy tắc máy tính của bạn.
 3. `~/.claude/rules/mine/knowledge-index.md`: Chỉ mục kiến thức khi cần kích hoạt các file trong `~/.claude/knowledge/`.
-4. `~/.gemini/config/GEMINI.md`: Phần riêng của agy (bạn là ai, bảng tài khoản, chỉ mục knowledge). agy nạp file này cùng `~/.gemini/config/AGENTS.md`, là rule chung được symlink từ `agy/AGENTS.md` của repo. Máy đã có một `~/.gemini/config/AGENTS.md` tự viết: bộ cài chuyển nó vào thư mục sao lưu, nên chép ngay phần riêng của bạn (bạn là ai, bảng tài khoản, chỉ mục knowledge) từ bản sao lưu sang `GEMINI.md`; tới lúc đó agy chạy với bảng tài khoản để trống.
 
 ### Python dùng chung
 
@@ -120,7 +119,7 @@ Bộ cài không làm được các bước dưới; thiếu bước nào thì w
 Repo này chủ động loại trừ các thành phần mang tính nội bộ hoặc phụ thuộc riêng:
 - Bộ công cụ AgentKit (`ak-*` và các hook liên quan của nó). Repo không cần nó: các guard (file bí mật `claude/hooks/lib/secret-paths.cjs`, thư mục nặng `claude/hooks/lib/scout-paths.cjs`, nhắc secret `claude/hooks/lib/secret-mentions.cjs`) và statusline agy là bản của repo, chạy như nhau trên mọi máy. Máy có AgentKit: `node tools/kit-parity.cjs` so quyết định của các guard với thư viện của kit và in diff code kit đã đổi từ lần đối chiếu trước (`--accept` ghi mốc mới); chạy sau mỗi `ak update`.
 - Các skill riêng của Orca (`orchestration`, `orca-cli`; cài bằng lệnh ở **Máy mới: các bước agy phải làm tay**).
-- Phần riêng của người dùng cho Antigravity: `~/.gemini/config/GEMINI.md`, tạo từ `templates/agy-mine/GEMINI.md` (rule chung `agy/AGENTS.md` thì có trong repo).
+- Phần riêng của người dùng cho Antigravity: được bộ cài bơm phẳng từ `~/.claude/rules/mine/*.md` sang `~/.gemini/config/rules/mine-*.md` (rule chung `agy/AGENTS.md` thì có trong repo).
 
 ## Giới hạn đã biết
 

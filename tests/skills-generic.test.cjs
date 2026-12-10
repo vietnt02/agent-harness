@@ -62,7 +62,7 @@ function files(dir) {
 
 test('skills and the agy rules hold no machine, repo or incident specifics', () => {
   const hits = [];
-  // agy/AGENTS.md is installed on every machine; the user's own part goes to their local GEMINI.md.
+  // agy/AGENTS.md is installed on every machine; the user's own part goes to ~/.claude/rules/mine/*.md (ported to ~/.gemini/config/rules/mine-*.md).
   for (const file of [...files(SKILLS), path.join(REPO, 'agy', 'AGENTS.md')]) {
     fs.readFileSync(file, 'utf8').split('\n').forEach((line, i) => {
       for (const [what, hit] of MARKS) {
