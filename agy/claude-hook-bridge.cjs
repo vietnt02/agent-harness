@@ -182,13 +182,25 @@ function transcriptFile(payload) {
   }
 }
 
+// Real agy CLI wraps USER_INPUT.content in `<USER_REQUEST>\n...\n</USER_REQUEST>` (often followed by
+// `<ADDITIONAL_METADATA>`): unwrap it before passing to intent/gate/Orca-message filters.
+function stripUserRequest(text) {
+  const s = String(text || '');
+  const m = s.match(/<USER_REQUEST>([\s\S]*?)<\/USER_REQUEST>/);
+  return (m ? m[1] : s).trim();
+}
+
+function isJsonlTranscript(file) {
+  return Boolean(file && !file.endsWith('.db') && fs.existsSync(file));
+}
+
 // Convert agy JSONL records into Claude-format records so shared hook checkers (`shownToUser`,
 // `prodWriteAllowed`, `gateGap`, `verdict`) read them directly without touching `thinking`.
 function agyRecordsToClaudeObjects(records) {
   const out = [];
   for (const r of records) {
     if (r?.type === 'USER_INPUT' && typeof r.content === 'string') {
-      const rec = { type: 'user', message: { content: r.content } };
+      const rec = { type: 'user', message: { content: stripUserRequest(r.content) } };
       if (r.created_at || r.timestamp) rec.timestamp = r.created_at || r.timestamp;
       out.push(rec);
     } else if (r?.type === 'PLANNER_RESPONSE' && typeof r.content === 'string') {
@@ -202,21 +214,29 @@ function agyRecordsToClaudeLines(records) {
   return agyRecordsToClaudeObjects(records).map((o) => JSON.stringify(o));
 }
 
-function agyUserPrompts(records) {
+function agyUserPrompts(records, payload) {
   let orcaMsg = /^─+ From: \S+ \(\S+\)/;
   try { orcaMsg = require(localHook(path.join('lib', 'user-intent.cjs'))).ORCA_MESSAGE || orcaMsg; } catch (_) {}
+  const cleanPrompt = (raw) => {
+    const t = stripUserRequest(raw).replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '').trim();
+    if (!t || /^<(command-|local-command|system-reminder|task-notification)/.test(t) || orcaMsg.test(t)) return null;
+    return t.normalize('NFC').replace(/\r\n?/g, '\n');
+  };
   const out = [];
   for (const r of records) {
     if (r?.type !== 'USER_INPUT' || typeof r.content !== 'string') continue;
-    const t = r.content.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '').trim();
-    if (!t || /^<(command-|local-command|system-reminder|task-notification)/.test(t) || orcaMsg.test(t)) continue;
-    out.push(t.normalize('NFC').replace(/\r\n?/g, '\n'));
+    const t = cleanPrompt(r.content);
+    if (t) out.push(t);
+  }
+  if (payload && typeof payload.lastUserInput === 'string' && payload.lastUserInput.trim()) {
+    const fallback = cleanPrompt(payload.lastUserInput);
+    if (fallback && (!out.length || !out.includes(fallback))) out.push(fallback);
   }
   return out;
 }
 
-function agyUserAskedSerial(records, isQuestion) {
-  const prompts = agyUserPrompts(records).slice(-10).map((t) =>
+function agyUserAskedSerial(records, isQuestion, payload) {
+  const prompts = agyUserPrompts(records, payload).slice(-10).map((t) =>
     t.replace(/<pasted_content[^>]*>[\s\S]*?<\/pasted_content[^>]*>/g, ' ')
   );
   return prompts.some((t) => t.split(/[.!?;\n]+/).some((c) => {
@@ -249,7 +269,7 @@ function capBytesByLine(text, maxBytes = 24000) {
 function readStepOutput(payload) {
   try {
     const tf = transcriptFile(payload);
-    if (tf && fs.existsSync(tf)) {
+    if (isJsonlTranscript(tf)) {
       const tail = readJsonLines(tf, 512 * 1024, false);
       let rec = null;
       if (typeof payload.stepIdx === 'number') {
@@ -259,8 +279,7 @@ function readStepOutput(payload) {
             break;
           }
         }
-      }
-      if (!rec) {
+      } else {
         for (let i = tail.length - 1; i >= 0; i--) {
           if (tail[i].type === 'GENERIC' && typeof tail[i].content === 'string' && tail[i].content.includes('Command exited')) {
             rec = tail[i];
@@ -291,7 +310,7 @@ function readOrcaRuntimeId() {
 
 function readJsonLines(file, maxBytes = 512 * 1024, fromStart = false) {
   try {
-    if (!file || !fs.existsSync(file)) return [];
+    if (!isJsonlTranscript(file)) return [];
     const fd = fs.openSync(file, 'r');
     try {
       const size = fs.fstatSync(fd).size;
@@ -316,6 +335,74 @@ function readJsonLines(file, maxBytes = 512 * 1024, fromStart = false) {
     }
   } catch (_) {
     return [];
+  }
+}
+
+// Fast reader for tier-c-guard check 4 and automation detection: skips massive GENERIC tool-output
+// lines before JSON.parse so large transcripts stay fast and low-memory.
+function readChatRecords(file, maxBytes = 512 * 1024, fromStart = false) {
+  try {
+    if (!isJsonlTranscript(file)) return [];
+    const fd = fs.openSync(file, 'r');
+    try {
+      const size = fs.fstatSync(fd).size;
+      if (size === 0) return [];
+      const start = fromStart ? 0 : Math.max(0, size - maxBytes);
+      const len = fromStart ? Math.min(size, maxBytes) : size - start;
+      const buf = Buffer.alloc(len);
+      fs.readSync(fd, buf, 0, len, start);
+      const lines = buf.toString('utf8').split('\n');
+      if (!fromStart && start > 0) lines.shift();
+      if (fromStart && len < size) lines.pop();
+      const parsed = [];
+      for (const line of lines) {
+        if (!line.includes('"PLANNER_RESPONSE"') && !line.includes('"USER_INPUT"')) continue;
+        try {
+          const rec = JSON.parse(line);
+          if (rec && (rec.type === 'PLANNER_RESPONSE' || rec.type === 'USER_INPUT')) parsed.push(rec);
+        } catch (_) {}
+      }
+      return parsed;
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch (_) {
+    return [];
+  }
+}
+
+function sessionApprovedPlans(sessionId, sessionCwd, cwd, transcript) {
+  const { approvedPlans } = require(localHook(path.join('lib', 'approved-plan.cjs')));
+  const a = approvedPlans(sessionId, sessionCwd, transcript);
+  if (!cwd || samePath(cwd, sessionCwd)) return a;
+  const b = approvedPlans(sessionId, cwd, transcript);
+  return [...new Set([...a, ...b])];
+}
+
+// Mirrors `automationRun` in `claude/hooks/tier-c-guard.cjs`: an Orca automation has no human to
+// show a draft to, so a session whose first USER_INPUT matches an Orca automation passes check 4.
+function agyAutomationRun(tf) {
+  let first = null;
+  try {
+    for (const rec of readChatRecords(tf, 512 * 1024, true)) {
+      if (rec.type !== 'USER_INPUT' || typeof rec.content !== 'string') continue;
+      const t = stripUserRequest(rec.content).replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '').trim();
+      if (t) { first = t; break; }
+    }
+  } catch (_) { return false; }
+  if (!first) return false;
+  try {
+    const raw = process.env.TIER_C_AUTOMATIONS
+      ? fs.readFileSync(process.env.TIER_C_AUTOMATIONS, 'utf8')
+      : spawnSync('orca', ['automations', 'list', '--json'], { encoding: 'utf8', timeout: 8000, stdio: ['ignore', 'pipe', 'ignore'] }).stdout;
+    const out = JSON.parse(raw);
+    const list = [out?.result?.automations, out?.result, out?.automations, out].find(Array.isArray) || [];
+    const plain = (t) => String(t).normalize('NFC').replace(/^```.*$/gm, ' ').replace(/^[ \t]*>[ \t]?/gm, '')
+      .replace(/[*_`~#]/g, '').replace(/\s+/g, ' ').trim();
+    const lead = plain(first).slice(0, 120);
+    return list.some((a) => a && a.prompt && lead && (plain(a.prompt).startsWith(lead) || lead.startsWith(plain(a.prompt).slice(0, 120))));
+  } catch (_) {
+    return true;
   }
 }
 
@@ -368,11 +455,18 @@ function ancestorHasWorkerPreamble() {
 function isDispatchedWorker(payload) {
   const state = loadState(payload);
   if (state.mode === 'worker') return true;
+  if (state.mode === 'direct') return false;
   const headRecords = readJsonLines(transcriptFile(payload), 64 * 1024, true);
   const firstUser = headRecords.find((r) => r.type === 'USER_INPUT' && typeof r.content === 'string');
   const worker = (firstUser && hasWorkerPreamble(firstUser.content)) || ancestorHasWorkerPreamble();
-  if (worker) saveState(payload, { ...state, mode: 'worker' });
-  return worker;
+  if (worker) {
+    saveState(payload, { ...state, mode: 'worker' });
+    return true;
+  }
+  if (firstUser) {
+    saveState(payload, { ...state, mode: 'direct' });
+  }
+  return false;
 }
 
 function getStateDir(payload) {
@@ -412,16 +506,59 @@ function loadState(payload) {
 function saveState(payload, state) {
   try {
     const f = getStateFile(payload);
-    fs.mkdirSync(path.dirname(f), { recursive: true });
-    fs.writeFileSync(f, JSON.stringify(state));
+    const parent = path.dirname(f);
+    if (parent === os.tmpdir() && !fs.existsSync(parent)) return;
+    fs.mkdirSync(parent, { recursive: true });
+    const tmp = `${f}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 6)}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(state));
+    fs.renameSync(tmp, f);
   } catch (_) {}
+}
+
+function getEphemeralDir(payload) {
+  const stateFile = getStateFile(payload);
+  const safeCid = String(payload.conversationId || 'default').replace(/[^A-Za-z0-9_-]/g, '_');
+  return path.join(path.dirname(stateFile), `agy-ephemeral-${safeCid}`);
 }
 
 function queueEphemeral(payload, text) {
   if (!text) return;
-  const state = loadState(payload);
-  state.pendingEphemeral = state.pendingEphemeral ? `${state.pendingEphemeral}\n\n${text}` : text;
-  saveState(payload, state);
+  try {
+    const dir = getEphemeralDir(payload);
+    const base = path.dirname(dir);
+    if (base === os.tmpdir() && !fs.existsSync(base)) return;
+    fs.mkdirSync(dir, { recursive: true });
+    const name = `${String(Date.now()).padStart(15, '0')}-${process.pid}-${Math.random().toString(36).slice(2, 8)}.txt`;
+    const finalPath = path.join(dir, name);
+    const tmpPath = `${finalPath}.tmp`;
+    fs.writeFileSync(tmpPath, String(text), 'utf8');
+    fs.renameSync(tmpPath, finalPath);
+  } catch (_) {}
+}
+
+function drainEphemeral(payload, state) {
+  const chunks = [];
+  let stateModified = false;
+  if (state && state.pendingEphemeral) {
+    chunks.push(String(state.pendingEphemeral));
+    delete state.pendingEphemeral;
+    stateModified = true;
+  }
+  try {
+    const dir = getEphemeralDir(payload);
+    if (fs.existsSync(dir)) {
+      const files = fs.readdirSync(dir).filter((f) => f.endsWith('.txt')).sort();
+      for (const f of files) {
+        const full = path.join(dir, f);
+        try {
+          const content = fs.readFileSync(full, 'utf8');
+          if (content) chunks.push(content);
+        } catch (_) {}
+        try { fs.rmSync(full, { force: true }); } catch (_) {}
+      }
+    }
+  } catch (_) {}
+  return { text: chunks.join('\n\n'), stateModified };
 }
 
 function runClaudeHook(scriptName, claudePayload, timeoutMs = 8000) {
@@ -449,10 +586,9 @@ function handlePreInvocation(payload) {
     // A worker gets only what its own tool calls queued (the heavy reminder, step 5c), none of the
     // session's workflow reminders.
     const state = loadState(payload);
-    if (state.pendingEphemeral) {
-      const text = state.pendingEphemeral;
-      delete state.pendingEphemeral;
-      saveState(payload, state);
+    const { text, stateModified } = drainEphemeral(payload, state);
+    if (stateModified) saveState(payload, state);
+    if (text) {
       process.stdout.write(JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: text } }] }));
     }
     return;
@@ -497,10 +633,10 @@ function handlePreInvocation(payload) {
   }
 
   // Pending context from previous tool calls (worktree-after-release, worker-start, nap-context, dispatch-split, rules-budget)
-  if (state.pendingEphemeral) {
-    injectSteps.push({ systemMessage: { systemMessage: state.pendingEphemeral } });
-    delete state.pendingEphemeral;
-    stateChanged = true;
+  const drained = drainEphemeral(payload, state);
+  if (drained.stateModified) stateChanged = true;
+  if (drained.text) {
+    injectSteps.push({ systemMessage: { systemMessage: drained.text } });
   }
 
   if (lastUser && lastUser.step_index !== state.lastUserStepIdx) {
@@ -509,7 +645,7 @@ function handlePreInvocation(payload) {
 
     try {
       const { containsSecretKeyword } = require(localHook(path.join('lib', 'secret-mentions.cjs')));
-      if (containsSecretKeyword(String(lastUser.content || ''))) {
+      if (containsSecretKeyword(stripUserRequest(lastUser.content))) {
         injectSteps.push({
           systemMessage: {
             systemMessage:
@@ -521,17 +657,22 @@ function handlePreInvocation(payload) {
     } catch (_) {}
   }
 
-  // Orca restart nudge: when a new turn starts in a session that has launched workers and Orca's runtimeId changed.
-  if (isNewTurn && state.startedWorkers) {
-    const now = readOrcaRuntimeId();
-    if (now) {
-      if (state.orcaRuntimeId && state.orcaRuntimeId !== now) {
+  // Orca restart nudge: record baseline runtimeId as soon as startedWorkers is set (even mid-turn),
+  // then on any new turn check whether runtimeId changed and inject NOTE once.
+  if (state.startedWorkers) {
+    if (!state.orcaRuntimeId) {
+      const now = readOrcaRuntimeId();
+      if (now) {
+        state.orcaRuntimeId = now;
+        stateChanged = true;
+      }
+    } else if (isNewTurn) {
+      const now = readOrcaRuntimeId();
+      if (now && state.orcaRuntimeId !== now) {
         try {
           const { NOTE } = require(localHook('orca-restart-nudge.cjs'));
           if (NOTE) injectSteps.push({ systemMessage: { systemMessage: NOTE } });
         } catch (_) {}
-      }
-      if (state.orcaRuntimeId !== now) {
         state.orcaRuntimeId = now;
         stateChanged = true;
       }
@@ -596,6 +737,7 @@ function handlePreToolUse(payload) {
   const args = normalizeArgs(toolCall.args);
   const claudeTool = TOOL_MAP[agyTool] || agyTool;
   const cwd = args.Cwd || payload.cwd || (payload.workspacePaths && payload.workspacePaths[0]) || process.cwd();
+  const sessionCwd = payload.cwd || (payload.workspacePaths && payload.workspacePaths[0]) || cwd;
   const filePath =
     args.Path ||
     args.AbsolutePath ||
@@ -801,14 +943,55 @@ function handlePreToolUse(payload) {
     } catch (_) { /* no reminder */ }
   }
 
+  // 5d. Tier-C guard check 4 (both direct & worker): block Lark message send whose draft never
+  // appeared in visible text (PLANNER_RESPONSE.content or USER_INPUT.content, never thinking),
+  // an approved plan (under sessionCwd or cwd), or an Orca automation run. Fail-open when no JSONL
+  // transcript exists yet (e.g. Orca chat `.db` without `transcript.jsonl`).
+  if (claudeTool === 'Bash' && command && /\blark-cli\b/.test(command)) {
+    try {
+      const { larkSendText, shownToUser, matchesPlan } = require(localHook('tier-c-guard.cjs'));
+      const larkText = larkSendText(command, cwd);
+      if (larkText !== null) {
+        const tf = transcriptFile(payload);
+        if (isJsonlTranscript(tf)) {
+          let shown = shownToUser(agyRecordsToClaudeObjects(readChatRecords(tf, 512 * 1024, false)), larkText);
+          if (!shown) {
+            const size = fs.statSync(tf).size;
+            if (size > 512 * 1024) {
+              shown = shownToUser(agyRecordsToClaudeObjects(readChatRecords(tf, size, true)), larkText);
+            }
+          }
+          if (!shown) {
+            shown = sessionApprovedPlans(payload.conversationId, sessionCwd, cwd).some((p) => matchesPlan(p, larkText));
+          }
+          if (!shown) {
+            shown = agyAutomationRun(tf);
+          }
+          if (!shown) {
+            process.stdout.write(
+              JSON.stringify({
+                decision: 'deny',
+                reason:
+                  'tier-c-guard: Lark message draft has never been shown to the user in visible text (AGENTS.md § 3). ' +
+                  'Show the full draft in your reply and ask before sending.',
+              })
+            );
+            return;
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
   if (worker) return;
 
   // 6. Umbrella sub-repo context guard (`nap-context-repo-con.cjs`), including `read_file`:
   // reading the sub-repo's own root AGENTS.md/CLAUDE.md marks it loaded (still runs behindNote);
   // touching any other file injects the sub-repo's AGENTS.md content (capped at 24,000 bytes) into
-  // the next PreInvocation `systemMessage`, falling back to a `read_file` reminder on read error.
-  if (payload.conversationId && `${cwd}\n${filePath}\n${command}\n${args.Query || ''}\n${args.Pattern || ''}`.includes('repos')) {
-    const nap = (filePath && path.isAbsolute(filePath) && findUmbrellaNapHook(path.dirname(filePath))) ||
+  // the next PreInvocation `systemMessage`, falling back per-repo to a `read_file` reminder on read error.
+  const expandedFile = filePath ? expandHome(filePath) : '';
+  if (payload.conversationId && `${cwd}\n${expandedFile}\n${command}\n${args.Query || ''}\n${args.Pattern || ''}`.includes('repos')) {
+    const nap = (expandedFile && path.isAbsolute(expandedFile) && findUmbrellaNapHook(path.dirname(expandedFile))) ||
       findUmbrellaNapHook(cwd);
     if (nap) {
       try {
@@ -821,11 +1004,11 @@ function handlePreToolUse(payload) {
         let napTool = claudeTool === 'Bash' ? 'Bash' : 'Grep';
         let napInput = {
           command,
-          path: filePath,
+          path: expandedFile,
           pattern: args.Query || args.Pattern || '',
         };
-        if (claudeTool === 'Read' && filePath) {
-          const absFile = path.resolve(cwd, filePath);
+        if (claudeTool === 'Read' && expandedFile) {
+          const absFile = path.resolve(cwd, expandedFile);
           const subRepo = typeof repoOf === 'function' ? repoOf(absFile, cwd) : null;
           const isRulesFile = Boolean(
             subRepo &&
@@ -834,10 +1017,10 @@ function handlePreToolUse(payload) {
           );
           if (isRulesFile) {
             napTool = 'Read';
-            napInput = { file_path: filePath };
+            napInput = { file_path: expandedFile };
           } else {
             napTool = 'Grep';
-            napInput = { path: filePath };
+            napInput = { path: expandedFile };
           }
         }
         const out = napHandle({
@@ -871,23 +1054,19 @@ function handlePreToolUse(payload) {
               continue;
             }
             const rawPaths = m[1].split(/,\s*/).map((p) => p.trim()).filter(Boolean);
-            const injected = [];
-            let readFailed = false;
+            const blocks = [];
             for (const p of rawPaths) {
               const agentsSibling = path.join(path.dirname(p), 'AGENTS.md');
               const target = path.basename(p) === 'CLAUDE.md' && fs.existsSync(agentsSibling) ? agentsSibling : p;
               try {
                 const content = fs.readFileSync(target, 'utf8');
-                injected.push(`[Sub-repo rules: ${target}]\n${capBytesByLine(content, 24000)}`);
+                blocks.push(`[Sub-repo rules: ${target}]\n${capBytesByLine(content, 24000)}`);
               } catch (_) {
-                readFailed = true;
+                blocks.push(`Dùng tool read_file đọc ${target} để nạp luật của repo trước khi sửa gì trong đó.`);
               }
             }
-            if (injected.length && !readFailed) {
-              parts.push(injected.join('\n\n'));
-            } else {
-              parts.push(toAgy(line));
-            }
+            if (blocks.length) parts.push(blocks.join('\n\n'));
+            else parts.push(toAgy(line));
           }
           if (parts.length) queueEphemeral(payload, parts.join('\n\n'));
         }
@@ -914,42 +1093,6 @@ function handlePreToolUse(payload) {
     }
   }
 
-  // 7a. Tier-C guard check 4: block Lark message send whose draft never appeared to the user in
-  // visible text (PLANNER_RESPONSE.content or USER_INPUT.content, never thinking) or an approved plan.
-  if (claudeTool === 'Bash' && command && /\blark-cli\b/.test(command)) {
-    try {
-      const { larkSendText, shownToUser, matchesPlan } = require(localHook('tier-c-guard.cjs'));
-      const larkText = larkSendText(command, cwd);
-      if (larkText !== null) {
-        const tf = transcriptFile(payload);
-        if (tf && fs.existsSync(tf)) {
-          let shown = shownToUser(agyRecordsToClaudeObjects(readJsonLines(tf, 512 * 1024, false)), larkText);
-          if (!shown) {
-            const size = fs.statSync(tf).size;
-            if (size > 512 * 1024) {
-              shown = shownToUser(agyRecordsToClaudeObjects(readJsonLines(tf, size, true)), larkText);
-            }
-          }
-          if (!shown) {
-            const { approvedPlans } = require(localHook(path.join('lib', 'approved-plan.cjs')));
-            shown = approvedPlans(payload.conversationId, cwd).some((p) => matchesPlan(p, larkText));
-          }
-          if (!shown) {
-            process.stdout.write(
-              JSON.stringify({
-                decision: 'deny',
-                reason:
-                  'tier-c-guard: Lark message draft has never been shown to the user in visible text (AGENTS.md § 3). ' +
-                  'Show the full draft in your reply and ask before sending.',
-              })
-            );
-            return;
-          }
-        }
-      }
-    } catch (_) {}
-  }
-
   // 7. Tier-C guard: a tier-C Airflow step, or a docker write on another host, when the latest user
   // message is a question.
   if (claudeTool === 'Bash' && (TIER_C.test(stripHeredocs(command)) || remote)) {
@@ -963,8 +1106,9 @@ function handlePreToolUse(payload) {
           break;
         }
       }
-      if (lastUser && isQuestion(lastUser.content)) {
-        const quote = lastUser.content.replace(/\s+/g, ' ').slice(0, 160);
+      const lastText = lastUser ? stripUserRequest(lastUser.content) : '';
+      if (lastText && isQuestion(lastText)) {
+        const quote = lastText.replace(/\s+/g, ' ').slice(0, 160);
         const airflow = TIER_C.exec(stripHeredocs(command));
         const matched = airflow ? airflow[0] : `ssh ${remote.host} … ${remote.hit}`;
         process.stdout.write(
@@ -981,23 +1125,26 @@ function handlePreToolUse(payload) {
   }
 
   // 7b. Merge test-strategy reminder: before `gh pr merge` / `glab mr merge`, block once if an
-  // approved plan of this session has a non-empty `## Test strategy` section.
+  // approved plan of this session (under sessionCwd or cwd) has a non-empty `## Test strategy` section.
   if (claudeTool === 'Bash' && /\bmerge\b/.test(command)) {
-    const res = runClaudeHook('merge-test-strategy.cjs', {
-      tool_name: 'Bash',
-      tool_input: { command },
-      cwd,
-      session_id: payload.conversationId,
-      transcript_path: transcriptFile(payload),
-    });
-    if (res.status === 2) {
-      process.stdout.write(
-        JSON.stringify({
-          decision: 'deny',
-          reason: res.stderr || 'merge-test-strategy: verify each Test strategy line before merging.',
-        })
-      );
-      return;
+    const mergeCwds = samePath(cwd, sessionCwd) ? [sessionCwd] : [sessionCwd, cwd];
+    for (const checkCwd of mergeCwds) {
+      const res = runClaudeHook('merge-test-strategy.cjs', {
+        tool_name: 'Bash',
+        tool_input: { command },
+        cwd: checkCwd,
+        session_id: payload.conversationId,
+        transcript_path: transcriptFile(payload),
+      });
+      if (res.status === 2) {
+        process.stdout.write(
+          JSON.stringify({
+            decision: 'deny',
+            reason: res.stderr || 'merge-test-strategy: verify each Test strategy line before merging.',
+          })
+        );
+        return;
+      }
     }
   }
 
@@ -1036,138 +1183,144 @@ function handlePreToolUse(payload) {
     }
   }
 
-  // 10. Full dispatch-split-guard (when dispatching or messaging Orca workers)
-  if (
-    claudeTool === 'Bash' &&
-    command &&
-    (TO_WORKER.test(command) || /`\s*(?:\w+=\S*\s+)*orca\s+orchestration\s+(?:worker-start|task-create|send|reply|dispatch)\b/.test(command))
-  ) {
+  // 10. Full dispatch-split-guard (when dispatching or messaging Orca workers).
+  // Uses `workerStarts(command).cmd` + `inert(...)` (matching `dispatch-split-guard.cjs:66-70`) so
+  // quoted text, commit messages and heredocs naming `orca orchestration send` in backticks are never hit.
+  if (claudeTool === 'Bash' && command && /\borca\s+orchestration\s+(?:worker-start|task-create|send|reply|dispatch)\b/.test(command)) {
     const notes = [];
     const flushNotes = () => {
       if (notes.length) queueEphemeral(payload, `dispatch-split-guard: ${notes.join(' Also: ')}`);
     };
     try {
       const dsg = require(localHook('dispatch-split-guard.cjs'));
-      const { firstTime, again } = require(localHook(path.join('lib', 'block-once.cjs')));
-      const { approvedPlans } = require(localHook(path.join('lib', 'approved-plan.cjs')));
-      const { lintSpec } = require(localHook(path.join('lib', 'artifact-lint.cjs')));
-      const { isQuestion } = require(localHook(path.join('lib', 'user-intent.cjs')));
-      const sid = payload.conversationId;
-      const once = (f) => { let v; return () => (v === undefined ? (v = f()) : v); };
-      const agyTail = once(() => readJsonLines(transcriptFile(payload), 512 * 1024, false));
-      const claudeLines = once(() => agyRecordsToClaudeLines(agyTail()));
-
-      // 10a. Production writes handed to a worker (hard block)
-      const text = dsg.workerText(command, cwd);
-      const writes = dsg.prodWrites(text);
-      if (writes.length && !dsg.prodWriteAllowed(command, claudeLines())) {
-        process.stdout.write(JSON.stringify({
-          decision: 'deny',
-          reason:
-            `dispatch-split-guard: this hands a worker a production write (\`${writes[0].slice(0, 160)}\`). ` +
-            'A worker only scouts, builds the command and runs it with `--dry-run`, then reports the output; the coordinator ' +
-            'runs it for real and reads it back (ntv-autopilot stages/build.md § 1). Mark each such line `--dry-run`, or say the ' +
-            'worker must not run it. The user asked for this worker to write: add a `# Prod-write: "<their sentence>"` line.',
-        }));
-        return;
-      }
-
+      const inert = (t) => t.replace(/\\[\s\S]|'[^']*'|"(?:[^"\\]|\\.)*"/g,
+        (m) => (m[0] === '\\' ? '' : m[0] === "'" ? "''" : m.replace(/\\[\s\S]/g, '')));
       const starts = dsg.workerStarts(command);
-      const onlyHelp = starts.segs.length > 0 && starts.segs.every((seg) => /\s(--help|-h)\b/.test(seg));
-      const sends = ORCA_SEND.test(starts.cmd || command);
+      const cleanedCmd = starts.cmd || '';
+      const isWorkerCmd = TO_WORKER.test(cleanedCmd) ||
+        /`\s*(?:\w+=\S*\s+)*orca\s+orchestration\s+(?:worker-start|task-create|send|reply|dispatch)\b/.test(inert(cleanedCmd));
+      if (!isWorkerCmd) {
+        // Not a real dispatch command (e.g. git commit message or heredoc mentioning orca).
+      } else {
+        const { firstTime, again } = require(localHook(path.join('lib', 'block-once.cjs')));
+        const { lintSpec } = require(localHook(path.join('lib', 'artifact-lint.cjs')));
+        const { isQuestion } = require(localHook(path.join('lib', 'user-intent.cjs')));
+        const sid = payload.conversationId;
+        const once = (f) => { let v; return () => (v === undefined ? (v = f()) : v); };
+        const agyTail = once(() => readJsonLines(transcriptFile(payload), 512 * 1024, false));
+        const claudeLines = once(() => agyRecordsToClaudeLines(agyTail()));
 
-      // 10b. Stale approval gate (block-once)
-      if ((starts.segs.length && !onlyHelp) || sends) {
-        let gap = '';
-        try { gap = dsg.gateGap(approvedPlans(sid, cwd), claudeLines()); } catch (_) { gap = ''; }
-        if (gap && firstTime(sid, 'dispatch-split-guard-gate', command)) {
+        // 10a. Production writes handed to a worker (hard block)
+        const text = dsg.workerText(command, cwd);
+        const writes = dsg.prodWrites(text);
+        if (writes.length && !dsg.prodWriteAllowed(command, claudeLines())) {
           process.stdout.write(JSON.stringify({
             decision: 'deny',
             reason:
-              `dispatch-split-guard: ${gap}. New work for a worker runs only after the user answers a run ` +
-              'question ("Chạy … không?") naming it; a content answer, a pick or an agreed view is no run approval, and a ' +
-              'message that adds work sends the plan back to `draft` (ntv-autopilot stages/plan.md § Run). Answer the user ' +
-              `first, gather the change into the plan, ask the gate. Answering a worker's question needs no gate.${again(sid)}`,
-          }));
-          return;
-        }
-      }
-
-      // 10c. Advisory spec checks (readsInbox & lintSpec)
-      if (dsg.newSpecs(command, cwd).some((spec) => spec !== null && !dsg.readsInbox(spec))) {
-        notes.push(
-          'the spec never asks the worker to read its inbox mid-turn, so a correction may land only after its ' +
-          'turn (ntv-autopilot stages/build.md § 2, ntv-autopilot adapters/orca.md). If you need to steer it, `send` the line: "chạy `orca orchestration check --peek` ' +
-          'trước mỗi commit, trước lệnh dài và sau khoảng mỗi 10 lệnh; có tin mới của coordinator thì làm theo trước".'
-        );
-      }
-      const gaps = [...new Set(dsg.newSpecs(command, cwd, true).filter((s) => s !== null).flatMap(lintSpec))];
-      if (gaps.length) {
-        notes.push(
-          `the spec lacks ${gaps.join(', ')} (ntv-autopilot templates/spec.md, templates/review-brief.md for a ` +
-          'reviewer): send the worker each field now; a field that does not apply says so ("không áp dụng").'
-        );
-      }
-
-      if (starts.segs.length && !onlyHelp) {
-        // 10d. Unpinned Claude model (block-once)
-        const model = dsg.unpinnedClaudeModel(command, starts);
-        if (model && firstTime(sid, 'dispatch-split-guard-model', command)) {
-          process.stdout.write(JSON.stringify({
-            decision: 'deny',
-            reason:
-              `dispatch-split-guard: a claude worker takes a bare alias (\`--model opus\`, sonnet, ` +
-              `fable, haiku), not \`${model}\` (ntv-autopilot adapters/orca.md): an id outside Orca's catalog drops the worker's ` +
-              `\`Approve for me\` mode.${again(sid)}`,
+              `dispatch-split-guard: this hands a worker a production write (\`${writes[0].slice(0, 160)}\`). ` +
+              'A worker only scouts, builds the command and runs it with `--dry-run`, then reports the output; the coordinator ' +
+              'runs it for real and reads it back (ntv-autopilot stages/build.md § 1). Mark each such line `--dry-run`, or say the ' +
+              'worker must not run it. The user asked for this worker to write: add a `# Prod-write: "<their sentence>"` line.',
           }));
           return;
         }
 
-        // 10e. Unasked Claude worker (block-once, reading recent agy USER_INPUT prompts)
-        const hasClaude = starts.segs.some((seg) => /--agent(?:\s+|=)['"]?claude\b/.test(seg) && !/\s--retry-of\b/.test(seg));
-        if (hasClaude && !HARNESS_CWD.test(String(cwd || '')) && !HARNESS_CALL.test(String(text || ''))) {
-          const asked = agyUserPrompts(agyTail()).slice(-10).some((t) => CLAUDE_ASKED.test(t));
-          if (!asked && firstTime(sid, 'dispatch-split-guard-claude', command)) {
+        const onlyHelp = starts.segs.length > 0 && starts.segs.every((seg) => /\s(--help|-h)\b/.test(seg));
+        const sends = ORCA_SEND.test(inert(cleanedCmd));
+
+        // 10b. Stale approval gate (block-once, reading approved plans under sessionCwd or cwd)
+        if ((starts.segs.length && !onlyHelp) || sends) {
+          let gap = '';
+          try { gap = dsg.gateGap(sessionApprovedPlans(sid, sessionCwd, cwd), claudeLines()); } catch (_) { gap = ''; }
+          if (gap && firstTime(sid, 'dispatch-split-guard-gate', command)) {
             process.stdout.write(JSON.stringify({
               decision: 'deny',
               reason:
-                'dispatch-split-guard: Claude (worker, subagent, kongming) works only when the user asked for it in this block, or on harness text ' +
-                'Claude Code loads (rules, CLAUDE.md, skills, hook reminders; ntv-autopilot stages/build.md § 2, Chọn model): do it yourself, give it to the agent that section names ' +
-                `after reading its quota, or ask the user. Read-only scouting is \`ntv-scout\`.${again(sid)}`,
+                `dispatch-split-guard: ${gap}. New work for a worker runs only after the user answers a run ` +
+                'question ("Chạy … không?") naming it; a content answer, a pick or an agreed view is no run approval, and a ' +
+                'message that adds work sends the plan back to `draft` (ntv-autopilot stages/plan.md § Run). Answer the user ' +
+                `first, gather the change into the plan, ask the gate. Answering a worker's question needs no gate.${again(sid)}`,
             }));
             return;
           }
         }
 
-        // 10f. Missing --effort on antigravity worker (block-once)
-        const hasEffort = (s) => /--effort[ =]['"]?[^\s'"]/.test(s);
-        const missingEffort = starts.segs.some((seg) =>
-          /--agent[ =]['"]?antigravity\b/.test(seg) && !/--terminal\b/.test(seg) &&
-          !hasEffort(/\$\{?[@*]/.test(seg) ? starts.cmd : seg)
-        );
-        if (missingEffort && firstTime(sid, 'dispatch-split-guard-effort', command)) {
-          process.stdout.write(JSON.stringify({
-            decision: 'deny',
-            reason:
-              'dispatch-split-guard: an antigravity worker needs a bare slug plus `--effort`, ' +
-              'its `agy models` row minus the `-low|-medium|-high|-xhigh` suffix (ntv-autopilot adapters/orca.md); without it agy ' +
-              `runs Medium. A model with one level gets exactly that level (\`agy models\`).${again(sid)}`,
-          }));
-          return;
+        // 10c. Advisory spec checks (readsInbox & lintSpec)
+        if (dsg.newSpecs(command, cwd).some((spec) => spec !== null && !dsg.readsInbox(spec))) {
+          notes.push(
+            'the spec never asks the worker to read its inbox mid-turn, so a correction may land only after its ' +
+            'turn (ntv-autopilot stages/build.md § 2, ntv-autopilot adapters/orca.md). If you need to steer it, `send` the line: "chạy `orca orchestration check --peek` ' +
+            'trước mỗi commit, trước lệnh dài và sau khoảng mỗi 10 lệnh; có tin mới của coordinator thì làm theo trước".'
+          );
+        }
+        const gaps = [...new Set(dsg.newSpecs(command, cwd, true).filter((s) => s !== null).flatMap(lintSpec))];
+        if (gaps.length) {
+          notes.push(
+            `the spec lacks ${gaps.join(', ')} (ntv-autopilot templates/spec.md, templates/review-brief.md for a ` +
+            'reviewer): send the worker each field now; a field that does not apply says so ("không áp dụng").'
+          );
         }
 
-        // 10g. Advisory Track split verdict (skipped when all segments are --retry-of)
-        if (!starts.segs.every((seg) => /\s--retry-of\b/.test(seg))) {
-          const ctx = { serial: once(() => agyUserAskedSerial(agyTail(), isQuestion)) };
-          const problem = dsg.verdict(claudeLines(), { command }, ctx, { advisory: true });
-          if (problem) notes.push(problem);
-        }
+        if (starts.segs.length && !onlyHelp) {
+          // 10d. Unpinned Claude model (block-once)
+          const model = dsg.unpinnedClaudeModel(command, starts);
+          if (model && firstTime(sid, 'dispatch-split-guard-model', command)) {
+            process.stdout.write(JSON.stringify({
+              decision: 'deny',
+              reason:
+                `dispatch-split-guard: a claude worker takes a bare alias (\`--model opus\`, sonnet, ` +
+                `fable, haiku), not \`${model}\` (ntv-autopilot adapters/orca.md): an id outside Orca's catalog drops the worker's ` +
+                `\`Approve for me\` mode.${again(sid)}`,
+            }));
+            return;
+          }
 
-        // Mark this session as having started workers (used by PreInvocation `orca-restart-nudge`)
-        const st = loadState(payload);
-        if (!st.startedWorkers) {
-          st.startedWorkers = true;
-          saveState(payload, st);
+          // 10e. Unasked Claude worker (block-once, reading recent agy USER_INPUT prompts + payload.lastUserInput fallback)
+          const hasClaude = starts.segs.some((seg) => /--agent(?:\s+|=)['"]?claude\b/.test(seg) && !/\s--retry-of\b/.test(seg));
+          if (hasClaude && !HARNESS_CWD.test(String(cwd || '')) && !HARNESS_CALL.test(String(text || ''))) {
+            const asked = agyUserPrompts(agyTail(), payload).slice(-10).some((t) => CLAUDE_ASKED.test(t));
+            if (!asked && firstTime(sid, 'dispatch-split-guard-claude', command)) {
+              process.stdout.write(JSON.stringify({
+                decision: 'deny',
+                reason:
+                  'dispatch-split-guard: Claude (worker, subagent, kongming) works only when the user asked for it in this block, or on harness text ' +
+                  'Claude Code loads (rules, CLAUDE.md, skills, hook reminders; ntv-autopilot stages/build.md § 2, Chọn model): do it yourself, give it to the agent that section names ' +
+                  `after reading its quota, or ask the user. Read-only scouting is \`ntv-scout\`.${again(sid)}`,
+              }));
+              return;
+            }
+          }
+
+          // 10f. Missing --effort on antigravity worker (block-once)
+          const hasEffort = (s) => /--effort[ =]['"]?[^\s'"]/.test(s);
+          const missingEffort = starts.segs.some((seg) =>
+            /--agent[ =]['"]?antigravity\b/.test(seg) && !/--terminal\b/.test(seg) &&
+            !hasEffort(/\$\{?[@*]/.test(seg) ? cleanedCmd : seg)
+          );
+          if (missingEffort && firstTime(sid, 'dispatch-split-guard-effort', command)) {
+            process.stdout.write(JSON.stringify({
+              decision: 'deny',
+              reason:
+                'dispatch-split-guard: an antigravity worker needs a bare slug plus `--effort`, ' +
+                'its `agy models` row minus the `-low|-medium|-high|-xhigh` suffix (ntv-autopilot adapters/orca.md); without it agy ' +
+                `runs Medium. A model with one level gets exactly that level (\`agy models\`).${again(sid)}`,
+            }));
+            return;
+          }
+
+          // 10g. Advisory Track split verdict (skipped when all segments are --retry-of)
+          if (!starts.segs.every((seg) => /\s--retry-of\b/.test(seg))) {
+            const ctx = { serial: once(() => agyUserAskedSerial(agyTail(), isQuestion, payload)) };
+            const problem = dsg.verdict(claudeLines(), { command }, ctx, { advisory: true });
+            if (problem) notes.push(problem);
+          }
+
+          // Mark this session as having started workers (used by PreInvocation `orca-restart-nudge`)
+          const st = loadState(payload);
+          if (!st.startedWorkers) {
+            st.startedWorkers = true;
+            saveState(payload, st);
+          }
         }
       }
     } catch (_) { /* fail-open */ }
@@ -1198,10 +1351,12 @@ function handlePreToolUse(payload) {
     } catch (_) {}
   }
 
-  // 11. Rules budget guard (supports Write, single Edit, and multi-edit `args.Edits` / `ReplacementChunks`)
+  // 11. Rules budget guard (supports Write + Append, single Edit, and multi-edit `args.Edits` / `ReplacementChunks`)
   if ((claudeTool === 'Write' || claudeTool === 'Edit') && filePath) {
-    const resolved = path.resolve(expandHome(filePath));
+    const resolved = path.resolve(cwd, expandHome(filePath));
     const newContent = String(args.Content ?? args.CodeContent ?? '');
+    const isAppend = claudeTool === 'Write' && Boolean(args.Append);
+    const writeContent = isAppend && fs.existsSync(resolved) ? fs.readFileSync(resolved, 'utf8') + newContent : newContent;
     const targetText = String(args.Target ?? args.TargetContent ?? '');
     const replacementText = String(args.Replacement ?? args.ReplacementContent ?? '');
     const rawEdits = Array.isArray(args.Edits) ? args.Edits : Array.isArray(args.ReplacementChunks) ? args.ReplacementChunks : null;
@@ -1218,7 +1373,7 @@ function handlePreToolUse(payload) {
     if (samePath(resolved, AGY_AGENTS_MD)) {
       let nextContent = '';
       if (claudeTool === 'Write') {
-        nextContent = newContent;
+        nextContent = writeContent;
       } else if (fs.existsSync(resolved)) {
         let s = fs.readFileSync(resolved, 'utf8');
         if (normalizedEdits) {
@@ -1245,7 +1400,7 @@ function handlePreToolUse(payload) {
       const hookTool = normalizedEdits ? 'MultiEdit' : claudeTool;
       const claudeInput =
         claudeTool === 'Write'
-          ? { file_path: resolved, content: newContent }
+          ? { file_path: resolved, content: writeContent }
           : normalizedEdits
           ? { file_path: resolved, edits: normalizedEdits }
           : {
@@ -1258,6 +1413,7 @@ function handlePreToolUse(payload) {
         tool_name: hookTool,
         tool_input: claudeInput,
         cwd,
+        session_id: payload.conversationId,
       });
       try {
         const ctx = res.stdout && JSON.parse(res.stdout).hookSpecificOutput?.additionalContext;
@@ -1275,12 +1431,14 @@ function handlePostToolUse(payload) {
   const toolCall = payload.toolCall || {};
   const args = normalizeArgs(toolCall.args);
   const command = String(args.CommandLine || '');
-  const stepOutput = readStepOutput(payload);
   const errText = payload.error ? String(payload.error) : '';
+  let cachedStepOutput;
+  const getStepOutput = () => (cachedStepOutput === undefined ? (cachedStepOutput = readStepOutput(payload)) : cachedStepOutput);
 
   if (toolCall.name === 'run_command') {
     // A release, or a worker-show of a worker Orca released by itself: the hook reads the output.
     if (/\borca\s+orchestration\s+worker-(release|show)\b/.test(command)) {
+      const stepOutput = getStepOutput();
       const res = runClaudeHook(
         'worktree-after-release.cjs',
         {
@@ -1300,6 +1458,7 @@ function handlePostToolUse(payload) {
     }
 
     if ((WORKER_START.test(command) && !WORKER_START_HELP.test(command)) || ORCA_SEND.test(command)) {
+      const stepOutput = getStepOutput();
       for (const hookName of ['worker-start-receipt.cjs']) {
         const hookPayload = errText
           ? {
@@ -1346,15 +1505,19 @@ function handlePostToolUse(payload) {
 
 function handleStop(payload) {
   if (isDispatchedWorker(payload)) return;
+  if (payload.continuationActive === true) return;
   if (payload.terminationReason && payload.terminationReason !== 'NO_TOOL_CALL') return;
 
   const tail = readJsonLines(transcriptFile(payload), 256 * 1024, false);
   let lastPlanner = null;
+  let lastUserStepIdx = -1;
   for (let i = tail.length - 1; i >= 0; i--) {
-    if (tail[i].type === 'USER_INPUT') break;
-    if (tail[i].type === 'PLANNER_RESPONSE' && typeof tail[i].content === 'string' && tail[i].content.trim()) {
-      lastPlanner = tail[i];
+    if (tail[i].type === 'USER_INPUT') {
+      if (typeof tail[i].step_index === 'number') lastUserStepIdx = tail[i].step_index;
       break;
+    }
+    if (!lastPlanner && tail[i].type === 'PLANNER_RESPONSE' && typeof tail[i].content === 'string' && tail[i].content.trim()) {
+      lastPlanner = tail[i];
     }
   }
   if (!lastPlanner) return;
@@ -1372,8 +1535,10 @@ function handleStop(payload) {
         'the reply you just ended the turn with is in English. Send it again in Vietnamese, labels included (AGENTS.md § 6); technical terms and code stay as they are.'
       );
     }
-    const gap = payload.continuationActive === true ? [] : reportGap(reply);
+    const nudgedThisUserTurn = lastUserStepIdx >= 0 && state.lastReportNudgedUserIdx === lastUserStepIdx;
+    const gap = nudgedThisUserTurn ? [] : reportGap(reply);
     if (gap.length) {
+      if (lastUserStepIdx >= 0) state.lastReportNudgedUserIdx = lastUserStepIdx;
       notes.push(
         `the report lacks ${gap.map((f) => `\`${f}:\``).join(' and ')}: add \`Ngoài phạm vi:\` (each known defect in another repo or needing someone else\'s call, which wins, one line each, asked in the block\'s last question; one in the repo or system the block changes is fixed now; ` +
           'or "không" if none) and `CHƯA kiểm:` (each claim not checked, or "không").'

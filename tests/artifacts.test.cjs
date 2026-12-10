@@ -222,7 +222,7 @@ test('agy bridge: every turn-guard export it destructures exists', () => {
   assert.deepEqual(m[1].split(',').map((s) => s.trim()).filter((n) => typeof exported[n] !== 'function'), []);
 });
 
-test('agy bridge Stop: an agy coordinator report lacking fields is noted once a session; a dispatched worker never', () => {
+test('agy bridge Stop: continuationActive skips Stop checks; old runtime nudges reportGap once per user turn; a dispatched worker never', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'art-agy-'));
   try {
     fs.cpSync(HOOKS, path.join(home, '.claude', 'hooks'), { recursive: true });
@@ -230,22 +230,47 @@ test('agy bridge Stop: an agy coordinator report lacking fields is noted once a 
     const tmp = path.join(home, 'tmp');
     fs.mkdirSync(tmp, { recursive: true });
     const run = Math.random().toString(36).slice(2, 8);
-    const stop = (first, step, reply, extra = {}) => {
-      const dir = path.join(home, `conv-${first.length}`);
+    const stopRecs = (cid, recs, extra = {}) => {
+      const dir = path.join(home, `conv-${cid}`);
       fs.mkdirSync(dir, { recursive: true });
       const t = path.join(dir, 'transcript.jsonl');
-      const recs = [{ type: 'USER_INPUT', step_index: 0, content: first }];
-      for (let i = 1; i <= step; i += 2) recs.push({ type: 'PLANNER_RESPONSE', step_index: i, content: reply });
       fs.writeFileSync(t, recs.map((r) => JSON.stringify(r)).join('\n') + '\n');
       const r = spawnSync(process.execPath, [path.join(REPO, 'agy', 'claude-hook-bridge.cjs'), 'Stop'], {
-        input: JSON.stringify({ transcriptPath: t, conversationId: `c${first.length}-${run}`, terminationReason: 'NO_TOOL_CALL', ...extra }),
+        input: JSON.stringify({ transcriptPath: t, conversationId: `${cid}-${run}`, terminationReason: 'NO_TOOL_CALL', ...extra }),
         encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home, TMPDIR: tmp, TEMP: tmp, TMP: tmp } });
       return r.stdout;
     };
+    const stop = (first, step, reply, extra = {}) => {
+      const recs = [{ type: 'USER_INPUT', step_index: 0, content: first }];
+      for (let i = 1; i <= step; i += 2) recs.push({ type: 'PLANNER_RESPONSE', step_index: i, content: reply });
+      return stopRecs(`c${first.length}`, recs, extra);
+    };
     const report = '# Xong\n\n**Antigravity đã làm:** sửa a.py, test xanh.';
-    assert.match(stop('sửa lỗi a.py giúp', 1, report), /report lacks `Ngoài phạm vi:` and `CHƯA kiểm:`/);
-    assert.doesNotMatch(stop('sửa lỗi a.py giúp', 3, report, { continuationActive: true }), /report lacks/, 'continuationActive skips reportGap');
-    assert.match(stop('sửa lỗi a.py giúp', 5, report, { continuationActive: false }), /report lacks `Ngoài phạm vi:` and `CHƯA kiểm:`/, 'new report turn checks reportGap again');
+    const english = 'I finished updating the configuration files and verified that every test in the repository passes cleanly without any errors or warnings.';
+    // Turn 1: missing fields -> nudged
+    assert.match(stopRecs('coord', [
+      { type: 'USER_INPUT', step_index: 0, content: 'sửa lỗi a.py giúp' },
+      { type: 'PLANNER_RESPONSE', step_index: 1, content: report },
+    ]), /report lacks `Ngoài phạm vi:` and `CHƯA kiểm:`/);
+    // continuationActive: true skips BOTH reportGap and isEnglishReply
+    assert.equal(stopRecs('coord', [
+      { type: 'USER_INPUT', step_index: 0, content: 'sửa lỗi a.py giúp' },
+      { type: 'PLANNER_RESPONSE', step_index: 1, content: report },
+      { type: 'PLANNER_RESPONSE', step_index: 3, content: english },
+    ], { continuationActive: true }), '', 'continuationActive skips both reportGap and isEnglishReply');
+    // Old runtime without continuationActive: same user turn (step_index 0) is not nudged a second time
+    assert.doesNotMatch(stopRecs('coord', [
+      { type: 'USER_INPUT', step_index: 0, content: 'sửa lỗi a.py giúp' },
+      { type: 'PLANNER_RESPONSE', step_index: 1, content: report },
+      { type: 'PLANNER_RESPONSE', step_index: 3, content: report },
+    ]), /report lacks/, 'old runtime without continuationActive skips duplicate reportGap within same user turn');
+    // New user turn (step_index 4): reportGap is checked again
+    assert.match(stopRecs('coord', [
+      { type: 'USER_INPUT', step_index: 0, content: 'sửa lỗi a.py giúp' },
+      { type: 'PLANNER_RESPONSE', step_index: 1, content: report },
+      { type: 'USER_INPUT', step_index: 4, content: 'sửa tiếp b.py' },
+      { type: 'PLANNER_RESPONSE', step_index: 5, content: report },
+    ], { continuationActive: false }), /report lacks `Ngoài phạm vi:` and `CHƯA kiểm:`/, 'new user turn checks reportGap again');
     const pointer = 'The full prompt was saved to "C:\\Users\\x\\AppData\\Local\\Temp\\orca-antigravity-prompts\\prompt-1796380501469-2d85c4aafd09.md". Read it.';
     assert.doesNotMatch(stop(pointer, 1, report), /report lacks/, 'a worker whose spec Orca saved to a file');
     // Newer Orca starts a worker with one line pointing to its brief (seen on a live probe worker).
