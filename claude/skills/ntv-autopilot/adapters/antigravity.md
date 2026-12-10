@@ -7,7 +7,7 @@
 - **Giới hạn lệnh:** lệnh foreground tự cắt ở 600 giây; bước dài hơn phải chạy nền và ghi log.
 - **Chạy nền `watch.sh` và `schedule`:** `run_command` không có `run_in_background`; vòng `watch.sh` chạy nền bằng `WaitMsBeforeAsync: 500` (có thể kèm `NotificationTimeoutSeconds`, không đặt `IsDaemon` vì lệnh tự thoát; `--once` chạy foreground). Dùng `watch.sh` khi chờ trạng thái hệ ngoài (CI, DAG, worker-stall) để khỏi tốn lượt model; dùng `schedule` native cho hẹn giờ một lần hoặc nhắc lặp.
 - **Kênh điều phối:** dùng `orca orchestration` (`stages/build.md` § 3).
-- **Context thực tế nhỏ hơn API gốc:** Argon/Carbon 1M, Hydrogen/Neon chưa đo (API 1M). Gần đầy `agy` tự nén không báo lỗi — chia task nhỏ (`stages/build.md` § 2).
+- **Context thực tế nhỏ hơn API gốc:** Argon/Carbon 1M, Hydrogen (API 1M) và Neon chưa đo. Gần đầy `agy` tự nén không báo lỗi — chia task nhỏ (`stages/build.md` § 2).
 
 ## Chọn model và Spawn Worker
 
