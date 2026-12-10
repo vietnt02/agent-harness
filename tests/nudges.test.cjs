@@ -1075,10 +1075,13 @@ test('watch.sh: a space-separated --ok/--wait list is refused at once; a comma-s
   assert.doesNotMatch(listed.stderr + listed.stdout, /comma-separated|UNEXPECTED/);
 });
 
-test('watch.sh: --once creates a mark file accepted by the follow-up loop (including on Git Bash without shasum)', { skip: spawnSync(BASH, ['--version']).status !== 0 && 'no bash' }, () => {
+test('watch.sh: --once creates a mark file accepted by the follow-up loop, with no shasum on the machine', { skip: spawnSync(BASH, ['-c', 'command -v sha1sum || command -v sha256sum']).status !== 0 && 'no bash, or no other hash command' }, () => {
   const cwd = path.join(__dirname, '..', 'claude', 'scripts');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'watch-mark-'));
-  const env = { ...process.env, TMPDIR: tmp };
+  // Hides shasum from the script whatever this machine has (Git Bash started outside a login shell lacks it).
+  const noShasum = path.join(tmp, 'no-shasum.sh').replace(/\\/g, '/');
+  fs.writeFileSync(noShasum, 'command() { [ "$2" = shasum ] && return 1; builtin command "$@"; }\nshasum() { echo "shasum: command not found" >&2; return 127; }\n');
+  const env = { ...process.env, TMPDIR: tmp, BASH_ENV: noShasum };
   try {
     const once = spawnSync(BASH, ['watch.sh', '--once', '--check', 'echo done', '--ok', 'done', '--wait', 'running'], { encoding: 'utf8', cwd, env });
     assert.equal(once.status, 0, once.stderr + once.stdout);

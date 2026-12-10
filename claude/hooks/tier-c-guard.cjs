@@ -316,12 +316,23 @@ function prodWrite(words) {
   return isMergeCommand([cmd, ...args]);
 }
 
-// The first production write that runs after another step of the same shell (a `cd`, an assignment
-// or `set` before it is no step; nor a `$(…)` feeding the write or an assignment, such as
-// `GH_TOKEN=$(gh auth token) gh pr merge`), as its text; null when each one runs alone. A second
-// production write counts the first as a step. Each `(…)` / `$(…)` is read the same way on its own.
+// The words a PowerShell `$env:VAR = …` assignment runs or sets (`$env:VAR=x`, `$env:VAR = gh auth
+// token`), or null when the command is none.
+function psEnvValue(raw) {
+  const m = /^\$env:\w+(=?)([\s\S]*)$/i.exec(raw[0] || '');
+  if (!m) return null;
+  if (m[1]) return m[2] ? [m[2], ...raw.slice(1)] : raw.slice(1);
+  return raw[1] === '=' ? raw.slice(2) : null;
+}
+
+// The first production write that runs after another step of the same shell (a `cd`/`Set-Location`,
+// an assignment — POSIX or PowerShell `$env:VAR = ...` — or `set` before it is no step; nor a
+// `$(…)` feeding the write or an assignment, such as `GH_TOKEN=$(gh auth token) gh pr merge`), as
+// its text; null when each one runs alone. A second production write counts the first as a step.
+// Each `(…)` / `$(…)` is read the same way on its own.
 function chainedProdWrite(command) {
-  const all = commands(command);
+  // PowerShell's `$env:X = (gh auth token)` runs its value as `$(…)` does.
+  const all = commands(String(command || '').replace(/(\$env:\w+)\s*=\s*\(/gi, '$1=$$('));
   const scopes = [...new Set(all.map((r) => String(r.scope)))];
   for (const scope of scopes) {
     const hit = scanScope(all, scope);
@@ -332,15 +343,21 @@ function chainedProdWrite(command) {
 function scanScope(all, scope) {
   let before = false;
   let pending = false; // a direct child `$(…)` / `(…)` not yet known to feed the next command
+  let pendingProd = false; // whether that child scope itself ran a prodWrite
   for (const raw of all) {
     const sc = String(raw.scope);
     if (sc !== scope) {
-      if (sc.startsWith(`${scope}.`)) pending = true;
+      if (sc.startsWith(`${scope}.`)) {
+        pending = true;
+        if (prodWrite(program(raw))) pendingProd = true;
+      }
       continue;
     }
-    const words = program(raw);
-    if (pending && !raw.some((w) => /\$\(|`/.test(w))) before = true;
+    const value = psEnvValue(raw);
+    const words = program(value || raw);
+    if (pending && (pendingProd || !raw.some((w) => /\$\(|`/.test(w)))) before = true;
     pending = false;
+    pendingProd = false;
     const script = innerScript(words);
     if (script !== null) {
       const inner = chainedProdWrite(script);
@@ -354,7 +371,7 @@ function scanScope(all, scope) {
       before = true;
       continue;
     }
-    if (!words.length || assignments(raw) || ['cd', 'pushd', 'set', 'export', 'true', ':'].includes(words[0])) continue;
+    if (value || !words.length || assignments(raw) || ['cd', 'pushd', 'set', 'export', 'true', ':'].includes(words[0]) || /^set-location$/i.test(words[0])) continue;
     before = true;
   }
   return null;
