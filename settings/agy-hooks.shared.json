@@ -9,12 +9,12 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "read_file|write_file|edit_file|view_file|write_to_file|replace_file_content|multi_replace_file_content|run_command|grep_search|find_by_name",
+        "matcher": "read_file|write_file|edit_file|view_file|write_to_file|replace_file_content|multi_replace_file_content|run_command|grep_search|find_by_name|ask_question",
         "hooks": [
           {
             "type": "command",
             "command": "{NODE} {HOME}/.gemini/config/claude-hook-bridge.cjs PreToolUse",
-            "timeout": 15
+            "timeout": 30
           }
         ]
       }
@@ -26,7 +26,7 @@
           {
             "type": "command",
             "command": "{NODE} {HOME}/.gemini/config/claude-hook-bridge.cjs PostToolUse",
-            "timeout": 10
+            "timeout": 30
           }
         ]
       }
