@@ -132,7 +132,7 @@ function backupItem(target, homeDir, backupDir, dryRun) {
     return;
   }
   fs.mkdirSync(path.dirname(backupTarget), { recursive: true });
-  fs.renameSync(target, backupTarget);
+  renameWithRetry(target, backupTarget);
   console.log(`Đã sao lưu: ${target} -> ${backupTarget}`);
 }
 
@@ -376,14 +376,11 @@ function renderAgyRule(srcContent, relSource = 'claude/rules/agent-harness/commu
   if (transformBody) {
     body = transformBody(body).replace(/\n+$/, '');
   }
-  return [
-    '---',
-    'trigger: always_on',
-    '---',
-    `${AGY_RULE_MARKER} from ${relSource}; edit source and re-run install.cjs -->`,
-    '',
-    `${body}\n`,
-  ].join('\n');
+  const marker = `${AGY_RULE_MARKER} from ${relSource}; edit source and re-run install.cjs -->`;
+  const lines = body
+    ? ['---', 'trigger: always_on', '---', marker, '', `${body}\n`]
+    : ['---', 'trigger: always_on', '---', `${marker}\n`];
+  return lines.join('\n');
 }
 
 // Render a personal ~/.claude/rules/mine/<name> rule flat into ~/.gemini/config/rules/mine-<name>.
@@ -391,7 +388,10 @@ function renderAgyMineRule(srcContent, name) {
   return renderAgyRule(
     srcContent,
     `~/.claude/rules/mine/${name}`,
-    (body) => body.replace(/(?<![~\/\w.-])knowledge\/([a-zA-Z0-9._-]+\.md)\b/g, '~/.claude/knowledge/$1')
+    (body) => body.replace(
+      /(?<![~\/\p{L}\p{N}_.-])knowledge\/((?:[a-zA-Z0-9._-]+\/)*[a-zA-Z0-9._-]+\.md)(?![a-zA-Z0-9._-])/giu,
+      '~/.claude/knowledge/$1'
+    )
   );
 }
 
@@ -513,10 +513,13 @@ function installAgyRules(repoDir, homeDir, backupDir, dryRun) {
 
   if (!fs.existsSync(targetDir)) return;
   const expected = new Set(items.map((x) => x.destName));
+  const caseInsensitive = process.platform === 'darwin' || process.platform === 'win32';
+  const expectedMatch = caseInsensitive ? new Set([...expected].map((n) => n.toLowerCase())) : expected;
   const entries = fs.readdirSync(targetDir, { withFileTypes: true })
     .sort((a, b) => a.name.localeCompare(b.name));
   for (const ent of entries) {
-    if (!ent.isFile() || !ent.name.endsWith('.md') || expected.has(ent.name)) continue;
+    const entryKey = caseInsensitive ? ent.name.toLowerCase() : ent.name;
+    if (!ent.isFile() || !ent.name.endsWith('.md') || expectedMatch.has(entryKey)) continue;
     const full = path.join(targetDir, ent.name);
     let content = '';
     try { content = fs.readFileSync(full, 'utf8'); } catch (_) { continue; }
