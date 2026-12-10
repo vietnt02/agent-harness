@@ -24,15 +24,6 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"{NODE}\" \"{HOME}/.claude/hooks/lark-record-file-guard.cjs\""
-          }
-        ]
-      },
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
             "command": "\"{NODE}\" \"{HOME}/.claude/hooks/rules-budget.cjs\""
           }
         ]
@@ -120,6 +111,10 @@
           {
             "type": "command",
             "command": "\"{NODE}\" \"{HOME}/.claude/hooks/tier-c-guard.cjs\""
+          },
+          {
+            "type": "command",
+            "command": "\"{NODE}\" \"{HOME}/.claude/hooks/merge-test-strategy.cjs\""
           },
           {
             "type": "command",
