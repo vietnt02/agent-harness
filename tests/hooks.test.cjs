@@ -2218,3 +2218,51 @@ test('tier-c-guard: right after an interrupt, a correction that names an approva
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('merge-test-strategy: blocks gh/glab merge once with approved Test strategy, passes on rerun, no-plan, non-merge, or --help', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mts-home-'));
+  const work = path.join(home, 'repo');
+  const sid = `mts-${process.pid}-${Date.now()}`;
+  const slug = work.replace(/[^A-Za-z0-9]/g, '-');
+  const plansDir = path.join(home, '.claude', 'plans', slug);
+  const hookPath = path.join(HOOKS_DIR, 'merge-test-strategy.cjs');
+  const run = (command, sessionId = sid) => spawnSync(process.execPath, [hookPath], {
+    input: JSON.stringify({ tool_name: 'Bash', session_id: sessionId, cwd: work, tool_input: { command } }),
+    encoding: 'utf8',
+    env: { ...process.env, HOME: home, USERPROFILE: home },
+  });
+  try {
+    fs.mkdirSync(work, { recursive: true });
+    fs.mkdirSync(plansDir, { recursive: true });
+    // No plan yet -> passes.
+    assert.equal(run('glab mr merge 1 --yes').status, 0);
+
+    // Approved plan with >15 Test strategy lines.
+    const lines = Array.from({ length: 18 }, (_, i) => `- check ${i + 1}`);
+    fs.writeFileSync(path.join(plansDir, 'p.md'), `---\nstatus: approved\nsession: ${sid}\n---\n\n## Goal\ng\n\n## Test strategy\n${lines.join('\n')}\n\n## Done when\nd\n`);
+
+    const first = run('glab mr merge 1 --yes');
+    assert.equal(first.status, 2, first.stderr);
+    assert.match(first.stderr, /merge-test-strategy: plan đã duyệt của phiên ghi Test strategy dưới đây/);
+    assert.ok(first.stderr.includes('- check 15'));
+    assert.ok(!first.stderr.includes('- check 16'), 'caps section lines at 15');
+    assert.match(first.stderr, /Said once:/);
+
+    const second = run('glab mr merge 1 --yes');
+    assert.equal(second.status, 0, second.stderr);
+
+    const ghToken = run('GH_TOKEN=$(gh auth token --user x) gh pr merge 1');
+    assert.equal(ghToken.status, 2, ghToken.stderr);
+    assert.equal(run('GH_TOKEN=$(gh auth token --user x) gh pr merge 1').status, 0);
+
+    assert.equal(run('gh pr view 1').status, 0);
+    assert.equal(run('gh pr merge --help').status, 0);
+
+    // Empty Test strategy section -> passes.
+    const emptySid = `${sid}-empty`;
+    fs.writeFileSync(path.join(plansDir, 'empty.md'), `---\nstatus: approved\nsession: ${emptySid}\n---\n\n## Test strategy\n\n## Done when\nd\n`);
+    assert.equal(run('glab mr merge 1 --yes', emptySid).status, 0);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
