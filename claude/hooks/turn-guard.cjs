@@ -48,7 +48,7 @@ function isEnglishReply(text) {
 // "không") and `CHƯA kiểm:` (each claim not checked, or "không"). Returns the labels missing, [] when
 // the reply is no report or carries both. Read from fixed labels at a line start, never from prose:
 // guessing "a problem left" from Vietnamese wording sent back advice and plans as leftovers.
-// agy's house style says `**Antigravity đã làm:**` (agy/AGENTS.md § 6); the bridge runs this check for it.
+// agy's house style says `**Antigravity đã làm:**` (rules/communication-style.md rendered by install.cjs); the bridge runs this check for it.
 const REPORT = /\*\*(?:Claude|Antigravity) đã làm:?\*\*:?/;
 const FIELDS = ['Ngoài phạm vi', 'CHƯA kiểm'];
 function reportGap(text) {

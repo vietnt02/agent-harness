@@ -39,6 +39,8 @@ File cấu hình toàn cục (`< 24 KB`) nạp ở mọi phiên Antigravity (`ag
   - Với bug: chứng minh nguyên nhân gốc trước khi sửa, tái hiện bằng test rồi làm test xanh. Chạy test hẹp nhất trước, mở rộng nếu chạm phần dùng chung; không bao giờ hạ ngưỡng hay nới test để lấy màu xanh.
   - Bằng chứng phải nằm cùng tầng với khẳng định: thay đổi UI kiểm tra bằng Orca browser (`orca goto http://localhost:<port>/<path>`, `orca screenshot`, `orca console`, `orca network`; không dùng `open <url>` trên trình duyệt của bạn). Thay đổi deploy lên runtime khác (VPS, bot box) cần bằng chứng từ chính runtime đó.
   - Báo cáo nói đã kiểm gì và bằng cách nào, còn gì chưa kiểm; điều chưa có bằng chứng cùng tầng thì ghi `CHƯA kiểm`, không bao giờ báo xong.
+  - Mọi đường dẫn file và symbol trong câu trả lời đều gắn link clickable dạng `[basename](file:///absolute/path#L1-L10)`; PR/MR nêu dạng `<repo>#<n>` hoặc `<project>!<n>` kèm link đầy đủ.
+  - Trong lượt có `**Antigravity đã làm:**`, dòng `**Ngoài phạm vi:**` ghi mỗi lỗi đã biết ở repo khác hoặc cần người khác quyết (tốn tiền, đổi thứ người dùng thấy, cần quyền admin — ca cần người khác quyết thắng; một dòng mỗi lỗi, đưa vào câu hỏi cuối khối để bạn chọn mở issue hay bỏ; hoặc `"không"`; lỗi đã biết trong repo hay hệ thống mà khối đang sửa thì sửa luôn trong khối).
 
 ## 5. Định danh tài khoản
 

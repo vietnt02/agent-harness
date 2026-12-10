@@ -367,9 +367,9 @@ if (require.main === module) {
 
 // Render a shared claude/rules/agent-harness/*.md rule for agy (~/.gemini/config/rules/*.md).
 function renderAgyRule(srcContent, relSource = 'claude/rules/agent-harness/communication-style.md') {
-  const normalized = srcContent.replace(/\r\n/g, '\n');
+  const normalized = srcContent.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
   const body = normalized
-    .replace(/^---\n[\s\S]*?\n---\n?/, '')
+    .replace(/^---\n(?:[\s\S]*?\n)?---\n?/, '')
     .replace(/^\n+/, '')
     .replace(/you are \*\*Claude\*\*/g, 'you are **Antigravity**')
     .replace(/= Claude's/g, "= Antigravity's")
@@ -386,11 +386,29 @@ function renderAgyRule(srcContent, relSource = 'claude/rules/agent-harness/commu
 }
 
 function isHarnessGeneratedRule(content) {
-  const normalized = content.replace(/\r\n/g, '\n');
-  const fmMatch = normalized.match(/^---\n[\s\S]*?\n---\n/);
+  const normalized = content.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
+  const fmMatch = normalized.match(/^---\n(?:[\s\S]*?\n)?---\n?/);
   if (!fmMatch) return false;
   const afterFm = normalized.slice(fmMatch[0].length);
   return afterFm.startsWith(AGY_RULE_MARKER) || fmMatch[0].includes(AGY_RULE_MARKER);
+}
+
+function sleepSync(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+function renameWithRetry(src, dest, maxAttempts = 5) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      fs.renameSync(src, dest);
+      return;
+    } catch (err) {
+      if (attempt >= maxAttempts || !['EPERM', 'EBUSY', 'EACCES'].includes(err && err.code)) {
+        throw err;
+      }
+      sleepSync(15 * attempt);
+    }
+  }
 }
 
 // Render shared rules into ~/.gemini/config/rules/ and prune orphaned harness-generated rules.
@@ -406,6 +424,8 @@ function installAgyRules(repoDir, homeDir, backupDir, dryRun) {
 
     let st = null;
     try { st = fs.lstatSync(target); } catch (_) { /* missing */ }
+    let needsCopyBackup = false;
+    let needsSymlinkOrOtherBackup = false;
     if (st) {
       if (!st.isSymbolicLink() && st.isFile()) {
         const existing = fs.readFileSync(target, 'utf8');
@@ -413,24 +433,37 @@ function installAgyRules(repoDir, homeDir, backupDir, dryRun) {
           console.log(`Đã khớp rule agy: ${target}`);
           continue;
         }
-        if (!isHarnessGeneratedRule(existing)) {
-          backupItem(target, homeDir, backupDir, dryRun);
-        }
+        needsCopyBackup = !isHarnessGeneratedRule(existing);
       } else {
-        backupItem(target, homeDir, backupDir, dryRun);
+        needsSymlinkOrOtherBackup = true;
       }
     }
 
     if (dryRun) {
+      if (needsCopyBackup || needsSymlinkOrOtherBackup) {
+        backupItem(target, homeDir, backupDir, true);
+      }
       console.log(`[dry-run] Bơm rule agy: ${src} -> ${target}`);
       continue;
     }
 
     fs.mkdirSync(targetDir, { recursive: true });
-    const tmpTarget = `${target}.harness-tmp`;
-    try { fs.unlinkSync(tmpTarget); } catch (_) {}
-    fs.writeFileSync(tmpTarget, rendered, 'utf8');
-    fs.renameSync(tmpTarget, target);
+    const tmpTarget = `${target}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 6)}.harness-tmp`;
+    try {
+      fs.writeFileSync(tmpTarget, rendered, 'utf8');
+      if (needsCopyBackup) {
+        const backupTarget = path.join(backupDir, path.relative(homeDir, target));
+        fs.mkdirSync(path.dirname(backupTarget), { recursive: true });
+        fs.copyFileSync(target, backupTarget);
+        console.log(`Đã sao lưu: ${target} -> ${backupTarget}`);
+      } else if (needsSymlinkOrOtherBackup) {
+        backupItem(target, homeDir, backupDir, false);
+      }
+      renameWithRetry(tmpTarget, target);
+    } catch (err) {
+      try { fs.unlinkSync(tmpTarget); } catch (_) {}
+      throw err;
+    }
     console.log(`Đã bơm rule agy: ${target} <- ${src}`);
   }
 
@@ -442,7 +475,7 @@ function installAgyRules(repoDir, homeDir, backupDir, dryRun) {
     const full = path.join(targetDir, ent.name);
     let content = '';
     try { content = fs.readFileSync(full, 'utf8'); } catch (_) { continue; }
-    if (!content.includes(AGY_RULE_MARKER)) continue;
+    if (!isHarnessGeneratedRule(content)) continue;
     if (dryRun) {
       console.log(`[dry-run] Gỡ rule agy không còn dùng: ${full}`);
       continue;
@@ -461,6 +494,8 @@ module.exports = {
   installSkillSymlink,
   installSkills,
   renderAgyRule,
+  isHarnessGeneratedRule,
+  renameWithRetry,
   installAgyRules,
   AGY_PORTED_RULES,
   pstackStatus,
