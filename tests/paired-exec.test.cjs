@@ -55,6 +55,10 @@ if (args[0] === 'terminal' && args[1] === 'read') {
     term = { handle, status: 'running', tail: ['__PX_BEGIN_' + nonce + '__', 'err line', '__PX_END_' + nonce + '__ 5'], truncated: false, limited: false, oldestCursor: '0', nextCursor: '3', latestCursor: '3' };
   } else if (scenario === 'timeout') {
     term = { handle, status: 'running', tail: ['__PX_BEGIN_' + nonce + '__', 'still working'], truncated: false, limited: false, oldestCursor: '0', nextCursor: '2', latestCursor: '2' };
+  } else if (scenario === 'noNewline') {
+    term = { handle, status: 'running', tail: ['__PX_BEGIN_' + nonce + '__', 'x__PX_END_' + nonce + '__ 0'], truncated: false, limited: false, nextCursor: '2' };
+  } else if (scenario === 'limitedNoCursor') {
+    term = { handle, status: 'running', tail: ['299', '__PX_END_' + nonce + '__ 0'], truncated: false, limited: true, nextCursor: '301' };
   } else if (scenario === 'truncated') {
     term = { handle, status: 'running', tail: ['299', '300', '__PX_END_' + nonce + '__ 0'], truncated: true, limited: false, oldestCursor: '299', nextCursor: '302', latestCursor: '302' };
   }
@@ -128,6 +132,51 @@ test('paired-exec: collects 300 lines across 3 limited pages, propagates exit co
     assert.equal(r4.status, 3, r4.stderr);
     assert.equal(r4.stdout, '299\n300\n');
     assert.match(r4.stderr, /output cũ đã mất/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('paired-exec: marker after output with no final newline; limited page with no cursor counts as lost output', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'px-test-'));
+  try {
+    const run = (scenario) => {
+      const d = path.join(tmp, scenario);
+      fs.mkdirSync(d);
+      const o = makeFakeOrca(d, scenario);
+      return spawnSync(process.execPath, [SCRIPT, '--environment', 'e', '--worktree', 'active', '--command', "printf 'x'"], {
+        encoding: 'utf8', env: { ...process.env, ORCA_BIN: o.fake },
+      });
+    };
+    const a = run('noNewline');
+    assert.equal(a.status, 0, a.stderr);
+    assert.equal(a.stdout, 'x\n');
+    const b = run('limitedNoCursor');
+    assert.equal(b.status, 3, b.stderr);
+    assert.match(b.stderr, /output cũ đã mất/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('paired-exec: the wrapped command reaches the END marker in a real shell after exit, a trailing comment or quotes', (t) => {
+  if (spawnSync('bash', ['-c', 'true']).status !== 0) return t.skip('no bash');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'px-test-'));
+  try {
+    const cases = [['exit 5', 5, ''], ['echo hi # note', 0, 'hi'], ["echo 'a b'; echo it\\'s", 0, "a b\nit's"]];
+    for (const [command, code, out] of cases) {
+      const d = fs.mkdtempSync(path.join(tmp, 'c-'));
+      const o = makeFakeOrca(d, 'timeout');
+      spawnSync(process.execPath, [SCRIPT, '--environment', 'e', '--worktree', 'active', '--command', command, '--timeout', '1'], {
+        encoding: 'utf8', env: { ...process.env, ORCA_BIN: o.fake },
+      });
+      const create = o.calls().find((x) => x[1] === 'create');
+      const wrapped = create[create.indexOf('--command') + 1];
+      const r = spawnSync('bash', ['-c', wrapped], { encoding: 'utf8' });
+      const lines = r.stdout.trimEnd().split('\n');
+      assert.match(lines[lines.length - 1], new RegExp(`__PX_END_[a-f0-9]+__ ${code}$`), command);
+      assert.equal(lines.slice(1, -1).join('\n'), out, command);
+    }
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

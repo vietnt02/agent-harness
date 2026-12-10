@@ -61,7 +61,9 @@ async function main() {
   }
 
   const nonce = crypto.randomBytes(6).toString('hex');
-  const wrapped = `echo __PX_BEGIN_${nonce}__; ${o.command}; echo __PX_END_${nonce}__ $?`;
+  // eval in a subshell: an `exit` or a trailing `# comment` in the command still reaches the END marker.
+  const quoted = `'${o.command.replace(/'/g, "'\\''")}'`;
+  const wrapped = `echo __PX_BEGIN_${nonce}__; ( eval ${quoted} ); echo __PX_END_${nonce}__ $?`;
   const envArgs = ['--environment', o.env];
   const createArgs = ['terminal', 'create', ...envArgs, '--worktree', o.worktree, '--command', wrapped, '--json'];
   if (o.shell && o.shell !== 'default') createArgs.push('--shell', o.shell);
@@ -75,7 +77,9 @@ async function main() {
   }
 
   const beginRe = new RegExp(`^__PX_BEGIN_${nonce}__$`);
-  const endRe = new RegExp(`^__PX_END_${nonce}__ (\\d+)$`);
+  // Not anchored: output without a final newline puts the marker at the end of its last line.
+  // The echoed command line holds `$?`, never digits, so it does not match.
+  const endRe = new RegExp(`__PX_END_${nonce}__ (\\d+)$`);
   const deadline = Date.now() + o.timeout * 1000;
 
   let cursor = null;
@@ -96,6 +100,7 @@ async function main() {
       if (t.limited && t.oldestCursor != null) {
         startCursor = String(t.oldestCursor);
       } else {
+        if (t.limited) wasTruncated = true; // older lines exist but no cursor reaches them
         lines = normalizeTail(t.tail);
         if (t.nextCursor != null) cursor = String(t.nextCursor);
         startCursor = null;
@@ -129,6 +134,8 @@ async function main() {
         if (beginRe.test(lines[i])) { beginIdx = i; break; }
       }
       const body = beginIdx >= 0 ? lines.slice(beginIdx + 1, endIdx) : lines.slice(0, endIdx);
+      const tail = lines[endIdx].slice(0, lines[endIdx].search(endRe));
+      if (tail) body.push(tail);
       if (body.length) process.stdout.write(`${body.join('\n')}\n`);
       try { runOrca(['terminal', 'close', ...envArgs, '--terminal', handle, '--json']); } catch (_) { /* best effort */ }
       if (wasTruncated) {

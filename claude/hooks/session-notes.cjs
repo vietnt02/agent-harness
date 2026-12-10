@@ -118,10 +118,10 @@ function closedNote(own, id, markDir = MARK_DIR) {
   const key = require('crypto').createHash('sha1').update(`${id}\n${files.join('\n')}`).digest('hex');
   const mark = path.join(markDir, key);
   try {
-    if (fs.existsSync(mark)) return [];
     fs.mkdirSync(markDir, { recursive: true });
-    fs.writeFileSync(mark, '');
-  } catch {
+    fs.writeFileSync(mark, '', { flag: 'wx' }); // atomic: a parallel hook that loses the race gets EEXIST
+  } catch (e) {
+    if (e && e.code === 'EEXIST') return []; // reminded already
     // no mark: remind anyway, a second reminder costs less than none
   }
   return files;
