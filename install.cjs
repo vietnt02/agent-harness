@@ -167,7 +167,7 @@ function installFileSymlink(src, target, homeDir, backupDir, dryRun) {
   console.log(`Đã tạo symlink: ${target} -> ${src}`);
 }
 
-function installSkillSymlink(src, target, homeDir, backupDir, dryRun) {
+function installSkillSymlink(src, target, homeDir, backupDir, dryRun, type) {
   if (isSameLink(target, src)) {
     console.log(`Đã có: ${target} -> ${src}`);
     return;
@@ -180,21 +180,21 @@ function installSkillSymlink(src, target, homeDir, backupDir, dryRun) {
     return;
   }
   fs.mkdirSync(path.dirname(target), { recursive: true });
-  const type = process.platform === 'win32' ? 'junction' : 'dir';
   fs.symlinkSync(src, target, type);
   console.log(`Đã tạo symlink skill: ${target} -> ${src}`);
 }
 
 // A skill is a folder holding SKILL.md. git keeps a removed skill's folder when an ignored file stays in
 // it (macOS .DS_Store), so such a folder is not linked, and a link already pointing at one is removed.
-function installSkills(skillsDir, homeDir, backupDir, dryRun, targetDir = path.join(homeDir, '.claude', 'skills')) {
+// `linkType` is fs.symlinkSync's: a junction on Windows for Claude Code, 'dir' for agy, which skips junctions.
+function installSkills(skillsDir, homeDir, backupDir, dryRun, installed = path.join(homeDir, '.claude', 'skills'),
+  linkType = process.platform === 'win32' ? 'junction' : 'dir') {
   if (!fs.existsSync(skillsDir)) return;
   const isSkill = (dir) => fs.existsSync(path.join(dir, 'SKILL.md'));
   const names = fs.readdirSync(skillsDir, { withFileTypes: true })
     .filter((ent) => ent.isDirectory() && isSkill(path.join(skillsDir, ent.name)))
     .map((ent) => ent.name)
     .sort();
-  const installed = targetDir;
   let links = [];
   try { links = fs.readdirSync(installed, { withFileTypes: true }).filter((ent) => ent.isSymbolicLink()); } catch (_) { /* none yet */ }
   for (const ent of links) {
@@ -208,7 +208,7 @@ function installSkills(skillsDir, homeDir, backupDir, dryRun, targetDir = path.j
     console.log(`Đã gỡ link skill không có SKILL.md: ${p} -> ${dest}`);
   }
   for (const name of names) {
-    installSkillSymlink(path.join(skillsDir, name), path.join(installed, name), homeDir, backupDir, dryRun);
+    installSkillSymlink(path.join(skillsDir, name), path.join(installed, name), homeDir, backupDir, dryRun, linkType);
   }
 }
 
@@ -292,7 +292,8 @@ function main() {
     homeDir,
     backupDir,
     dryRun,
-    path.join(homeDir, '.gemini', 'config', 'skills')
+    path.join(homeDir, '.gemini', 'config', 'skills'),
+    'dir'
   );
 
   // 4. Copy each user's own rules from templates/rules-mine/*.md -> ~/.claude/rules/mine/, never over one that exists,

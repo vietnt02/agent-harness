@@ -1222,6 +1222,11 @@ test('19. agy skills: claude/skills/* linked into .gemini/config/skills; Orca/us
       `${name} should resolve to repo claude/skills/${name}`
     );
   }
+  // agy skips a junction in its skills folder (agy 1.5.28): each link must be a directory symlink.
+  if (process.platform === 'win32') {
+    const dir = child_process.spawnSync('cmd', ['/d', '/c', 'dir', '/AL', agySkillsDir], { encoding: 'utf8' }).stdout;
+    for (const name of expectedSkills) assert.match(dir, new RegExp(`<SYMLINKD>\\s+${name} `), dir);
+  }
 
   // Orca skill preserved; dead harness skill link pruned; conflicting dir backed up
   assert.ok(fs.lstatSync(path.join(agySkillsDir, 'orca-cli')).isSymbolicLink(), 'orca-cli skill must be kept');
