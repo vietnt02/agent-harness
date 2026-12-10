@@ -7,8 +7,8 @@ merge, kiểm thật trước hay hỏi user. Lệnh ghi production không giao 
 
 **Gate và ship theo đợt** (repo mà push lên nhánh chính chạy pipeline, có deploy hay không; `lessons.md`):
 
-- Trước mỗi lần push lên nhánh sắp merge: `git fetch`, merge `origin/<base>` nếu thiếu, chạy test local,
-  rồi mới push, để CI chạy một lần trên đúng bản sẽ merge (hook `push-base-reminder` nhắc một lần). Ở
+- Trước mỗi push sau draft đầu (draft đầu push ngay): `git fetch`, merge `origin/<base>` nếu thiếu, test local,
+  rồi mới push, để CI chạy một lần trên đúng bản sẽ merge (hook `push-base-reminder`). Ở
   gate vẫn kiểm `git merge-base --is-ancestor origin/<base> <head>`; thiếu thì trả người làm merge base.
 - Đọc test nào thật sự đã chạy (số ca, file được chọn), không chỉ exit code.
 - Gộp các PR sẵn sàng lên một nhánh local từ base mới nhất, test một lần, kết luận từng PR; PR conflict

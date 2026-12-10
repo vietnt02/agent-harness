@@ -1,7 +1,7 @@
 # Plan template
 
-Copy the headings in this order; what each holds is `stages/plan.md` step 3. The `rules-budget` hook
-notes back a plan write missing a heading or a field, or naming a pstack file this session never read.
+Copy headings in order; what each holds is `stages/plan.md` step 3. Hook `rules-budget` notes
+a plan write missing a heading or field, or a pstack file never read.
 
 ```
 ---
@@ -14,6 +14,7 @@ cwd: <path>
 
 ## Goal
 ## Hợp đồng đầu ra
+Phạm vi dòng: <entity, filter, since, per which decision>
 ## Business impact
 ## Method
 Vấn đề: <the problem in the user's terms, not the ticket's framing; the premise the fix rests on and the read that tested it>

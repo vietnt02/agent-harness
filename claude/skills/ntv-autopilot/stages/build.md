@@ -24,14 +24,14 @@ Chỉ coordinator nói chuyện với user; worker chỉ hỏi coordinator (`ask
 |---|---|---|
 | Một mạch, còn cần phán đoán về ý user | Coordinator (§ 7) | Agent độc lập (`stages/review.md`) |
 | Nhiều mạch độc lập | Coordinator làm mạch còn cần phán đoán; worker làm song song các mạch thiết kế đã quyết hết | Agent độc lập, không phải tác giả |
-| Việc cơ học (sweep, nhiều file giống nhau) | Worker | Agent độc lập |
+| Việc cơ học (sweep nhiều file) trừ việc nhỏ | Worker | Agent độc lập |
 | Đọc, rà nhiều nơi | Subagent `ntv-scout` chạy nền | — |
 
 Luôn là coordinator: sửa chữ Claude Code tự nạp (`~/.claude` và repo nguồn của nó, `.claude/`, rule agent
 của một repo; code harness giao worker), chỉ trong phiên user mở cho harness/kaizen hoặc khối gọi tên nó (gặp lỗi harness lúc làm
 việc khác → ghi kaizen, `ntv-kaizen`: không sửa, không PR, không hỏi mở); việc cần công cụ chỉ phiên này
 có (MCP, login); việc user chỉ đích danh Claude ("tự làm" hay lời cùng nghĩa: Claude tự viết trong phiên;
-rà chỉ đọc vẫn qua subagent, review vẫn giao theo `stages/review.md`); đổi một giá trị có sẵn, không logic mới; ghi không có cổng phía sau (Lark, n8n, DB, chạy job
+rà chỉ đọc vẫn qua subagent, review vẫn giao theo `stages/review.md`); việc nhỏ (`SKILL.md`); ghi không có cổng phía sau (Lark, n8n, DB, chạy job
 thật, gửi tin, publish tay như Power BI): worker chỉ rà, dựng lệnh và chạy `--dry-run`, coordinator đọc
 output đó, chạy thật, đọc lại đích (hook `dispatch-split-guard` chặn spec hay tin giao worker một lệnh
 ghi Lark/n8n; nó không thấy SQL, curl hay lệnh kích job).
@@ -66,7 +66,7 @@ chỉ sai bước hoặc luật mơ hồ thì ghi kaizen (`ntv-kaizen`); spec th
 **Orca hay subagent native:** việc chỉ đọc (rà, dò dữ liệu, tìm nguyên nhân gốc), ở repo nào cũng
 vậy → subagent `ntv-scout` chạy nền. Việc còn lại kết thúc bằng commit/PR, chạm repo khác, phải sống
 qua phiên, hay user nói "supervised" → worker Orca. Subagent chỉ đọc, không bao giờ sửa: "giao worker" là
-worker Orca, kể cả khi worker là Claude. Lệnh shell ở máy ghép cặp: chạy `orca terminal create --environment <tên>`, không giao worker. Orca không chạy (`orca status --json`) mà việc cần Orca → báo user, không tự làm thay.
+worker Orca, kể cả khi worker là Claude. Lệnh shell ở máy ghép cặp: chạy `node ~/.claude/scripts/paired-exec.cjs --environment <tên> --worktree path:<dir> --command "<lệnh>"` (đủ output), không giao worker. Orca không chạy (`orca status --json`) mà việc cần Orca → báo user, không tự làm thay.
 
 **Manifest — một mục của plan (`stages/plan.md`)** (`CLAUDE.md` § Mutation gate): plan có giao
 worker thì chốt model, worktree ngay trong plan; duyệt plan là duyệt manifest, không hỏi lại.
@@ -114,7 +114,7 @@ các trường của `templates/spec.md`; và yêu cầu:
 - mọi path, con số trỏ được tới nguồn đã đọc; dạng dữ liệu code đọc hay ghi ở hệ ngoài đã kiểm thật
   bằng client của repo, theo cách thử của hệ đó, trước khi giao (không có cách thử thì hỏi user), không ghi nó là giả định; fixture không chứa đường dẫn máy, stack trace hay thời điểm chạy;
 - task viết/sửa test, đổi logic, hay chạm hệ thống ngoài, dữ liệu thật, lịch, quyền: trích `ntv-test`
-  § 1–2; worker chứng minh test mới đỏ trên code chưa sửa và kiểm thực tế trước review, PR ghi lệnh và output; coordinator soát ở bước 7 (Cổng) của bảng § 1.
+  § 1–2; worker chứng minh test mới đỏ trên code chưa sửa, chạy lệnh test chọn theo thay đổi của repo một lần, kiểm thực tế, PR ghi lệnh và output thô (coordinator, CI dựa vào đó); coordinator soát ở bước 7 (Cổng) của bảng § 1.
   Test chặn mặc định side effect ra ngoài (thông báo OS, gửi tin, ghi API); lượt kiểm thật chạy
   trên bản sao state, không bao giờ trên state bản live đọc (`ntv-test` § 2);
 - việc dời, tách, gộp hay bỏ phần đang chạy, cả vòng sửa của nó: liệt kê thứ phải giữ nguyên (bộ lọc,
