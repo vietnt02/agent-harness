@@ -1,25 +1,25 @@
 # Antigravity (`agy`) — Chọn model, spawn worker và gỡ lỗi
 
-`agy` chạy chế độ **CLI** (terminal) trong Orca (Settings → Agents → antigravity: CLI), cả phiên Coordinator mở tay lẫn `worker-start --agent antigravity`. Cấu hình máy, đường dẫn runtime, symlink và hook bridge: `~/.claude/knowledge/orca.md` § Antigravity.
+`agy` chạy chế độ **CLI** (terminal) trong Orca, cả Coordinator lẫn `worker-start --agent antigravity`. Cấu hình máy, runtime, symlink và hook bridge: `~/.claude/knowledge/orca.md` § Antigravity.
 
 ## Điều Coordinator phải biết về runtime
 
 - **Giới hạn lệnh:** lệnh foreground tự cắt ở 600 giây; bước dài hơn phải chạy nền và ghi log.
+- **Chạy nền `watch.sh` và `schedule`:** `run_command` không có `run_in_background`; vòng `watch.sh` chạy nền bằng `WaitMsBeforeAsync: 500` (có thể kèm `NotificationTimeoutSeconds`, không đặt `IsDaemon` vì lệnh tự thoát; `--once` chạy foreground). Dùng `watch.sh` khi chờ trạng thái hệ ngoài (CI, DAG, worker-stall) để khỏi tốn lượt model; dùng `schedule` native cho hẹn giờ một lần hoặc nhắc lặp.
 - **Kênh điều phối:** dùng `orca orchestration` (`stages/build.md` § 3).
-- **Context thực tế nhỏ hơn API gốc:** Argon và Carbon 1M, Hydrogen chưa đo (API 1M), Neon chưa đo. Gần đầy thì `agy` tự nén mà không báo lỗi — chia task nhỏ theo `stages/build.md` § 2.
+- **Context thực tế nhỏ hơn API gốc:** Argon/Carbon 1M, Hydrogen/Neon chưa đo (API 1M). Gần đầy `agy` tự nén không báo lỗi — chia task nhỏ (`stages/build.md` § 2).
 
 ## Chọn model và Spawn Worker
 
 - **Phân vai (`stages/build.md` § 2, `stages/review.md`):**
-  - Builder: `gemini-4-neon` hay `gemini-4-hydrogen` (`--effort high`) theo checklist ở `stages/build.md` § 2 **Chọn model**; Reviewer khi chọn agy (`stages/review.md`): mặc định `gemini-4-hydrogen`, đường nhạy cảm `gemini-4-neon`. `gemini-4-carbon`, `gemini-4-argon` làm builder hay reviewer chỉ khi user chỉ định. Mọi model Gemini chung một quota (`MSYS_NO_PATHCONV=1 agy -p "/usage"`).
-  - Coordinator (khi user mở trực tiếp): `gemini-4-argon` (`--effort high`).
-  - Không dùng model Claude qua `agy`. Luôn ghi kèm tên agent (`agy gemini-4-hydrogen high`) trong manifest, spec và báo cáo.
-- **Truyền đủ `--model` và `--effort`** (`orca orchestration worker-start --agent antigravity --model <slug trần> --effort <mức>`): bỏ trống `--model` sẽ lấy model của Coordinator.
-- **Tra slug và effort:** chạy `agy models` lúc dispatch (`<slug>\t<tên>`). Bỏ đuôi `-low|-medium|-high|-xhigh` ra **slug trần** cho `--model`; các đuôi hiện có của model là các mức `--effort` hợp lệ (`gemini-4-argon`, `gemini-4-carbon`: `low`/`medium`/`high`; `gemini-4-hydrogen`, `gemini-4-neon`: thêm `xhigh`; `gpt-oss-120b`: `medium`). Không truyền slug còn đuôi vào `--model`. Sau spawn, so `launch.effective` với `launch.requested` (`stages/build.md` § 2).
+  - Builder: `gemini-4-neon` hoặc `gemini-4-hydrogen` (`--effort high`, `stages/build.md` § 2); Reviewer: mặc định `gemini-4-hydrogen`, đường nhạy cảm `gemini-4-neon` (`stages/review.md`); `gemini-4-carbon`/`gemini-4-argon` chỉ khi user chỉ định. Mọi model Gemini chung quota (`MSYS_NO_PATHCONV=1 agy -p "/usage"`).
+  - Coordinator (user mở trực tiếp): `gemini-4-argon` (`--effort high`). Không dùng model Claude qua `agy`; luôn ghi tên agent (`agy gemini-4-hydrogen high`) trong manifest, spec, báo cáo.
+- **Truyền đủ `--model` và `--effort`** (`worker-start --agent antigravity --model <slug trần> --effort <mức>`): thiếu `--model` sẽ lấy model của Coordinator.
+- **Tra slug và effort:** chạy `agy models` (`<slug>\t<tên>`), bỏ đuôi `-low|-medium|-high|-xhigh` làm **slug trần** cho `--model`; đuôi của model là `--effort` hợp lệ (`gemini-4-argon`, `gemini-4-carbon`: `low`/`medium`/`high`; `gemini-4-hydrogen`, `gemini-4-neon`: thêm `xhigh`; `gpt-oss-120b`: `medium`). Không truyền slug kèm đuôi. Sau spawn, so `launch.effective` với `launch.requested` (`stages/build.md` § 2).
 
 ## Quyền thực thi và Policy Guardian
 
-- Quyền của worker là quyền Orca đặt cho Antigravity (Settings → Agents → Permissions), ghi ở `~/.claude/knowledge/orca.md`; user chọn, không đổi. Full access chạy `agy --dangerously-skip-permissions`: không cổng hỏi nào, kể cả ghi ngoài workspace, nên phạm vi spec (worktree, file được sửa) và hook bridge là thứ giữ worker trong ranh giới. "Approve for me" chạy `agy --mode auto`; tài khoản không có Auto thì agy in `--mode auto is not available for this account` rồi chạy chế độ thường, theo `toolPermission` trong `settings.json`. Không dùng `proceed-in-sandbox` (không có mạng, lệnh mạng chờ người bấm).
+- Quyền worker theo Orca (Settings → Agents → Permissions, ghi ở `~/.claude/knowledge/orca.md`; user chọn, không đổi). Full access (`--dangerously-skip-permissions`): không cổng hỏi, nên spec (worktree, file được sửa) và hook bridge giữ ranh giới. "Approve for me" (`--mode auto`): tài khoản không có Auto thì in `--mode auto is not available for this account` rồi chạy theo `toolPermission` trong `settings.json`. Không dùng `proceed-in-sandbox` (chặn mạng).
 - **Policy Guardian:** LLM chấm từng lệnh, chặn gửi dữ liệu ra ngoài, cài package lạ, đọc `.env`/SSH key dù user đã duyệt.
 - **Phải nói rõ trong spec — câu chèn sẵn vào `--spec` cho mọi worker `agy`:**
 

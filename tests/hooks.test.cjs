@@ -1857,6 +1857,58 @@ test('watch-guard: no timeout advice when the call already has the longest timeo
   assert.equal(run({ command: w, run_in_background: true, timeout: 7200000 }).status, 0);
 });
 
+test('watch-guard via agy bridge: short WaitMsBeforeAsync runs watch.sh in background; large/omitted still blocks foreground loop', () => {
+  const bridge = path.resolve(__dirname, '..', 'agy', 'claude-hook-bridge.cjs');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wg-agy-'));
+  const loopCmd = '~/.claude/scripts/watch.sh --check "echo done" --ok done --wait running --deadline 5m --every 30';
+  const onceCmd = '~/.claude/scripts/watch.sh --once --check "echo done" --ok done --wait running';
+  const call = (cid, args) => {
+    const r = spawnSync(process.execPath, [bridge, 'PreToolUse'], {
+      input: JSON.stringify({
+        conversationId: cid,
+        cwd: tmp,
+        toolCall: { id: 'toolu_1', name: 'run_command', args },
+      }),
+      encoding: 'utf8',
+      env: { ...process.env, TMPDIR: tmp, TEMP: tmp, TMP: tmp, BRIDGE_FIXTURE: '1' },
+    });
+    assert.equal(r.status, 0, r.stderr);
+    return JSON.parse(r.stdout || '{}');
+  };
+  try {
+    // Background via WaitMsBeforeAsync: 500 (with NotificationTimeoutSeconds, no IsDaemon) passes.
+    assert.equal(call('agy-bg-500', { CommandLine: loopCmd, WaitMsBeforeAsync: 500, NotificationTimeoutSeconds: 360 }).decision, undefined);
+    // snake_case wait_ms_before_async: 500 and WaitMsBeforeAsync: 1000 also count as background.
+    assert.equal(call('agy-bg-snake', { CommandLine: loopCmd, wait_ms_before_async: 500 }).decision, undefined);
+    assert.equal(call('agy-bg-1000', { CommandLine: loopCmd, WaitMsBeforeAsync: 1000 }).decision, undefined);
+    // IsDaemon: true keeps working even with a larger WaitMsBeforeAsync.
+    assert.equal(call('agy-bg-daemon', { CommandLine: loopCmd, IsDaemon: true, WaitMsBeforeAsync: 5000 }).decision, undefined);
+    // Foreground (large WaitMsBeforeAsync, even with NotificationTimeoutSeconds) hard-blocks the loop and rerun.
+    const fgLarge = call('agy-fg-5000', { CommandLine: loopCmd, WaitMsBeforeAsync: 5000, NotificationTimeoutSeconds: 360 });
+    assert.equal(fgLarge.decision, 'deny');
+    assert.match(fgLarge.reason, /WaitMsBeforeAsync: 500 \(background\)/);
+    assert.equal(call('agy-fg-5000', { CommandLine: loopCmd, WaitMsBeforeAsync: 5000 }).decision, 'deny', 'rerun stays blocked');
+    // Omitted, null, empty, false or negative WaitMsBeforeAsync stays foreground (never coerced to 0).
+    for (const [k, badArgs] of [
+      ['omitted', { CommandLine: loopCmd }],
+      ['null', { CommandLine: loopCmd, WaitMsBeforeAsync: null }],
+      ['empty', { CommandLine: loopCmd, WaitMsBeforeAsync: '' }],
+      ['false', { CommandLine: loopCmd, WaitMsBeforeAsync: false }],
+      ['neg', { CommandLine: loopCmd, WaitMsBeforeAsync: -1 }],
+    ]) {
+      assert.equal(call(`agy-fg-${k}`, badArgs).decision, 'deny', `${k} must stay foreground`);
+    }
+    // Foreground --once still passes with large WaitMsBeforeAsync.
+    assert.equal(call('agy-fg-once', { CommandLine: onceCmd, WaitMsBeforeAsync: 5000 }).decision, undefined);
+    // Background manual poll loop with WaitMsBeforeAsync: 500 still gets the watch.sh reminder once.
+    const manualLoop = call('agy-bg-poll', { CommandLine: 'while true; do gh pr checks 1; sleep 30; done', WaitMsBeforeAsync: 500 });
+    assert.equal(manualLoop.decision, 'deny');
+    assert.match(manualLoop.reason, /background loops go through ~\/\.claude\/scripts\/watch\.sh/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 test('push-after-pr-guard: a bare push goes to the branch push remote, then remote.pushDefault, then its remote', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'papg-remote-'));
   const git = (...a) => execFileSync('git', ['-C', tmp, ...a], { encoding: 'utf8' });
