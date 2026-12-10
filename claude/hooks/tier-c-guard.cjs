@@ -294,6 +294,12 @@ function verbsOf(args) {
   const flag = rest.findIndex((a) => a.startsWith('-'));
   return flag < 0 ? rest : rest.slice(0, flag);
 }
+function isMergeCommand(words) {
+  const [cmd, ...args] = words;
+  if (args.some((a) => a === '--help' || a === '-h')) return false;
+  const verbs = verbsOf(args);
+  return (cmd === 'gh' && verbs[0] === 'pr' && verbs[1] === 'merge') || (cmd === 'glab' && verbs[0] === 'mr' && verbs[1] === 'merge');
+}
 function prodWrite(words) {
   let [cmd, ...args] = words;
   if (RUNNERS[cmd]) {
@@ -307,7 +313,7 @@ function prodWrite(words) {
   // `cf schema <command>` prints that command's API schema; it calls nothing.
   if (cmd === 'cf' && verbs[0] === 'schema') return false;
   if (PROD_VERBS[cmd]) return verbs.some((w) => PROD_VERBS[cmd].test(w));
-  return (cmd === 'gh' && verbs[0] === 'pr' && verbs[1] === 'merge') || (cmd === 'glab' && verbs[0] === 'mr' && verbs[1] === 'merge');
+  return isMergeCommand([cmd, ...args]);
 }
 
 // The first production write that runs after another step of the same shell (a `cd`, an assignment
@@ -461,7 +467,7 @@ function latestHuman(records) {
   return { prompt, askAnswered, sinceInterrupt: Infinity };
 }
 
-module.exports = { chainedProdWrite, latestHuman, remoteDockerWrite, READ_INSTEAD, readHint, larkSendText, shownToUser, matchesPlan };
+module.exports = { chainedProdWrite, isMergeCommand, latestHuman, remoteDockerWrite, READ_INSTEAD, readHint, larkSendText, shownToUser, matchesPlan };
 if (require.main !== module) return;
 
 let input = '';

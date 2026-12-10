@@ -25,6 +25,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { execFileSync } = require('child_process');
 const { isApproval } = require('./lib/user-intent.cjs');
 const { NOTE_SECTIONS, overCaps, strayHeadings } = require('./lib/session-note-cap.cjs');
 // How much of an over-cap note a compact shows; the order to Read and rewrite it comes with it.
@@ -117,13 +118,38 @@ function closedNote(own, id, markDir = MARK_DIR) {
   const key = require('crypto').createHash('sha1').update(`${id}\n${files.join('\n')}`).digest('hex');
   const mark = path.join(markDir, key);
   try {
-    if (fs.existsSync(mark)) return [];
     fs.mkdirSync(markDir, { recursive: true });
-    fs.writeFileSync(mark, '');
-  } catch {
+    fs.writeFileSync(mark, '', { flag: 'wx' }); // atomic: a parallel hook that loses the race gets EEXIST
+  } catch (e) {
+    if (e && e.code === 'EEXIST') return []; // reminded already
     // no mark: remind anyway, a second reminder costs less than none
   }
   return files;
+}
+
+const DIRTY_CAP = 20;
+function dirtyRepoNote(cwd) {
+  if (!cwd) return '';
+  try {
+    const git = (dir, args) => execFileSync('git', ['-C', dir, ...args], {
+      encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    const top = git(cwd, ['rev-parse', '--show-toplevel']).trim();
+    if (!top) return '';
+    const lines = git(top, ['status', '--porcelain', '--untracked-files=all'])
+      .split(/\r?\n/)
+      .filter((l) => l.trim().length > 0);
+    if (!lines.length) return '';
+    const shown = lines.slice(0, DIRTY_CAP);
+    if (lines.length > DIRTY_CAP) shown.push(`… (+${lines.length - DIRTY_CAP} more)`);
+    return (
+      `Repo ${top} còn file chưa commit:\n${shown.join('\n')}\n` +
+      'File phiên này tạo ra (output lệnh, file tạm): chuyển sang scratchpad của phiên. ' +
+      'File không rõ của ai: không đụng, ghi một dòng Ngoài phạm vi: cho user.'
+    );
+  } catch {
+    return '';
+  }
 }
 
 function kaizenReminder(files, transcript) {
@@ -174,7 +200,7 @@ function droppedIds(data, root = ROOT) {
   return ids(before).filter((x) => !now.includes(x));
 }
 
-module.exports = { overCapView, readNote, cutLines, closedNote, kaizenReminder, strayNote, droppedIds };
+module.exports = { overCapView, readNote, cutLines, closedNote, kaizenReminder, dirtyRepoNote, strayNote, droppedIds };
 if (require.main !== module) return;
 
 try {
@@ -239,7 +265,10 @@ try {
       );
     }
     const closed = data.hook_event_name === 'PostToolUse' ? closedNote(own, id) : [];
-    if (closed.length) post.push(kaizenReminder(closed, data.transcript_path));
+    if (closed.length) {
+      const dirty = dirtyRepoNote(data.cwd || process.cwd());
+      post.push(dirty ? `${kaizenReminder(closed, data.transcript_path)}\n\n${dirty}` : kaizenReminder(closed, data.transcript_path));
+    }
   }
 
   // A note written in this session whose `session:` line lacks this id is not this session's note:

@@ -46,6 +46,16 @@ test('artifact-lint: a plan or spec missing a heading or field lists it; a full 
   assert.deepEqual(lint.methodNames(PLAN('Playbook: skip: việc nhỏ\nNguyên tắc: không: đổi một giá trị')), []);
 });
 
+test('artifact-lint: Hợp đồng đầu ra changing data requires Phạm vi dòng: in that section', () => {
+  const withOutput = (section) => PLAN(METHOD).replace('## Hợp đồng đầu ra\nkhông đổi hợp đồng', `## Hợp đồng đầu ra\n${section}`);
+  assert.deepEqual(lint.lintPlan(withOutput('- Cột A: mới')), ['Phạm vi dòng:']);
+  assert.deepEqual(lint.lintPlan(withOutput('- Cột A: mới\nPhạm vi dòng:')), ['Phạm vi dòng:'], 'empty Phạm vi dòng: counts as missing');
+  assert.deepEqual(lint.lintPlan(withOutput('- Cột A: mới\nPhạm vi dòng: chỉ các dòng sau 2026-12-01')), []);
+  assert.deepEqual(lint.lintPlan(withOutput('- Cột A: mới').replace('## Goal\ng', '## Goal\ng\nPhạm vi dòng: ở section khác')), ['Phạm vi dòng:'], 'Phạm vi dòng: in another section does not count');
+  assert.deepEqual(lint.lintPlan(withOutput('Không đổi hợp đồng dữ liệu')), []);
+  assert.deepEqual(lint.lintPlan(withOutput('')), [], 'empty Hợp đồng đầu ra section needs no Phạm vi dòng:');
+});
+
 test('rules-budget: a plan set to approved is noted unless its quote answers an ask (or follows one naming the plan); each approval is judged once', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'art-appr-'));
   const M0 = 'Vấn đề: v\nPlaybook: skip: việc nhỏ\nNguyên tắc: không: một giá trị';
