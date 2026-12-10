@@ -14,7 +14,7 @@
           {
             "type": "command",
             "command": "{NODE} {HOME}/.gemini/config/claude-hook-bridge.cjs PreToolUse",
-            "timeout": 15
+            "timeout": 30
           }
         ]
       }
@@ -26,7 +26,7 @@
           {
             "type": "command",
             "command": "{NODE} {HOME}/.gemini/config/claude-hook-bridge.cjs PostToolUse",
-            "timeout": 10
+            "timeout": 30
           }
         ]
       }

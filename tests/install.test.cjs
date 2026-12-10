@@ -458,6 +458,51 @@ test('6. existing .gemini/config/hooks.json with orca-status: claude-bridge adde
   assert.ok(updatedAgyHooks['claude-bridge'], 'claude-bridge not added');
   const preMatcher = (updatedAgyHooks['claude-bridge'].PreToolUse || [])[0]?.matcher || '';
   assert.ok(preMatcher.split('|').includes('ask_question'), `PreToolUse matcher missing ask_question: ${preMatcher}`);
+  assert.strictEqual(updatedAgyHooks['claude-bridge'].PreToolUse[0].hooks[0].timeout, 30);
+  assert.strictEqual(updatedAgyHooks['claude-bridge'].PostToolUse[0].hooks[0].timeout, 30);
+});
+
+test('6b. existing .gemini/config/hooks.json with older claude-bridge: upgraded in place, backed up, orca-status preserved', (t) => {
+  const home = makeTempHome();
+  t.after(() => cleanupTempHome(home));
+
+  const agyDir = path.join(home, '.gemini', 'config');
+  fs.mkdirSync(agyDir, { recursive: true });
+  const agyHooksPath = path.join(agyDir, 'hooks.json');
+  const originalOrcaStatus = { enabled: true, meta: { id: 456 } };
+  const oldBridge = {
+    PreToolUse: [
+      {
+        matcher: 'read_file|run_command',
+        hooks: [{ type: 'command', command: 'node /old/claude-hook-bridge.cjs PreToolUse', timeout: 15 }],
+      },
+    ],
+    PostToolUse: [
+      {
+        matcher: 'run_command',
+        hooks: [{ type: 'command', command: 'node /old/claude-hook-bridge.cjs PostToolUse', timeout: 10 }],
+      },
+    ],
+  };
+  fs.writeFileSync(agyHooksPath, JSON.stringify({ 'orca-status': originalOrcaStatus, 'claude-bridge': oldBridge }, null, 2) + '\n', 'utf8');
+
+  const res = runInstall(home);
+  assert.strictEqual(res.status, 0, `install failed: ${res.stderr}`);
+  assert.match(res.stdout, /đã cập nhật claude-bridge/);
+
+  const updated = JSON.parse(fs.readFileSync(agyHooksPath, 'utf8'));
+  assert.deepStrictEqual(updated['orca-status'], originalOrcaStatus, 'orca-status must be preserved');
+  const preGroup = updated['claude-bridge'].PreToolUse[0];
+  assert.ok(preGroup.matcher.split('|').includes('ask_question'), `upgraded matcher missing ask_question: ${preGroup.matcher}`);
+  assert.strictEqual(preGroup.hooks[0].timeout, 30);
+  assert.strictEqual(updated['claude-bridge'].PostToolUse[0].hooks[0].timeout, 30);
+
+  const backupsDir = path.join(home, '.claude', 'backups');
+  const backupEntries = fs.readdirSync(backupsDir).filter((d) => d.startsWith('harness-install-'));
+  assert.ok(backupEntries.length >= 1, 'backup directory should exist after updating claude-bridge');
+  const backedUpHooks = path.join(backupsDir, backupEntries[0], '.gemini', 'config', 'hooks.json');
+  assert.ok(fs.existsSync(backedUpHooks), `backed up hooks.json missing: ${backedUpHooks}`);
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(backedUpHooks, 'utf8'))['claude-bridge'], oldBridge);
 });
 
 // The hooks of the shared settings, one per (event, matcher, command).

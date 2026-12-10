@@ -396,9 +396,10 @@ function main() {
 
     const sharedBridge = sharedAgyObj['claude-bridge'];
 
-    if (!('claude-bridge' in currentAgyHooks)) {
+    if (!('claude-bridge' in currentAgyHooks) || !deepEqual(currentAgyHooks['claude-bridge'], sharedBridge)) {
+      const existed = 'claude-bridge' in currentAgyHooks;
       currentAgyHooks['claude-bridge'] = sharedBridge;
-      agyStatus = 'đã thêm claude-bridge';
+      agyStatus = existed ? 'đã cập nhật claude-bridge' : 'đã thêm claude-bridge';
       if (!dryRun) {
         if (agyFileExisted) {
           const agyBackupTarget = path.join(backupDir, '.gemini', 'config', 'hooks.json');
@@ -409,12 +410,7 @@ function main() {
         fs.writeFileSync(agyHooksPath, JSON.stringify(currentAgyHooks, null, 2) + '\n', 'utf8');
       }
     } else {
-      if (deepEqual(currentAgyHooks['claude-bridge'], sharedBridge)) {
-        agyStatus = 'đã có và giống hệt (bỏ qua)';
-      } else {
-        console.log(`Thông báo: khoá claude-bridge trong ${agyHooksPath} khác cấu hình shared, giữ nguyên cấu hình hiện tại.`);
-        agyStatus = 'khác biệt (giữ nguyên, không ghi đè)';
-      }
+      agyStatus = 'đã có và giống hệt (bỏ qua)';
     }
   }
 
