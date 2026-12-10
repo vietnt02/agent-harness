@@ -216,7 +216,7 @@ test('dispatch-split-guard: a worker spec missing a template field is noted, cod
 
 test('agy bridge: every turn-guard export it destructures exists', () => {
   const bridge = fs.readFileSync(path.join(REPO, 'agy', 'claude-hook-bridge.cjs'), 'utf8');
-  const m = bridge.match(/const \{([^}]+)\} = require\(path\.join\(HOOKS_DIR, 'turn-guard\.cjs'\)\)/);
+  const m = bridge.match(/const \{([^}]+)\} = require\((?:path\.join\(HOOKS_DIR,\s*|localHook\()'turn-guard\.cjs'\)\)/);
   assert.ok(m, 'the bridge reads turn-guard');
   const exported = require('../claude/hooks/turn-guard.cjs');
   assert.deepEqual(m[1].split(',').map((s) => s.trim()).filter((n) => typeof exported[n] !== 'function'), []);
@@ -230,7 +230,7 @@ test('agy bridge Stop: an agy coordinator report lacking fields is noted once a 
     const tmp = path.join(home, 'tmp');
     fs.mkdirSync(tmp, { recursive: true });
     const run = Math.random().toString(36).slice(2, 8);
-    const stop = (first, step, reply) => {
+    const stop = (first, step, reply, extra = {}) => {
       const dir = path.join(home, `conv-${first.length}`);
       fs.mkdirSync(dir, { recursive: true });
       const t = path.join(dir, 'transcript.jsonl');
@@ -238,13 +238,14 @@ test('agy bridge Stop: an agy coordinator report lacking fields is noted once a 
       for (let i = 1; i <= step; i += 2) recs.push({ type: 'PLANNER_RESPONSE', step_index: i, content: reply });
       fs.writeFileSync(t, recs.map((r) => JSON.stringify(r)).join('\n') + '\n');
       const r = spawnSync(process.execPath, [path.join(REPO, 'agy', 'claude-hook-bridge.cjs'), 'Stop'], {
-        input: JSON.stringify({ transcriptPath: t, conversationId: `c${first.length}-${run}`, terminationReason: 'NO_TOOL_CALL' }),
+        input: JSON.stringify({ transcriptPath: t, conversationId: `c${first.length}-${run}`, terminationReason: 'NO_TOOL_CALL', ...extra }),
         encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home, TMPDIR: tmp, TEMP: tmp, TMP: tmp } });
       return r.stdout;
     };
     const report = '# Xong\n\n**Antigravity đã làm:** sửa a.py, test xanh.';
     assert.match(stop('sửa lỗi a.py giúp', 1, report), /report lacks `Ngoài phạm vi:` and `CHƯA kiểm:`/);
-    assert.doesNotMatch(stop('sửa lỗi a.py giúp', 3, report), /report lacks/, 'once a session, not on every reply');
+    assert.doesNotMatch(stop('sửa lỗi a.py giúp', 3, report, { continuationActive: true }), /report lacks/, 'continuationActive skips reportGap');
+    assert.match(stop('sửa lỗi a.py giúp', 5, report, { continuationActive: false }), /report lacks `Ngoài phạm vi:` and `CHƯA kiểm:`/, 'new report turn checks reportGap again');
     const pointer = 'The full prompt was saved to "C:\\Users\\x\\AppData\\Local\\Temp\\orca-antigravity-prompts\\prompt-1796380501469-2d85c4aafd09.md". Read it.';
     assert.doesNotMatch(stop(pointer, 1, report), /report lacks/, 'a worker whose spec Orca saved to a file');
     // Newer Orca starts a worker with one line pointing to its brief (seen on a live probe worker).

@@ -456,6 +456,8 @@ test('6. existing .gemini/config/hooks.json with orca-status: claude-bridge adde
   const updatedAgyHooks = JSON.parse(fs.readFileSync(agyHooksPath, 'utf8'));
   assert.deepStrictEqual(updatedAgyHooks['orca-status'], originalOrcaStatus, 'orca-status modified');
   assert.ok(updatedAgyHooks['claude-bridge'], 'claude-bridge not added');
+  const preMatcher = (updatedAgyHooks['claude-bridge'].PreToolUse || [])[0]?.matcher || '';
+  assert.ok(preMatcher.split('|').includes('ask_question'), `PreToolUse matcher missing ask_question: ${preMatcher}`);
 });
 
 // The hooks of the shared settings, one per (event, matcher, command).
