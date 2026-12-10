@@ -316,15 +316,13 @@ function prodWrite(words) {
   return isMergeCommand([cmd, ...args]);
 }
 
-// PowerShell env assignment (`$env:VAR=val`, `$env:VAR = val`, `$env:VAR = gh auth token ...`,
-// `$env:VAR = $(...)`, or `$env:VAR = (...)` whose parenthesized RHS lands in the next child scope).
-function psEnvAssign(raw) {
-  if (!raw.length) return null;
-  if (raw.length === 1 && /^\$env:\w+=/i.test(raw[0])) return { rhs: [], openParen: false };
-  if (/^\$env:\w+$/i.test(raw[0]) && raw[1] === '=') {
-    return { rhs: raw.slice(2), openParen: raw.length === 2 };
-  }
-  return null;
+// The words a PowerShell `$env:VAR = …` assignment runs or sets (`$env:VAR=x`, `$env:VAR = gh auth
+// token`), or null when the command is none.
+function psEnvValue(raw) {
+  const m = /^\$env:\w+(=?)([\s\S]*)$/i.exec(raw[0] || '');
+  if (!m) return null;
+  if (m[1]) return m[2] ? [m[2], ...raw.slice(1)] : raw.slice(1);
+  return raw[1] === '=' ? raw.slice(2) : null;
 }
 
 // The first production write that runs after another step of the same shell (a `cd`/`Set-Location`,
@@ -333,7 +331,8 @@ function psEnvAssign(raw) {
 // its text; null when each one runs alone. A second production write counts the first as a step.
 // Each `(…)` / `$(…)` is read the same way on its own.
 function chainedProdWrite(command) {
-  const all = commands(command);
+  // PowerShell's `$env:X = (gh auth token)` runs its value as `$(…)` does.
+  const all = commands(String(command || '').replace(/(\$env:\w+)\s*=\s*\(/gi, '$1=$$('));
   const scopes = [...new Set(all.map((r) => String(r.scope)))];
   for (const scope of scopes) {
     const hit = scanScope(all, scope);
@@ -345,7 +344,6 @@ function scanScope(all, scope) {
   let before = false;
   let pending = false; // a direct child `$(…)` / `(…)` not yet known to feed the next command
   let pendingProd = false; // whether that child scope itself ran a prodWrite
-  let envOpenParen = false; // previous command in this scope was `$env:VAR =` awaiting a `(...)` RHS
   for (const raw of all) {
     const sc = String(raw.scope);
     if (sc !== scope) {
@@ -355,26 +353,11 @@ function scanScope(all, scope) {
       }
       continue;
     }
-    const words = program(raw);
-    if (pending) {
-      const feedsThis = raw.some((w) => /\$\(|`/.test(w));
-      const feedsPrevEnv = envOpenParen && !pendingProd;
-      if (pendingProd || (!feedsThis && !feedsPrevEnv)) before = true;
-    }
+    const value = psEnvValue(raw);
+    const words = program(value || raw);
+    if (pending && (pendingProd || !raw.some((w) => /\$\(|`/.test(w)))) before = true;
     pending = false;
     pendingProd = false;
-    envOpenParen = false;
-    const psEnv = psEnvAssign(raw);
-    if (psEnv) {
-      const rhsWords = program(psEnv.rhs);
-      if (rhsWords.length && prodWrite(rhsWords)) {
-        if (before) return rhsWords.join(' ');
-        before = true;
-        continue;
-      }
-      envOpenParen = psEnv.openParen;
-      continue;
-    }
     const script = innerScript(words);
     if (script !== null) {
       const inner = chainedProdWrite(script);
@@ -388,7 +371,7 @@ function scanScope(all, scope) {
       before = true;
       continue;
     }
-    if (!words.length || assignments(raw) || ['cd', 'pushd', 'set', 'export', 'true', ':'].includes(words[0]) || /^set-location$/i.test(words[0])) continue;
+    if (value || !words.length || assignments(raw) || ['cd', 'pushd', 'set', 'export', 'true', ':'].includes(words[0]) || /^set-location$/i.test(words[0])) continue;
     before = true;
   }
   return null;
