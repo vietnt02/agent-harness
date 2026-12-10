@@ -187,14 +187,14 @@ function installSkillSymlink(src, target, homeDir, backupDir, dryRun) {
 
 // A skill is a folder holding SKILL.md. git keeps a removed skill's folder when an ignored file stays in
 // it (macOS .DS_Store), so such a folder is not linked, and a link already pointing at one is removed.
-function installSkills(skillsDir, homeDir, backupDir, dryRun) {
+function installSkills(skillsDir, homeDir, backupDir, dryRun, targetDir = path.join(homeDir, '.claude', 'skills')) {
   if (!fs.existsSync(skillsDir)) return;
   const isSkill = (dir) => fs.existsSync(path.join(dir, 'SKILL.md'));
   const names = fs.readdirSync(skillsDir, { withFileTypes: true })
     .filter((ent) => ent.isDirectory() && isSkill(path.join(skillsDir, ent.name)))
     .map((ent) => ent.name)
     .sort();
-  const installed = path.join(homeDir, '.claude', 'skills');
+  const installed = targetDir;
   let links = [];
   try { links = fs.readdirSync(installed, { withFileTypes: true }).filter((ent) => ent.isSymbolicLink()); } catch (_) { /* none yet */ }
   for (const ent of links) {
@@ -285,6 +285,15 @@ function main() {
     const target = path.join(homeDir, '.gemini', 'config', relAgy);
     installFileSymlink(src, target, homeDir, backupDir, dryRun);
   }
+
+  // 3b. Cài symlink claude skills sang agy (~/.gemini/config/skills)
+  installSkills(
+    path.join(repoDir, 'claude', 'skills'),
+    homeDir,
+    backupDir,
+    dryRun,
+    path.join(homeDir, '.gemini', 'config', 'skills')
+  );
 
   // 4. Copy each user's own rules from templates/rules-mine/*.md -> ~/.claude/rules/mine/, never over one that exists,
   //    before porting them to ~/.gemini/config/rules/mine-*.md for agy.

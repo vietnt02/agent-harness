@@ -47,3 +47,14 @@ File cấu hình toàn cục (`< 24 KB`) nạp ở mọi phiên Antigravity (`ag
 Chọn tài khoản theo đường dẫn của repository (bảng trong `rules/mine-identities.md`), **không bao giờ** dựa vào tài khoản đang sẵn trong shell; dịch vụ không có dòng nào trong bảng thì hỏi bạn.
 
 - **GitHub (`gh`)**: Mọi thao tác ghi (PR, issue, comment, merge) gắn tiền tố `GH_TOKEN=$(gh auth token --user <acct>)`. **Tuyệt đối không chạy `gh auth switch`** vì làm đổi trạng thái toàn cục của các phiên chạy song song.
+
+## 6. Dùng skill `ntv-*` & `pstack` trên Antigravity
+
+Các skill `ntv-*` trong `~/.gemini/config/skills/` được nối trực tiếp từ nguồn `claude/skills/` của `agent-harness` nên vẫn dùng thuật ngữ của Claude Code. Khi chạy trên Antigravity (`agy`), áp dụng bảng quy chiếu sau:
+
+- **Tài liệu & báo cáo**: `CLAUDE.md` → `~/.gemini/config/AGENTS.md`; `rules/mine/*` → `~/.gemini/config/rules/mine-*.md`; nhãn `**Claude đã làm:**` → `**Antigravity đã làm:**` (khớp `rules/communication-style.md` và `turn-guard`).
+- **Tên công cụ**: `Read` → `read_file`, `Write` → `write_file`, `Edit` → `edit_file`, `Bash` → `run_command`, `AskUserQuestion` → `ask_question`.
+- **File plan & session ID**: ghi plan vào `~/.claude/plans/<cwd-slug>/<yymmdd>-<topic>.md` (`<cwd-slug>` thay mọi ký tự ngoài `[A-Za-z0-9]` trong đường dẫn cwd bằng `-`) với `session: <Conversation ID>` từ `<user_information>` để hook bridge (`tier-c-guard`, `merge-test-strategy`, `rules-budget`, `turn-guard`) nhận diện đúng plan đã duyệt.
+- **`pstack` (lớp phương pháp)**: không cài plugin `pstack` riêng cho `agy`; tra thư mục cache của Claude bằng `node ~/.claude/scripts/pstack-path.cjs` rồi dùng `read_file` đọc trực tiếp file playbook/principle theo `ntv-autopilot/method.md` (giữ toàn bộ Overrides của `method.md`, không nạp `poteto-mode/SKILL.md`, không chạy `setup-pstack`).
+- **Subagent rà chỉ đọc (`ntv-scout`)**: `agy` không nạp `~/.claude/agents/ntv-scout.md`. Đọc code/file trong workspace không cần shell hay mạng → `invoke_subagent` `research`; cần chạy lệnh đọc (`git`, `gh`, `glab`, `orca`, CLI đọc hệ thống) → `define_subagent` hoặc `invoke_subagent` `self` kèm quy tắc chỉ đọc trong `~/.claude/agents/ntv-scout.md`.
+- **Transcript (`ntv-kaizen`)**: đọc `<appDataDir>/brain/<conversationId>/.system_generated/logs/transcript.jsonl` (mở rộng dòng bị cắt từ `transcript_full.jsonl`) thay vì `~/.claude/projects/.../*.jsonl`.

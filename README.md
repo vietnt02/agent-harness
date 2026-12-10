@@ -55,7 +55,7 @@ Harness không đụng:
 ## Cập nhật
 
 - Khi repo có thay đổi nội dung file: chỉ cần chạy `git pull`. Do các file được liên kết bằng symlink nên các thay đổi sẽ có hiệu lực ngay lập tức.
-- Khi repo có thêm file mới hoặc thư mục skill mới: chạy lại `./install.sh` (trên Windows: `node install.cjs`) để tạo symlink cho các item mới.
+- Khi repo có thêm file mới hoặc thư mục skill mới: chạy lại `./install.sh` (trên Windows: `node install.cjs`) để tạo symlink cho các item mới (skill `ntv-*` được nối vào cả `~/.claude/skills/` và `~/.gemini/config/skills/`).
 - Khi sửa `claude/rules/agent-harness/communication-style.md` hoặc `~/.claude/rules/mine/*.md`: chạy lại `./install.sh` (trên Windows: `node install.cjs`) để bộ cài bơm bản cập nhật sang `~/.gemini/config/rules/` cho `agy`.
 
 ## Gỡ bỏ / Khôi phục
@@ -107,7 +107,7 @@ Khi thay, script làm gì trên từng hệ:
 ### Máy mới: các bước agy phải làm tay
 
 Bộ cài không làm được các bước dưới; thiếu bước nào thì worker agy không chạy được khi không có người:
-- [ ] Skill Orca cho agy: `orca skills install --skill orca-cli --skill orchestration`, rồi kiểm `~/.gemini/config/skills/` có `orchestration` và `orca-cli`.
+- [ ] Skill Orca cho agy: `orca skills install --skill orca-cli --skill orchestration`, rồi kiểm `~/.gemini/config/skills/` có `orchestration` và `orca-cli` (các skill `ntv-*` do bộ cài nối sẵn từ `claude/skills/`; không cài plugin `pstack` vào `agy`, `agy` đọc chung cache của Claude qua `~/.claude/scripts/pstack-path.cjs`).
 - [ ] Hook trạng thái Orca cho agy: `orca agent hooks on`, rồi `orca agent hooks status` báo antigravity đã cài và `~/.gemini/config/hooks.json` có khối `orca-status`.
 - [ ] Trong `~/.gemini/antigravity-cli/settings.json`, đặt `toolPermission: "always-proceed"` và `artifactReviewPolicy: "always-proceed"`; thiếu khoá sau thì plan của worker chờ người duyệt.
 - [ ] Ca umbrella của `agy/bridge-fixtures/run.cjs` cần `~/.gemini/config/bridge-fixtures/local.json` chứa `{"napHook": "<đường dẫn>"}`.
