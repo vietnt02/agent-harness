@@ -1075,6 +1075,23 @@ test('watch.sh: a space-separated --ok/--wait list is refused at once; a comma-s
   assert.doesNotMatch(listed.stderr + listed.stdout, /comma-separated|UNEXPECTED/);
 });
 
+test('watch.sh: --once creates a mark file accepted by the follow-up loop (including on Git Bash without shasum)', { skip: spawnSync(BASH, ['--version']).status !== 0 && 'no bash' }, () => {
+  const cwd = path.join(__dirname, '..', 'claude', 'scripts');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'watch-mark-'));
+  const env = { ...process.env, TMPDIR: tmp };
+  try {
+    const once = spawnSync(BASH, ['watch.sh', '--once', '--check', 'echo done', '--ok', 'done', '--wait', 'running'], { encoding: 'utf8', cwd, env });
+    assert.equal(once.status, 0, once.stderr + once.stdout);
+    assert.equal(once.stderr, '', 'no missing-command warning on stderr');
+    const loop = spawnSync(BASH, ['watch.sh', '--check', 'echo done', '--ok', 'done', '--wait', 'running', '--deadline', '1m', '--every', '5'], { encoding: 'utf8', cwd, env });
+    assert.equal(loop.status, 0, loop.stderr + loop.stdout);
+    assert.match(loop.stdout, /WATCH DONE/);
+    assert.equal(loop.stderr, '');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 test('heavy-reminder: a heavy command gets one reminder a session; wrapped, light and quoted ones get none', () => {
   const bash = (command, session) => context(hook('heavy-reminder.cjs', { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, session_id: session }));
   const s1 = sid('heavy');
