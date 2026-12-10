@@ -13,7 +13,7 @@ whole absence.
    block goes in too, under the headings of `templates/plan.md`:
    - **Goal**: one or two lines.
    - **Hợp đồng đầu ra**: what others will read that the block makes or changes (table, column, Base
-     field, API), type and source each, and `Phạm vi dòng:` (entity, filter, from when, per which
+     field, API, mockup), type and source each, and `Phạm vi dòng:` (entity, filter, from when, per which
      decision), settled by the user's yes; reference code is never the
      spec; else "không đổi hợp đồng". A build for a worker adds its design to `file:dòng` and the tests
      that must fail first.
@@ -42,7 +42,7 @@ whole absence.
      done at its layer. A point no copy can check gets a real check before merge, the system's recorded
      way to test it, else a question to the user before the gate; never "check after deploy".
    - **Prerequisites**: everything a listed action needs that the run cannot obtain alone (a
-     login, token, permission, secret's presence, quota (a line per worker or subagent), free port, file at
+     login, token, permission, secret's presence, quota or credit (a line per worker), free port, file at
      an agreed path), each with its read-only check and today's result. One not ready is an open
      question naming what makes it ready (where the user puts it, what frees it, when it resets)
      until its check passes: a step the user does at the machine (a login, a popup) is done and

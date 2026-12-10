@@ -24,7 +24,7 @@ Chỉ coordinator nói chuyện với user; worker chỉ hỏi coordinator (`ask
 |---|---|---|
 | Một mạch, còn cần phán đoán về ý user | Coordinator (§ 7) | Agent độc lập (`stages/review.md`) |
 | Nhiều mạch độc lập | Coordinator làm mạch còn cần phán đoán; worker làm song song các mạch thiết kế đã quyết hết | Agent độc lập, không phải tác giả |
-| Việc cơ học (sweep, nhiều file giống nhau) | Worker | Agent độc lập |
+| Việc cơ học (sweep nhiều file) trừ việc nhỏ | Worker | Agent độc lập |
 | Đọc, rà nhiều nơi | Subagent `ntv-scout` chạy nền | — |
 
 Luôn là coordinator: sửa chữ Claude Code tự nạp (`~/.claude` và repo nguồn của nó, `.claude/`, rule agent
@@ -66,7 +66,7 @@ chỉ sai bước hoặc luật mơ hồ thì ghi kaizen (`ntv-kaizen`); spec th
 **Orca hay subagent native:** việc chỉ đọc (rà, dò dữ liệu, tìm nguyên nhân gốc), ở repo nào cũng
 vậy → subagent `ntv-scout` chạy nền. Việc còn lại kết thúc bằng commit/PR, chạm repo khác, phải sống
 qua phiên, hay user nói "supervised" → worker Orca. Subagent chỉ đọc, không bao giờ sửa: "giao worker" là
-worker Orca, kể cả khi worker là Claude. Lệnh shell ở máy ghép cặp: chạy `node ~/.claude/scripts/paired-exec.cjs --environment <tên> --worktree path:<dir> --command "<lệnh>"` (đọc đủ output), không giao worker. Orca không chạy (`orca status --json`) mà việc cần Orca → báo user, không tự làm thay.
+worker Orca, kể cả khi worker là Claude. Lệnh shell ở máy ghép cặp: chạy `node ~/.claude/scripts/paired-exec.cjs --environment <tên> --worktree path:<dir> --command "<lệnh>"` (đủ output), không giao worker. Orca không chạy (`orca status --json`) mà việc cần Orca → báo user, không tự làm thay.
 
 **Manifest — một mục của plan (`stages/plan.md`)** (`CLAUDE.md` § Mutation gate): plan có giao
 worker thì chốt model, worktree ngay trong plan; duyệt plan là duyệt manifest, không hỏi lại.

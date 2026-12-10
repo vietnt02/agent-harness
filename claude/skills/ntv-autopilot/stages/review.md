@@ -12,16 +12,16 @@ liệu người khác đọc, BI, hay worker làm UI → có reviewer trước k
   trên worktree của tác giả. User còn chỉnh: chưa giao, một lượt khi user chốt.
 - **Một worker độc lập mỗi PR** (gộp review và nghiệm thu): worker build → reviewer đọc diff, coordinator
   (không phải tác giả) chạy các bước nghiệm thu; coordinator build → một worker vừa đọc diff vừa chạy
-  nghiệm thu. Giao ngay khi builder push, song song lượt test của builder; gom finding và lỗi test một
-  lần sửa trước ready.
+  nghiệm thu. Giao khi builder push bản đầu (draft), song song test của builder; gom finding và lỗi
+  test một lần sửa; vòng 2 xong trước ready.
 - **Model theo mức và quota lúc giao, không bắt buộc khác dòng với tác giả:** mặc định agy
   `gemini-4-hydrogen` hay Codex `gpt-6.1-terra`; đường nhạy cảm, xét theo thứ diff đổi (cách tính hay ghi
   tiền, quyền truy cập, dữ liệu riêng tư, migration, tin gửi khách, SQL ghi dữ liệu người khác đọc; chỉ
   đổi phạm vi đọc của một job tiền là mức thường) agy `gemini-4-neon`, hết quota thì Codex terra;
   `gpt-sol` không dùng; cả hai còn quota → agy. Không model nào còn quota → hỏi user (`stages/build.md` § 2). Cài chưa: `orca agent installed`. Đọc quota: agy
-  `MSYS_NO_PATHCONV=1 agy -p "/usage"` (dòng `Gemini Models`); Codex `rate_limits` (`primary` 5 giờ và `secondary` tuần: `used_percent`, `resets_at`)
+  `MSYS_NO_PATHCONV=1 agy -p "/usage"` (dòng `Gemini Models`); Codex `rate_limits` (`primary`, `secondary`: cả hai `used_percent` dưới 100)
   ở log phiên mới nhất dưới `~/.codex/sessions/`; không đọc được thì giao, hết quota thì chuyển model kế.
-  Đổi theo quota làm luôn, ghi vào report. Effort high ở mọi model, mọi vòng.
+  Đổi theo quota: làm, báo. Effort high ở mọi model, mọi vòng.
 - **Chữ Claude Code tự nạp** ở `agent-harness`: `CLAUDE.md`, `rules/`, skill, câu
   nhắc hook gửi agent, dù ai viết: reviewer là Claude subagent `general-purpose` context mới, effort high —
   chỉ Claude đọc nó như agent. Code harness (hook, script, test) theo mức trên; PR có cả hai thì tách thành hai PR. Review hook:
