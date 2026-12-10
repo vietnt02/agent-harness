@@ -4,7 +4,7 @@
 CSS; doc vận hành theo mục Docs), không phải chữ Claude Code nạp hay đường nhạy cảm, có bằng chứng đúng tầng (UI: ảnh;
 logic: test đỏ rồi xanh), ghi ở report; diff logic của worker từ 30 dòng (trừ test, doc,
 lockfile), dưới mức đó coordinator chấm vì không phải tác giả; hoặc task chạm tiền, thư gửi khách, dữ
-liệu người khác đọc, BI, hay worker làm UI → có reviewer trước khi merge.
+liệu người khác đọc, BI, hay worker làm UI → có reviewer trước khi merge. Việc nhỏ (`SKILL.md`) không có reviewer.
 
 - **Độc lập là bắt buộc:** context mới, không phải phiên của tác giả hay fork của nó; nhận diff, Scope,
   mục Nghiệm thu và các câu hỏi cố định, không nhận hội thoại, lập luận hay báo cáo của tác giả; brief
@@ -12,15 +12,15 @@ liệu người khác đọc, BI, hay worker làm UI → có reviewer trước k
   trên worktree của tác giả. User còn chỉnh: chưa giao, một lượt khi user chốt.
 - **Một worker độc lập mỗi PR** (gộp review và nghiệm thu): worker build → reviewer đọc diff, coordinator
   (không phải tác giả) chạy các bước nghiệm thu; coordinator build → một worker vừa đọc diff vừa chạy
-  nghiệm thu.
+  nghiệm thu. Giao ngay khi builder push, song song lượt test của builder; gom finding và lỗi test một
+  lần sửa trước ready.
 - **Model theo mức và quota lúc giao, không bắt buộc khác dòng với tác giả:** mặc định agy
   `gemini-4-hydrogen` hay Codex `gpt-6.1-terra`; đường nhạy cảm, xét theo thứ diff đổi (cách tính hay ghi
   tiền, quyền truy cập, dữ liệu riêng tư, migration, tin gửi khách, SQL ghi dữ liệu người khác đọc; chỉ
   đổi phạm vi đọc của một job tiền là mức thường) agy `gemini-4-neon`, hết quota thì Codex terra;
   `gpt-sol` không dùng; cả hai còn quota → agy. Không model nào còn quota → hỏi user (`stages/build.md` § 2). Cài chưa: `orca agent installed`. Đọc quota: agy
-  `MSYS_NO_PATHCONV=1 agy -p "/usage"` (dòng `Gemini Models`; biến giữ `/usage` khỏi Git Bash); Codex `rate_limits` (`primary` 5 giờ và `secondary` tuần: `used_percent`, `resets_at`)
-  ở log phiên mới nhất dưới `~/.codex/sessions/` (mỗi cửa sổ `used_percent` dưới 100 là còn
-  quota); không đọc được thì giao, hết quota thì chuyển model kế.
+  `MSYS_NO_PATHCONV=1 agy -p "/usage"` (dòng `Gemini Models`); Codex `rate_limits` (`primary` 5 giờ và `secondary` tuần: `used_percent`, `resets_at`)
+  ở log phiên mới nhất dưới `~/.codex/sessions/`; không đọc được thì giao, hết quota thì chuyển model kế.
   Đổi theo quota làm luôn, ghi vào report. Effort high ở mọi model, mọi vòng.
 - **Chữ Claude Code tự nạp** ở `agent-harness`: `CLAUDE.md`, `rules/`, skill, câu
   nhắc hook gửi agent, dù ai viết: reviewer là Claude subagent `general-purpose` context mới, effort high —
@@ -39,9 +39,8 @@ chỗ đó không, chỗ nào khác cùng lỗi (`principle-fix-root-causes`). S
 thô và `file:dòng`; finding coordinator tự gửi worker cũng dẫn `file:dòng` cả nơi sinh lẫn nơi đọc
 giá trị, hoặc kèm một ca chạy thật. Phạm vi reviewer cố định (user chốt): diff, các câu hỏi trên và
 bằng chứng; vòng 1 là lượt duy nhất đọc cả diff và báo mọi thứ thấy, không lọc theo mức độ trừ khi user
-yêu cầu; kiểm lại lần đỏ của test mới trên code chưa sửa, đo một lượt chạy thật trên bản sao state
-(`ntv-test` § 2); vòng 2 là reviewer mới cùng mức model (`worker-start`, không gửi vào reviewer cũ: lượt
-dùng lại gửi lại cả hội thoại vòng 1 và dễ xác nhận chính finding của nó), nhận danh sách finding và bản
+yêu cầu; chỉ chạy lần đỏ của test mới trên code chưa sửa, không chạy lại bộ test builder đã dán
+output (CI chạy nó); vòng 2 là reviewer mới cùng mức model (`worker-start`, không gửi vào reviewer cũ: `lessons.md`), nhận danh sách finding và bản
 sửa, không nhận lập luận vòng 1; bản sửa do worker viết, dưới 30 dòng, ngoài đường nhạy cảm thì coordinator
 tự kiểm vòng 2.
 Vòng 2 chỉ đọc bản sửa (diff từ SHA vòng 1 tới SHA mới, cộng chỗ đọc hay ghi giá trị

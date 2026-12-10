@@ -29,6 +29,10 @@ next one starts from. An ordinary block starts at `stages/plan.md`; `stages/fram
   updating pstack: `adapters/pstack.md`.
 - Rules born from what broke, each with its mechanism: `lessons.md`; read it before the first
   manifest or spec of a session.
+- **Small work** (a rename, an existing value or field carried through the layers, a find & replace; no new
+  branch, no new computation): Claude does it in this session (repo code, not text Claude Code loads), reading no `stages/*`: a short plan (Goal,
+  Hợp đồng đầu ra with `Phạm vi dòng:`, Actions, Done when) and its gate; no worker, no reviewer, even
+  when it writes data others read; merge on a real run on real data, branch and main, plus CI.
 - A question or read-only work opens no plan: answer it; recommending a design or a fix in the answer
   still takes the Method reads of `stages/plan.md` step 3 first. A question about the system that needs more
   than one read goes to an `ntv-scout` subagent (`stages/build.md` § 1).
