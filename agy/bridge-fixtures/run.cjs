@@ -953,6 +953,23 @@ if (NAP && fs.existsSync(NAP)) {
     ok ? '' : `bg500=${bg500.decision}, bgDaemon=${bgDaemon.decision}, fg5000=${fg5000.decision}:${fg5000.reason.slice(0, 80)}, fgOmitted=${fgOmitted.decision}, fgOnce=${fgOnce.decision}`);
 }
 
+// Part B.8: missing-tool-guard on agy: a common tool this machine lacks is denied once (direct and worker).
+{
+  const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
+  const bin = fs.mkdtempSync(path.join(root, 'bin-')); // PATH of the run: no listed tool in it
+  const noPath = Object.fromEntries(Object.keys(process.env).filter((k) => /^path$/i.test(k)).map((k) => [k, bin]));
+  const runTool = (mode, worker, command, convo = conversation(mode, worker)) => ({ convo, r: bridgeFull(
+    payload(mode, convo, { id: 'toolu_m', name: 'run_command', args: { CommandLine: command, Cwd: ws } }), tmp, 'PreToolUse', noPath) });
+  const direct = runTool('cli', false, 'gtimeout 5 ls || true');
+  const again = runTool('cli', false, 'gtimeout 5 ls || true', direct.convo);
+  const worker = runTool('chat', true, 'gtimeout 5 ls || true');
+  const other = runTool('cli', false, 'gtimeout 5 ls || ls');
+  const ok = direct.r.decision === 'deny' && /`gtimeout` is not installed/.test(direct.r.reason) &&
+    again.r.decision === 'allow' && worker.r.decision === 'deny' && other.r.decision === 'allow';
+  report(ok, 'missing-tool-guard: denies a tool this machine lacks once, for a worker too; allows one with a fallback',
+    ok ? '' : `direct=${direct.r.decision}, again=${again.r.decision}, worker=${worker.r.decision}, other=${other.r.decision}`);
+}
+
 for (const mode of ['cli', 'chat']) {
   const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
   const worker = conversation(mode, true);
