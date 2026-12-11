@@ -15,8 +15,8 @@ whole absence.
    - **Hợp đồng đầu ra**: what others will read that the block makes or changes (table, column, Base
      field, API, mockup), type and source each, and `Phạm vi dòng:` (entity, filter, from when, per which
      decision), settled by the user's yes; reference code is never the
-     spec; else "không đổi hợp đồng". A build for a worker adds its design to `file:dòng` and the behaviours tests
-     guard, never a test.
+     spec; else "không đổi hợp đồng". A build for a worker adds its design to `file:dòng` and each behaviour
+     to guard, its source, no test named.
    - **Method**: its reads come before you recommend a design or a fix (in answer to a question
      too); the plan records them:
      - `Vấn đề:` the problem in the user's terms, not the ticket's framing; a premise a ticket states gets the read that would differ were it false. A defect:
@@ -88,7 +88,7 @@ whole absence.
    Its yes option's description sums up the actions by group and each tier C step; the message before it lists those too, the prerequisites with their
    results, the defaults and what is not done; its question, one line, names
    the plan's path. Never ask it while a question
-   is open or a part of Hợp đồng đầu ra is missing (a worker build: design, behaviours). It is asked once a plan (back to `draft`: new): answered with anything but its yes (skipped, a question,
+   is open or a part of Hợp đồng đầu ra is missing (a worker build: design). It is asked once a plan (back to `draft`: new): answered with anything but its yes (skipped, a question,
    a request), it is not asked again for that plan unless the user's words ask for it; the turn writes the answer in the plan, ends with
    the plan's full path, and the plan waits for the user's own words to run it (their intent:
    "ok chạy", "mở autopilot", "chốt plan"; unclear, a content pick or an agreed view is no yes). A plan written on a yes to the final gate of `stages/design.md` is approved then: no second gate.

@@ -39,11 +39,11 @@ ghi Lark/n8n; nó không thấy SQL, curl hay lệnh kích job).
 | Chặng | Coordinator | Worker |
 |---|---|---|
 | 1. Nhận việc | Hiểu ý user, chốt phạm vi và tiêu chí nghiệm thu (thứ user sẽ thấy) trong plan (`stages/plan.md`) trước khi làm; tiêu chí kỹ thuật của issue: `stages/plan.md` bước 3, Open questions. Ý chưa rõ thì hỏi user. | — |
-| 2. Rà, thiết kế | Đích chưa rõ thì giao subagent rà (dưới); bản đồ nó trả về đi vào thiết kế. Coordinator thiết kế: hướng làm, hàm, luồng, ca biên, hành vi test phải canh. Việc khó đảo ngược (schema, migration, contract công khai, dữ liệu người khác đọc): song song, một agent context mới (model theo `stages/review.md`) nhận câu của user, dữ kiện và ràng buộc, không nhận thiết kế của coordinator, rồi đề xuất; coordinator so hai bản, ghi chỗ nhận, chỗ bỏ vào plan. | — |
+| 2. Rà, thiết kế | Đích chưa rõ thì giao subagent rà (dưới); bản đồ nó trả về đi vào thiết kế. Coordinator thiết kế: hướng làm, hàm, luồng, ca biên, hành vi phải canh. Việc khó đảo ngược (schema, migration, contract công khai, dữ liệu người khác đọc): song song, một agent context mới (model theo `stages/review.md`) nhận câu của user, dữ kiện và ràng buộc, không nhận thiết kế của coordinator, rồi đề xuất; coordinator so hai bản, ghi chỗ nhận, chỗ bỏ vào plan. | — |
 | 3. Giao | Manifest là một mục của plan (`stages/plan.md`); plan duyệt xong mới viết spec (§ 2), spawn. | — |
-| 4. Đối chiếu | Trả lời mâu thuẫn worker báo: sửa đúng phần thiết kế đó hay giữ, kèm lý do; nghi chỗ nào thì tự chạy **một** lệnh đọc đúng chỗ đó. Lựa chọn đổi thứ user hay người dùng thấy mà plan chưa ghi → park, hỏi gộp sau lượt (`stages/report.md`). | Làm theo yêu cầu "trước khi sửa" của spec (§ 2); `worker_done` ghi `Mâu thuẫn:` (`templates/spec.md`). Không lập kế hoạch lại. |
-| 5. Làm | Trả lời `ask` nhanh — worker đang đứng chờ. | Code, test, commit, push nhánh, mở PR/MR. Lệnh ghi production chỉ dựng lệnh và chạy `--dry-run`, báo output. |
-| 6. Review | Giao review độc lập (`stages/review.md`); quyết từng finding sửa hay bỏ. | Reviewer tìm lỗi, dán bằng chứng; người làm sửa theo finding đã quyết. |
+| 4. Đối chiếu | Trả lời mâu thuẫn worker báo: sửa đúng phần thiết kế đó, hay giữ kèm lý do (trái docs của repo: hỏi user); nghi chỗ nào thì tự chạy **một** lệnh đọc đúng chỗ đó. Lựa chọn đổi thứ user hay người dùng thấy mà plan chưa ghi → park, hỏi gộp sau lượt (`stages/report.md`). | Làm theo yêu cầu "trước khi sửa" của spec (§ 2); `worker_done` ghi `Mâu thuẫn:` (`templates/spec.md`). Không lập kế hoạch lại. |
+| 5. Làm | Trả lời `ask` nhanh. | Code, test, commit, push nhánh, mở PR/MR. Lệnh ghi production chỉ dựng lệnh và chạy `--dry-run`, báo output. |
+| 6. Review | Giao review độc lập (`stages/review.md`); quyết từng finding. | Reviewer tìm lỗi, dán bằng chứng; người làm sửa theo finding đã quyết. |
 | 7. Cổng, chạy thật | Theo dõi CI. Đọc toàn bộ diff tới đúng SHA sẽ merge, chạy check của repo trên SHA đó, merge. Tự chạy lệnh ghi production thật, đọc lại đích. Sau deploy đọc thứ đang chạy trên production. | — |
 | 8. Báo cáo | Báo user đã kiểm gì, chưa kiểm gì, một lần cho cả khối (§ 3); worker đã release thì gỡ worktree (`adapters/orca.md`). | `worker_done`: đã kiểm gì, chưa kiểm gì. |
 
@@ -92,7 +92,7 @@ một dòng:
 
 **Spec** gồm: câu của user; những gì coordinator đang có (link, lỗi, dữ liệu đã thấy, bản đồ của
 subagent rà: `file:dòng`, bảng, cột); **thiết kế** của coordinator (hướng làm, hàm, luồng, ca biên,
-hành vi test phải canh: người viết tự chọn test); khối `Scope:` (chép đúng dòng manifest của worker đó; ngoài scope thì `ask`);
+hành vi phải canh kèm nguồn; người viết chọn test theo docs của repo); khối `Scope:` (chép đúng dòng manifest của worker đó; ngoài scope thì `ask`);
 mục **Nghiệm thu** (kết quả user thấy, chuẩn đối chiếu trỏ đúng path, bằng chứng coordinator sẽ thu);
 các trường của `templates/spec.md`; và yêu cầu:
 
@@ -114,7 +114,7 @@ các trường của `templates/spec.md`; và yêu cầu:
 - mọi path, con số trỏ được tới nguồn đã đọc; dạng dữ liệu code đọc hay ghi ở hệ ngoài đã kiểm thật
   bằng client của repo, theo cách thử của hệ đó, trước khi giao (không có cách thử thì hỏi user), không ghi nó là giả định; fixture không chứa đường dẫn máy, stack trace hay thời điểm chạy;
 - task viết/sửa test, đổi logic, hay chạm hệ thống ngoài, dữ liệu thật, lịch, quyền: trích `ntv-test`
-  § 1–2; worker chứng minh test mới đỏ trên code chưa sửa, chạy lệnh test chọn theo thay đổi của repo một lần, kiểm thực tế, PR ghi lệnh và output thô; coordinator soát ở bước 7 (Cổng) của bảng § 1.
+  § 1–2; worker chứng minh test mới đỏ trên code chưa sửa, chạy lệnh test chọn theo thay đổi của repo một lần, kiểm thực tế, PR ghi lệnh và output thô; coordinator soát ở bước 7 bảng § 1.
   Test chặn mặc định side effect ra ngoài (thông báo OS, gửi tin, ghi API); lượt kiểm thật chạy
   trên bản sao state, không bao giờ trên state bản live đọc (`ntv-test` § 2);
 - việc dời, tách, gộp hay bỏ phần đang chạy, cả vòng sửa của nó: liệt kê thứ phải giữ nguyên (bộ lọc,

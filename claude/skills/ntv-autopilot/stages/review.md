@@ -37,21 +37,20 @@ runtime không; tiến trình nào khác (nút bấm, lịch, webhook) ghi hay g
 khoảng thời gian; và với diff sửa lỗi: hệ thống sai đầu tiên ở đâu (`file:dòng`), bản sửa có nằm đúng
 chỗ đó không, chỗ nào khác cùng lỗi (`principle-fix-root-causes`). Spec reviewer đòi dán nguyên findings kèm output
 thô và `file:dòng`; finding coordinator tự gửi worker cũng dẫn `file:dòng` cả nơi sinh lẫn nơi đọc
-giá trị, hoặc kèm một ca chạy thật. Phạm vi reviewer cố định (user chốt): diff, các câu hỏi trên và
+giá trị, hoặc kèm một ca chạy thật. Phạm vi reviewer cố định: diff, các câu hỏi trên và
 bằng chứng; vòng 1 là lượt duy nhất đọc cả diff và báo mọi thứ thấy, không lọc theo mức độ trừ khi user
-yêu cầu; mỗi test mới hay sửa: lần đỏ của nó trên code chưa sửa và một lỗi tự chèn trên bản sao, không chạy bộ test của repo (builder
-song song, CI chạy); vòng 2 là reviewer mới cùng mức model (`worker-start`, không gửi vào reviewer cũ: `lessons.md`), nhận danh sách finding và bản
+yêu cầu; chạy lần đỏ của test mới, và với mỗi test mới hay sửa chèn tay một lỗi trên bản sao (không công cụ), không chạy bộ test của repo (CI chạy); vòng 2 là reviewer mới cùng mức model (`worker-start`, không gửi vào reviewer cũ: `lessons.md`), nhận danh sách finding và bản
 sửa, không nhận lập luận vòng 1; bản sửa do worker viết, dưới 30 dòng, ngoài đường nhạy cảm thì coordinator
 tự kiểm vòng 2.
 Vòng 2 chỉ đọc bản sửa (diff từ SHA vòng 1 tới SHA mới, cộng chỗ đọc hay ghi giá trị
 mà bản sửa đổi), trả lời mỗi finding đã sửa đúng chưa và bản sửa có làm sai chỗ nó chạm không (các câu
 hỏi cố định chỉ hỏi lại khi bản sửa chạm tới chúng), chỉ liệt kê lỗi chặn merge. Coordinator quyết từng
 finding và đối chiếu ít nhất một bằng chứng với nguồn thật; PASS của reviewer chỉ là đầu vào; trên việc
-coordinator tự làm, finding không sửa thì đưa user xem kèm lý do, không tự gạt. **Tiêu chí dừng:** chỉ
-finding làm sai output thật khi dùng bình thường, hay trái một câu trong docs của repo, mới chặn merge; bỏ finding
-dẫn docs, hay gặp finding chỉ dựa vào một tiêu chí kỹ thuật của issue mà không làm kết quả tốt hay an toàn hơn,
-thì hỏi user kèm lý lẽ, không tự quyết (đang chạy plan: park, PR chờ câu trả lời); còn lại ghi "giới hạn đã biết" vào PR.
-Sau khi thiết kế ổn định tối đa 2 vòng review; builder trượt cả hai thì theo **Chọn model** (`stages/build.md` § 2).
+coordinator tự làm, finding không sửa thì đưa user xem kèm lý do. **Tiêu chí dừng:** chỉ
+chặn merge khi diff làm sai output thật lúc dùng bình thường, hay trái một câu trong `AGENTS.md`, `docs/` của repo (cả khi
+làm đúng thiết kế của coordinator): sửa. Không muốn sửa một chỗ trái docs, hay finding chỉ dựa vào một tiêu chí kỹ thuật của issue
+mà không làm kết quả tốt hay an toàn hơn → hỏi user kèm lý lẽ (đang chạy plan: park, PR chờ câu trả lời); còn lại ghi "giới hạn đã biết" vào PR.
+Tối đa 2 vòng review; builder trượt cả hai thì theo **Chọn model** (`stages/build.md` § 2).
 
 **Nghiệm thu** — user chỉ nhận bản đã qua nghiệm thu:
 
