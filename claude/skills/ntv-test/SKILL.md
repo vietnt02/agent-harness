@@ -59,7 +59,8 @@ write) are blocked by default in the suite, and a test that needs one fakes it.
 ## 3. Optional: ask whether the tests catch a fault
 
 An author who doubts that the tests of a module catch anything may inject faults into its changed lines.
-It is never a condition to admit, keep or delete a test, nor a step a spec or a reviewer asks for. On a
+It is never a condition to admit, keep or delete a test, nor a step a spec or a reviewer asks for (a reviewer
+breaks the code by hand, one fault per new or changed test: `ntv-autopilot` review). On a
 disposable copy of the exact commit, never a working tree:
 
 ```bash
