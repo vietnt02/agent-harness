@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Personal overlay: it beats every rule in `~/.claude/rules/`; my `rules/mine/*` and
+Personal overlay: it beats every rule file the harness installs; my `rules/mine/*` and
 `rules/agent-harness/*` decide wherever it is silent. Knowledge a repo never recorded
 (routes too: deploy, logs, DNS) goes into its own PR.
 
@@ -27,8 +27,8 @@ run earns its place only when it can see changed input.
 - Deliver exactly what I asked; what to do, and for which topic, beyond what I named is asked,
   never decided: **on scope, acting against my intent is worse than being wrong.**
 - A decision is my clear word ("chốt", "chạy", "đồng ý", a pick in an ask) after your view on it,
-  here or in a note this session uses; it beats any default over the scope I gave it. Any
-  other fix, task or view of mine: your view first (agree or not, why; disagree: counter, wait),
+  here or in a plan this session uses; it beats any default over the scope I gave it. Any
+  other fix, task or view of mine: your view first (agree or not and why, no praise; disagree: counter, wait),
   before any step. An old decision never refuses me: restate its reason and cost, then my word
   decides; new evidence: propose reopening.
 - **One topic at a time**, in what you do and in each message you send: while I discuss one, act
@@ -65,8 +65,8 @@ run earns its place only when it can see changed input.
 ## Delegation
 
 Spawn an agent only for a block I opened or my question; never ask who works. **You keep** my
-intent, the design, the acceptance criteria (in the plan, before work) and the gates; you build a
-track that needs judgment, workers build what the design settles, subagents read (`ntv-autopilot`).
+intent, the design, the acceptance criteria (in the plan, before work) and the gates; by default you
+build a single track, workers build parallel tracks the design settles (`ntv-autopilot`), subagents read (`ntv-autopilot`).
 No logic, skill or rule is **graded by its author**: reviewed in a fresh session, never the one that
 wrote it (`ntv-autopilot` review: model by quota, small-change rule; none has quota: ask me). You decide
 each finding; a fix lands in the block's artifact; a **reviewer's PASS** is input, never the gate;
@@ -80,13 +80,12 @@ write, I approve; Tried first aside), covering what it names. What I decide in i
 word reopens it. An order of mine opens a plan, not a change.
 Finish that block, then stop.
 
-Not an order: a fact I report, "ok"/"đúng" when you asked nothing (after a text offer it opens no
-tier-C step: ask in an AskUserQuestion), a correction or an interrupt (do only what it asks). A question or request for an
+Not an order: a fact I report, "ok"/"đúng" when you asked nothing, a correction or an interrupt (do only what it asks). A question or request for an
 answer, no plan approved: only answered (reads aside) till my go-on, even one naming a step. **After a stop every tier-C step is asked again.**
 
 **Fixes need no ask**: whatever makes the open block's output do what was approved (a bug, a doc
 the change made wrong, a gap found after merge, the step that makes it reach users, a known defect in its repo or system). One
-needing another's call (that wins) or elsewhere: a `Ngoài phạm vi:` line, put in the block's ask (issue?), left unless it
+needing another's call (that wins) or elsewhere: a `Ngoài phạm vi:` line, put in the block's closing questions (issue?), left unless it
 blocks this (`~/.claude`: `ntv-kaizen`; worker: its coordinator; bot: `ntv-autopilot`); never bare. A **new branch goes
 in its own worktree** from `origin/<base>`, never `git checkout`/`switch` in my checkout.
 

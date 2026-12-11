@@ -7,7 +7,7 @@ whole absence.
 
 ## Write the plan (this turn)
 
-1. Path: `~/.claude/plans/<cwd-slug>/<yymmdd>-<topic>.md`, `<cwd-slug>` as for session notes.
+1. Path: `~/.claude/plans/<cwd-slug>/<yymmdd>-<topic>.md`, `<cwd-slug>` the session's launch dir with every character outside `[A-Za-z0-9]` as `-`.
 2. Front matter: `status: draft`, `session: <id>`, `cwd: <path>`.
 3. Body, only what the conversation agreed (no new scope); work already under way in the open
    block goes in too, under the headings of `templates/plan.md`:
@@ -35,21 +35,25 @@ whole absence.
      `CLAUDE.md` § Irreversible actions. Name each tier C step in full ("merge `x` into
      `main` → deploys the VPS, whose 08:00 job emails customers").
    - **Files and repos** it touches.
-   - **Done when**: the check for each action, at the layer of its claim
-     (`CLAUDE.md` § Verification and claims).
+   - **Done when**: one line per claim, at the layer of its claim (`CLAUDE.md` § Verification and
+     claims): `tầng:` (a page shown, a stored value, a job run on real data) and `ai kiểm:` Claude
+     with how, when this machine's tools reach it (`~/.claude/knowledge/`: a logged-in browser), else
+     the user with what to look at and its link; the run appends `→ đạt: <evidence>` or
+     `→ bạn ok: "<their words>"`. The plan is `done` only when every line has one (`stages/report.md`).
    - **Test strategy**: one line per behaviour or risk: what is checked, where (an isolated copy
      of every state the live system reads, never the live one: `ntv-test` § 2), and what counts as
      done at its layer. A point no copy can check gets a real check before merge, the system's recorded
      way to test it, else a question to the user before the gate; never "check after deploy".
    - **Prerequisites**: everything a listed action needs that the run cannot obtain alone (a
-     login, token, permission, secret's presence, quota or credit (a line per worker, subagent), free port, file at
-     a set path), each with its read-only check and today's result. One not ready is an open
-     question naming what makes it ready (where the user puts it, what frees it, when it resets)
-     until its check passes: a step the user does at the machine (a login, a popup) is done and
-     checked again before the gate, never left to the run;
-     a secret is never pasted into the conversation. A step only the user can do never sits in the
-     middle of the run: it is done before the gate, or the change is designed so no listed action waits
-     for it (the code accepts both the old and the new state until the user switches).
+     login, token, permission, a right to trigger a job the plan waits on, secret's presence, quota
+     or credit (a line per worker, subagent), free port, file at a set path), one line each:
+     `kiểm:` its read-only check and today's result, and `sẵn:` `có`, `trước duyệt` (the user
+     does it before the gate; checked again then), `sau duyệt, trước bước <N>` (the user is busy: the
+     run goes on; checked again before step N, still failing, step N and what needs it go to
+     `Đã park`, the report naming what is waited on and its command or link; they run once the user
+     says it is ready and the check passes) or `không chờ` (code accepts old and new state until the
+     user switches). `trước duyệt` or `sau duyệt` is the user's pick, an open question till then; a secret is never
+     pasted into the conversation.
    - **Tried first**: a step whose success no read can show (a create permission, an API never called)
      is run for real before the gate, with no ask, when it makes something new that nobody uses yet, can
      be deleted, costs nothing and reaches no one (a new credential); its result goes into
@@ -77,23 +81,18 @@ whole absence.
    promised for later (an outline, a draft), is an open question.
 4. Check or render everything the block has produced so far, and run every prerequisite check and every
    step **Tried first** names.
-5. In the turn that writes or changes the plan, ask at once, in one AskUserQuestion call, every
-   open question, recommended option first, an option about
-   work being "do it, at step N" or "not done", never "later" (the user's last reply holds a question or request, as a
-   message or as one answer in the box: that turn only answers it and asks nothing; the reply's other
-   answers go into the plan once the user says go on); each question one line naming the plan's full path
-   and what it decides, what decides it in its options' descriptions. Write each
-   answer into the plan (its action's `chốt làm` or `chốt không làm`, Open questions emptied, a prerequisite it changes checked again). Once none is
-   left, in that same turn, ask the final gate in one AskUserQuestion: run this plan on autopilot?
-   Its yes option's description sums up the actions by group and each tier C step; the message before it lists those too, the prerequisites with their
-   results, the defaults and what is not done; its question, one line, names
-   the plan's path. Never ask it while a question
-   is open or a part of Hợp đồng đầu ra is missing (a worker build: design). It is asked once a plan (back to `draft`: new): answered with anything but its yes (skipped, a question,
-   a request), it is not asked again for that plan unless the user's words ask for it; the turn writes the answer in the plan, ends with
-   the plan's full path, and the plan waits for the user's own words to run it (their intent:
-   "ok chạy", "mở autopilot", "chốt plan"; unclear, a content pick or an agreed view is no yes). A plan written on a yes to the final gate of `stages/design.md` is approved then: no second gate.
-   Unless a yes starts the run (its Report ends the turn), end the turn with the plan's full path
-   and that summary plus Done when.
+5. The turn that writes or changes the plan ends in text, never an ask box (`communication-style.md`
+   § Format): every open question, each one line naming what it decides, the recommendation first
+   with its reason, work being "do it, at step N" or "not done", never "later". The user's reply
+   holding a question or request: that turn only answers it; the reply's other answers go into the
+   plan (its action's `chốt làm` or `chốt không làm`, Open questions emptied, a prerequisite it
+   changes checked again). Once none is left, that turn's text is the final gate: the plan's full
+   path, the actions by group with each tier C step, the prerequisites with their results, Done when
+   (what the user will check), the defaults, what is not done, and the words that run it; no yes: a
+   changed plan shows its gate again, an unchanged one only if the user asks. Never while a question is open or a part of
+   Hợp đồng đầu ra is missing (a worker build: design). It runs only on words that run it or accept the gate
+   ("chạy", "chốt plan", "đồng ý" to it); "ok" alone, a content pick or agreeing with another point is no yes. A plan written on a yes to the final gate of `stages/design.md`
+   is approved then: no second gate.
 
 ## Approve
 
@@ -102,19 +101,20 @@ and add `approved: "<the user's exact reply>" <yyyy-mm-dd HH:MM> UTC+7`. The app
 this session only. Words in the approval that change the plan (who builds: "tự làm" is Claude in
 this session, "giao worker" an Orca worker; scope) go into the plan and its `## Manifest` before the
 first step. Any change to the plan's scope afterwards: back to `status: draft`, and ask
-again; the one exception is an action the user approves by name in the Report's ask (`stages/report.md`).
+again; the one exception is an action the user approves by name in reply to the Report's questions (`stages/report.md`).
 
 ## Run
 
-- First, rerun every prerequisite check: one failing parks the actions that need it, and every
-  action that needs a parked action's result.
+- First, rerun every prerequisite check but `sau duyệt` (checked before its step) and `không chờ`: one
+  failing parks all that needs it.
 - Every listed action runs without a new ask, tier C included, after the checks
   `CLAUDE.md` § Irreversible actions puts before a tier-C step.
 - Never stop the plan to wait for an answer, unless a mid-run message halts it (below). A question the plan or the user's words already answer is no
   question; reads, probes and checks never need a yes. Whatever surfaces: a fix that makes a
   listed action's output do what the plan approved (`CLAUDE.md` § Mutation gate, Fixes need no
   ask) → fix, check, one-line report; anything else → park it and continue with the rest. A run the plan depends on: wait in the background with
-  `~/.claude/scripts/watch.sh`, never on the user.
+  `~/.claude/scripts/watch.sh`; a scheduled run: `stages/build.md` § 7 (trigger it, or give the user
+  the step at once).
 - An action the plan does not list, or one needing intent the plan does not state: park it.
 - The user interrupts (stops the turn): stop; every tier-C step is asked again. A message sent mid-run
   without stopping is read by what it says: a question in it is answered and the run goes on; one

@@ -1,4 +1,4 @@
-# Antigravity (`agy`) — Chọn model, spawn worker và gỡ lỗi
+# Agy (Antigravity) — Chọn model, spawn worker và gỡ lỗi
 
 `agy` chạy chế độ **CLI** (terminal) trong Orca, cả Coordinator lẫn `worker-start --agent antigravity`. Cấu hình máy, runtime, symlink và hook bridge: `~/.claude/knowledge/orca.md` § Antigravity.
 

@@ -18,7 +18,7 @@ next one starts from. An ordinary block starts at `stages/plan.md`; `stages/fram
 | Build: who works (Claude itself, § 7, or Orca workers), manifest, spec, while it runs | `stages/build.md` | commits, a PR/MR, `worker_done` |
 | Review: independent review and acceptance | `stages/review.md` | each finding decided; each acceptance item with its evidence |
 | Ship: merge gate, batch ship, production read-back | `stages/ship.md` | the merged SHA; what production now runs |
-| Report | `stages/report.md` | the report and its one ask |
+| Report | `stages/report.md` | the report, its closing questions |
 
 - Each artifact has its template in `templates/`, whose labelled fields hooks check.
 - Method (how to debug, design, refactor, test): pstack (plugin `pstack@cursor-plugins`), read verbatim; `method.md` lists
@@ -28,7 +28,7 @@ next one starts from. An ordinary block starts at `stages/plan.md`; `stages/fram
   updating pstack: `adapters/pstack.md`.
 - Rules born from what broke, each with its mechanism: `lessons.md`; read it before the first
   manifest or spec of a session.
-- **Small work** (repo code, not text Claude Code loads; a rename or changed existing value, an existing
+- **Small work** (repo code, not text an agent loads; a rename or changed existing value, an existing
   field carried through, a find & replace; no new logic branch or computation; no money, access, private
   data or send): Claude does it reading only `stages/plan.md`, `stages/ship.md`; plan from
   `templates/plan.md`, an unused heading in a line (skip: việc nhỏ); Hợp đồng đầu ra lists each

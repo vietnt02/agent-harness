@@ -13,9 +13,9 @@ when it applies a file. A row at 2 means that stage is redesigned, not given ano
 | `ntv-kaizen` step 2 (what counts as an incident) | 1 |
 | `watch-guard` (Monitor read as a foreground poll) | 1 |
 | `artifact-lint` `unreadMethod` (reads through the shell) | 1 |
-| build § 3 (a turn a worker wakes) | 1 |
+| build § 3 (a turn a worker wakes; reading a quiet agy worker) | 2 |
 | build § 2 (a shell command on a paired host) | 2 |
-| `communication-style` (when an ask is sent) | 3 |
+| `communication-style` (when an ask is sent) | 5 |
 | plan § Approve (what approves a plan) | 2 |
 | build § 2 Chọn model (Claude unasked, quota before a dispatch) | 3 |
 | `claude/python/setup.sh` (no safe trial run) | 1 |
@@ -27,7 +27,10 @@ when it applies a file. A row at 2 means that stage is redesigned, not given ano
 | build § 2 Chọn model (builder checklist) | 1 |
 | review (threshold, reviewer checkout) | 2 |
 | `ask-format-guard` (ask before the answer) | 1 |
-| `worker-start-receipt` (stall command, paired host) | 2 |
+| `worker-start-receipt` (stall command, paired host, watcher left on done, send follow-up) | 3 |
 | machine knowledge file (stale command) | 1 |
 | Orca worktree setup script (pip instead of uv) | 1 |
-| `session-notes` (files left in the repo at session end) | 1 |
+| session end (files left in the repo; no kaizen reminder on Agy) | 2 |
+| `adapters/orca.md` (send to a finished worker reopens it) | 1 |
+| agy bridge (fixtures run inside an agy worker) | 1 |
+| build § 1 (who builds a single track) | 1 |

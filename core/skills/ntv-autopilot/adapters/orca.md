@@ -30,16 +30,16 @@ tin, gỡ lỗi: `orca skills get orchestration`. Máy và Settings đang dùng:
   `send` cho worker đã `worker_done`, đọc `worker-show --json` của dispatch mới nhất trong chuỗi
   (follow-up giữ terminal, nên dispatch gốc không báo released; `worker-list --json` theo
   `workspace`): `terminalState: released` → không `send` (Orca mở lại nó, in `delivery=reopened`,
-  không kèm `--model`, `--effort`), giao bằng `worker-start --spec-file` (spec cũ, nội dung tin, câu
+  không kèm `--model`, `--effort`). `retained` không chắc giữ terminal (agy có lần bị mở lại).
+  Hai ca đó giao bằng `worker-start --spec-file` (spec cũ, nội dung tin, câu
   kiểm hộp thư) kèm `--worktree path:` cũ, `--agent`, `--model`, `--effort` theo `stages/build.md` § 2; `send`
   đã in `delivery=reopened` → `worker-stop` dispatch mới đó rồi giao như vậy.
 - **Tin `send` tới worker Chat đang trong lượt:** ngắt lượt đó hay nằm Queued tới lần `check --peek`
   kế tiếp mà spec đòi là tuỳ bản Orca (`~/.claude/knowledge/orca.md`); worker Codex không chạy được
   `check --peek` (sandbox chặn Orca CLI: `runtime_access_denied`), nên tin giữa lượt có thể không tới nó; khung chat của worker cho thấy
-  lượt mới, `worker-read --source transcript` thì không. Tin gấp mà worker không làm theo trong vài
-  phút (đang chạy một lệnh dài, hoặc spec giao trước khi có câu kiểm hộp thư) → coordinator tự
-  `worker-stop`, rồi `worker-start --spec-file` mới gồm spec cũ, nội dung tin và câu kiểm hộp thư, cùng
-  `--worktree path:` cũ; không nhờ user bấm Steer, không chờ user.
+  lượt mới, `worker-read --source transcript` thì không (agy: `provider_unsupported`; đọc `worker-stall.cjs`). Tin gấp mà worker không làm theo trong vài
+  phút (lệnh dài, spec chưa có câu kiểm hộp thư) → tự `worker-stop`, rồi `worker-start --spec-file`
+  mới (spec cũ, tin, câu kiểm hộp thư), cùng `--worktree path:` cũ; không nhờ user bấm Steer.
 - **Release:** runtime có `orchestration.worker-auto-release.v1` (`orca status --json`,
   `runtime.capabilities`) tự release worker khoảng 2 phút sau khi nhận `worker_done` và hoãn khi một tin
   làm worker chạy lại, nên coordinator không `worker-release` tay (release lúc thư còn trong hộp làm
