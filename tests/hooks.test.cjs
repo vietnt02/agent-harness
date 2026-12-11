@@ -2394,6 +2394,11 @@ test('tier-c-guard: a force push is blocked unless the user\'s latest words or a
     say('chạy');
     fs.writeFileSync(path.join(plans, 'p.md'), `---\nstatus: approved\nsession: ${sid}\n---\n\n## Actions\n1. Rebase rồi force push \`feat/x\` (tier C)\n`);
     assert.equal(run('git push --force-with-lease origin feat/x').status, 0, 'an approved plan names it');
+    fs.writeFileSync(path.join(plans, 'p.md'), `---\nstatus: approved\nsession: ${sid}\n---\n\n## Method\nVấn đề: force push lọt qua hook.\n\n## Actions\n1. Hook chặn force push (\`--force-with-lease\`), test (tier A)\n`);
+    assert.equal(run('git push --force-with-lease origin feat/x').status, 2, 'a plan that only talks about force pushes approves none');
+    fs.writeFileSync(path.join(plans, 'p.md'), `---\nstatus: approved\nsession: ${sid}\n---\n\n## Actions\n1. Rebase rồi force push \`feat/y\` (tier C)\n`);
+    assert.equal(run('git push --force-with-lease origin feat/x').status, 2, 'a plan naming another branch');
+    assert.equal(run('git push --force-with-lease origin HEAD:refs/heads/feat/y').status, 0, 'its branch, as a refspec destination');
     assert.equal(run('git push --force', { agent_id: 'sub-1' }).status, 2, 'a subagent never force-pushes');
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });

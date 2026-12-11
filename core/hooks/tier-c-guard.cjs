@@ -36,9 +36,10 @@
  * 5. A force push (`git push` with `-f`, `--force`, `--force-with-lease`, `--force-if-includes`, a
  *    short flag group holding `f`, or a `+` refspec), in the command or a script fed to it, rewrites
  *    history others may have pulled: tier C (CLAUDE.md § Irreversible actions). A subagent and an Orca
- *    worker are always blocked; the main session passes only when the user's latest words or an
- *    approved plan of this session name the force push itself: a plan approved for other work is no
- *    approval of it, nor is bypass permissions.
+ *    worker are always blocked; the main session passes only when the user's latest words name the
+ *    force push, or a line under `## Actions` of an approved plan of this session names it together with
+ *    the branch it rewrites: a plan approved for other work, or one that only talks about force pushes, is
+ *    no approval of it, nor is bypass permissions.
  * Fails open when the transcript cannot be read.
  */
 const fs = require('fs');
@@ -487,9 +488,21 @@ function forcePush(command, depth = 0) {
     while (i < words.length && words[i].startsWith('-')) i += /^(?:-C|-c|--git-dir|--work-tree|--namespace)$/.test(words[i]) ? 2 : 1;
     if (words[i] !== 'push') continue;
     const args = words.slice(i + 1);
-    if (args.some((w) => FORCE_FLAG.test(w) || /^\+\S/.test(w))) return words.join(' ');
+    if (args.some((w) => FORCE_FLAG.test(w) || /^\+\S/.test(w))) {
+      // The branches it rewrites: each refspec's destination (`+a:b` → b), refs/heads/ dropped.
+      const refs = args.filter((w) => !w.startsWith('-')).slice(1).map((w) => w.replace(/^\+/, '').split(':').pop().replace(/^refs\/heads\//, '')).filter(Boolean);
+      return Object.assign(new String(words.join(' ')), { branches: refs });
+    }
   }
   return null;
+}
+
+// True when a line under the plan's `## Actions` names a force push and one of the branches it rewrites.
+function planNamesForce(planText, branches = []) {
+  if (!branches.length) return false;
+  const actions = (String(planText).replace(/\r\n/g, '\n').match(/^## Actions[ \t]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m) || ['', ''])[1];
+  const esc = (b) => b.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return actions.split('\n').some((l) => FORCE_WORDS.test(l) && branches.some((b) => new RegExp(`(?:^|[\\s\`'"(/])${esc(b)}(?=$|[\\s\`'").,;:])`).test(l)));
 }
 
 function latestHuman(records) {
@@ -517,7 +530,7 @@ function latestHuman(records) {
   return { prompt, askAnswered, sinceInterrupt: Infinity };
 }
 
-module.exports = { forcePush, FORCE_WORDS, chainedProdWrite, isMergeCommand, latestHuman, remoteDockerWrite, READ_INSTEAD, readHint, larkSendText, shownToUser, matchesPlan };
+module.exports = { forcePush, FORCE_WORDS, planNamesForce, chainedProdWrite, isMergeCommand, latestHuman, remoteDockerWrite, READ_INSTEAD, readHint, larkSendText, shownToUser, matchesPlan };
 if (require.main !== module) return;
 
 let input = '';
@@ -543,7 +556,7 @@ process.stdin.on('end', () => {
       }
       const { prompt } = data.transcript_path ? latestHuman(tailRecords(data.transcript_path)) : { prompt: null };
       const named = (prompt && FORCE_WORDS.test(prompt) && !isQuestion(prompt) && !FORCE_NOT.test(prompt)) ||
-        approvedPlans(data.session_id, data.cwd, data.transcript_path).some((p) => FORCE_WORDS.test(p));
+        approvedPlans(data.session_id, data.cwd, data.transcript_path).some((p) => planNamesForce(p, forced.branches));
       if (!named) {
         process.stderr.write(`${what}Merge the base into the branch instead of rebasing a pushed one. If it must be forced, ask the user ` +
           'naming the branch, who uses it and what is lost; it runs once their latest words or an approved plan of this session name the force push.\n');
