@@ -466,6 +466,8 @@ const textOf = (content) =>
 
 // Walk back from the end: { prompt, askAnswered, sinceInterrupt } for the latest human message.
 const FORCE_FLAG = /^(?:--force|--force-with-lease(?:=.*)?|--force-if-includes|-[a-zA-Z]*f[a-zA-Z]*)$/;
+// A user message that turns the force push down or asks about it is no go-ahead.
+const FORCE_NOT = /(?:^|[^\p{L}])(?:đừng|không|chưa|khoan|dừng|don'?t|do not|never|no)(?![\p{L}])/iu;
 // Words that name a force push, in the user's message or an approved plan.
 const FORCE_WORDS = /force[- ]?push|push\s+(?:-\S*f|--force)|--force(?:-with-lease|-if-includes)?\b/i;
 // The first force push the command runs (as `git … push …`), or null; a script fed to bash or sh is read too.
@@ -478,10 +480,11 @@ function forcePush(command, depth = 0) {
       if (hit) return hit;
       continue;
     }
-    const g = words.findIndex((w) => /^(?:.*[\\/])?git(?:\.exe)?$/i.test(w));
-    if (g < 0) continue;
+    // git is the program run (after a sudo, env or command wrapper), never a word an echo prints.
+    const g = /^(?:sudo|env|command|nohup)$/.test(words[0] || '') ? 1 : 0;
+    if (!/^(?:.*[\\/])?git(?:\.exe)?$/i.test(words[g] || '')) continue;
     let i = g + 1;
-    while (i < words.length && words[i].startsWith('-')) i += /^(?:-C|-c)$/.test(words[i]) ? 2 : 1;
+    while (i < words.length && words[i].startsWith('-')) i += /^(?:-C|-c|--git-dir|--work-tree|--namespace)$/.test(words[i]) ? 2 : 1;
     if (words[i] !== 'push') continue;
     const args = words.slice(i + 1);
     if (args.some((w) => FORCE_FLAG.test(w) || /^\+\S/.test(w))) return words.join(' ');
@@ -539,7 +542,7 @@ process.stdin.on('end', () => {
         process.exit(2);
       }
       const { prompt } = data.transcript_path ? latestHuman(tailRecords(data.transcript_path)) : { prompt: null };
-      const named = (prompt && FORCE_WORDS.test(prompt)) ||
+      const named = (prompt && FORCE_WORDS.test(prompt) && !isQuestion(prompt) && !FORCE_NOT.test(prompt)) ||
         approvedPlans(data.session_id, data.cwd, data.transcript_path).some((p) => FORCE_WORDS.test(p));
       if (!named) {
         process.stderr.write(`${what}Merge the base into the branch instead of rebasing a pushed one. If it must be forced, ask the user ` +

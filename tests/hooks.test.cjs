@@ -2384,6 +2384,13 @@ test('tier-c-guard: a force push is blocked unless the user\'s latest words or a
     assert.equal(run('git commit -m "git push --force"').status, 0, 'a quoted force push runs nothing');
     say('ok force push nhánh feat/x đi');
     assert.equal(run('git push --force-with-lease origin feat/x').status, 0, 'the user named it');
+    say('force push được không?');
+    assert.equal(run('git push --force-with-lease origin feat/x').status, 2, 'a question about it is no go-ahead');
+    say('đừng force push nhé');
+    assert.equal(run('git push --force-with-lease origin feat/x').status, 2, 'turning it down is no go-ahead');
+    say('chạy');
+    assert.equal(run('echo git push -f').status, 0, 'a word an echo prints runs nothing');
+    assert.equal(run('git --git-dir /r/.git push --force').status, 2, 'a global flag with a value');
     say('chạy');
     fs.writeFileSync(path.join(plans, 'p.md'), `---\nstatus: approved\nsession: ${sid}\n---\n\n## Actions\n1. Rebase rồi force push \`feat/x\` (tier C)\n`);
     assert.equal(run('git push --force-with-lease origin feat/x').status, 0, 'an approved plan names it');
