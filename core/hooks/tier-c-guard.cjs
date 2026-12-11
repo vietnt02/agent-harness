@@ -467,7 +467,7 @@ const textOf = (content) =>
 // Walk back from the end: { prompt, askAnswered, sinceInterrupt } for the latest human message.
 const FORCE_FLAG = /^(?:--force|--force-with-lease(?:=.*)?|--force-if-includes|-[a-zA-Z]*f[a-zA-Z]*)$/;
 // A user message that turns the force push down or asks about it is no go-ahead.
-const FORCE_NOT = /(?:^|[^\p{L}])(?:đừng|không|chưa|khoan|dừng|don'?t|do not|never|no)(?![\p{L}])/iu;
+const FORCE_NOT = /(?:^|[^\p{L}])(?:đừng|không|chưa|khoan|dừng|don['’]?t|do not|never|no)(?![\p{L}])/iu;
 // Words that name a force push, in the user's message or an approved plan.
 const FORCE_WORDS = /force[- ]?push|push\s+(?:-\S*f|--force)|--force(?:-with-lease|-if-includes)?\b/i;
 // The first force push the command runs (as `git … push …`), or null; a script fed to bash or sh is read too.
