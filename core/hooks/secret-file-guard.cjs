@@ -601,9 +601,12 @@ try {
     process.stderr.write(`${why}\n`);
     process.exit(2);
   }
-  const command = data.tool_name === 'Bash' ? String((data.tool_input || {}).command || '') : '';
+  // A shell command (Bash, or PowerShell on Windows, which agy uses): `docker inspect` and `ps` print the
+  // same secrets in both; the dotenv sourcing check reads Bash syntax only.
+  const shell = data.tool_name === 'Bash' || data.tool_name === 'PowerShell';
+  const command = shell ? String((data.tool_input || {}).command || '') : '';
   const hit = command && inspectionLeak(command, data.cwd);
-  const dotenv = command && !hit && shellDotenv(command, data.cwd);
+  const dotenv = command && !hit && data.tool_name === 'Bash' && shellDotenv(command, data.cwd);
   if (hit || dotenv) {
     const { firstTime, again } = require('./lib/block-once.cjs');
     if (firstTime(data.session_id, 'secret-file-guard', command)) {

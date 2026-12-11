@@ -76,7 +76,8 @@ function listProcesses() {
           '-Command',
           'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,CommandLine | ConvertTo-Json -Compress',
         ],
-        { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }
+        // A cold PowerShell with CIM takes over 5 s on a busy machine (seen on CI); the caller caches the answer.
+        { encoding: 'utf8', timeout: 12000, stdio: ['ignore', 'pipe', 'ignore'] }
       );
       if (res.stdout) {
         let data = JSON.parse(res.stdout);
