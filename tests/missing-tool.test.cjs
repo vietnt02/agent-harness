@@ -55,6 +55,8 @@ test('missing-tool-guard: PowerShell commands are read as PowerShell', () => {
     ['if (Get-Command rg -ErrorAction SilentlyContinue) { rg wifi }', null],
     ['Select-String -Pattern "rg wifi" a.md', null],
     ["$s = @'\nrg wifi\n'@", null],
+    ['git commit -m "use `"rg && jq`""', null],
+    ['$t = "rg"; Get-Command $t', null],
   ];
   for (const [command, want] of cases) assert.equal(findMissing(fromPowerShell(command), none), want, command);
 });

@@ -37,10 +37,10 @@ const REMOTE_HEREDOC = /^([^\n]*\b(?:ssh|wsl|docker|podman|kubectl)\b[^\n]*?)<<-
 // PowerShell text as the POSIX word reader can read it.
 const fromPowerShell = (command) => command
   .replace(/@(['"])[ \t]*\r?\n[\s\S]*?\n\1@/g, "''") // here-strings
-  .replace(/`\r?\n/g, ' ').replace(/`/g, '') // line joins and escapes
+  .replace(/`\r?\n/g, ' ').replace(/`["']?/g, '') // line joins and escapes (an escaped quote ends no string)
   .replace(/\\/g, '/')
   .replace(/[{}]/g, ' ; ') // script blocks
-  .replace(/(^|[\s;(])\$[\w:]+[ \t]*\+?=[ \t]*/g, '$1'); // `$x = <command>`
+  .replace(/(^|[\s;(])\$[\w:]+[ \t]*\+?=[ \t]*(?!["'\s])/g, '$1'); // `$x = <command>`, not `$x = "text"`
 
 const bare = (word) => String(word).replace(/\.exe$/i, '');
 
