@@ -14,6 +14,13 @@ Harness không đụng:
 - Luật riêng của một hệ thống (một VPS, một database, dữ liệu của một repo): nằm trong repo hay `knowledge/` của hệ thống đó; harness không thêm hook hay rule cho từng hệ thống.
 - Dịch vụ chạy nền của hệ điều hành (LaunchAgent, crontab, login item) và mọi file, cấu hình khác của người dùng.
 
+## Bố cục
+
+- `core/`: phần dùng chung cho Claude Code và Agy: `CLAUDE.md`, `rules/`, `skills/`, `hooks/`, `scripts/`, `agents/`. Bộ cài nối vào `~/.claude/` (skill nối cả vào `~/.gemini/config/skills/`).
+- `claude/`: phần chỉ Claude Code dùng (`python/`), cài vào `~/.claude/`.
+- `agy/`: phần chỉ Agy dùng, cài vào `~/.gemini/config/`.
+- `settings/`, `templates/`, `tools/`, `tests/`: cấu hình hook, mẫu phần riêng, công cụ và test của repo.
+
 ## Yêu cầu
 
 - **Bắt buộc:**
@@ -56,7 +63,7 @@ Harness không đụng:
 
 - Khi repo có thay đổi nội dung file: chỉ cần chạy `git pull`. Do các file được liên kết bằng symlink nên các thay đổi sẽ có hiệu lực ngay lập tức.
 - Khi repo có thêm file mới hoặc thư mục skill mới: chạy lại `./install.sh` (trên Windows: `node install.cjs`) để tạo symlink cho các item mới (skill `ntv-*` được nối vào cả `~/.claude/skills/` và `~/.gemini/config/skills/`).
-- Khi sửa `claude/rules/agent-harness/communication-style.md` hoặc `~/.claude/rules/mine/*.md`: chạy lại `./install.sh` (trên Windows: `node install.cjs`) để bộ cài bơm bản cập nhật sang `~/.gemini/config/rules/` cho `agy`.
+- Khi sửa `core/rules/agent-harness/communication-style.md` hoặc `~/.claude/rules/mine/*.md`: chạy lại `./install.sh` (trên Windows: `node install.cjs`) để bộ cài bơm bản cập nhật sang `~/.gemini/config/rules/` cho `agy`.
 
 ## Gỡ bỏ / Khôi phục
 
@@ -107,7 +114,7 @@ Khi thay, script làm gì trên từng hệ:
 ### Máy mới: các bước agy phải làm tay
 
 Bộ cài không làm được các bước dưới; thiếu bước nào thì worker agy không chạy được khi không có người:
-- [ ] Skill Orca cho agy: `orca skills install --skill orca-cli --skill orchestration`, rồi kiểm `~/.gemini/config/skills/` có `orchestration` và `orca-cli` (các skill `ntv-*` do bộ cài nối sẵn từ `claude/skills/`; không cài plugin `pstack` vào `agy`, `agy` đọc chung cache của Claude qua `~/.claude/scripts/pstack-path.cjs`).
+- [ ] Skill Orca cho agy: `orca skills install --skill orca-cli --skill orchestration`, rồi kiểm `~/.gemini/config/skills/` có `orchestration` và `orca-cli` (các skill `ntv-*` do bộ cài nối sẵn từ `core/skills/`; không cài plugin `pstack` vào `agy`, `agy` đọc chung cache của Claude qua `~/.claude/scripts/pstack-path.cjs`).
 - [ ] Hook trạng thái Orca cho agy: `orca agent hooks on`, rồi `orca agent hooks status` báo antigravity đã cài và `~/.gemini/config/hooks.json` có khối `orca-status`.
 - [ ] Trong `~/.gemini/antigravity-cli/settings.json`, đặt `toolPermission: "always-proceed"` và `artifactReviewPolicy: "always-proceed"`; thiếu khoá sau thì plan của worker chờ người duyệt.
 - [ ] Ca umbrella của `agy/bridge-fixtures/run.cjs` cần `~/.gemini/config/bridge-fixtures/local.json` chứa `{"napHook": "<đường dẫn>"}`.
@@ -117,7 +124,7 @@ Bộ cài không làm được các bước dưới; thiếu bước nào thì w
 ## Các thành phần KHÔNG có trong repo
 
 Repo này chủ động loại trừ các thành phần mang tính nội bộ hoặc phụ thuộc riêng:
-- Bộ công cụ AgentKit (`ak-*` và các hook liên quan của nó). Repo không cần nó: các guard (file bí mật `claude/hooks/lib/secret-paths.cjs`, thư mục nặng `claude/hooks/lib/scout-paths.cjs`, nhắc secret `claude/hooks/lib/secret-mentions.cjs`) và statusline agy là bản của repo, chạy như nhau trên mọi máy. Máy có AgentKit: `node tools/kit-parity.cjs` so quyết định của các guard với thư viện của kit và in diff code kit đã đổi từ lần đối chiếu trước (`--accept` ghi mốc mới); chạy sau mỗi `ak update`.
+- Bộ công cụ AgentKit (`ak-*` và các hook liên quan của nó). Repo không cần nó: các guard (file bí mật `core/hooks/lib/secret-paths.cjs`, thư mục nặng `core/hooks/lib/scout-paths.cjs`, nhắc secret `core/hooks/lib/secret-mentions.cjs`) và statusline agy là bản của repo, chạy như nhau trên mọi máy. Máy có AgentKit: `node tools/kit-parity.cjs` so quyết định của các guard với thư viện của kit và in diff code kit đã đổi từ lần đối chiếu trước (`--accept` ghi mốc mới); chạy sau mỗi `ak update`.
 - Các skill riêng của Orca (`orchestration`, `orca-cli`; cài bằng lệnh ở **Máy mới: các bước agy phải làm tay**).
 - Phần riêng của người dùng cho Antigravity: được bộ cài bơm phẳng từ `~/.claude/rules/mine/*.md` sang `~/.gemini/config/rules/mine-*.md` (rule chung `agy/AGENTS.md` thì có trong repo).
 

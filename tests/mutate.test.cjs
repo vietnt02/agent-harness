@@ -9,7 +9,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const PY = ['python3', 'python'].find((p) => spawnSync(p, ['-c', 'import pytest'], { encoding: 'utf8' }).status === 0);
-const SCRIPT = path.join(__dirname, '..', 'claude', 'skills', 'ntv-test', 'scripts', 'mutate.py');
+const SCRIPT = path.join(__dirname, '..', 'core', 'skills', 'ntv-test', 'scripts', 'mutate.py');
 
 test('mutate.py: runs mutants on a small module and reports them', { skip: !PY && 'no python with pytest' }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mutate-'));

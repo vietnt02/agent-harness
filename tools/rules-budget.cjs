@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 /**
  * rules-budget.cjs - the characters each always-loaded rule file of this harness may hold:
- * claude/CLAUDE.md and claude/rules/agent-harness/*.md, alone and together. Characters, not lines: a
+ * core/CLAUDE.md and core/rules/agent-harness/*.md, alone and together. Characters, not lines: a
  * line cap only made sentences denser; an ambiguous rule is reworded, never added to (ntv-kaizen).
  * CI checks the tracked copy (tests/hooks.test.cjs), so an over-budget file never merges. The
  * user's own ~/.claude/rules/mine/*.md hold no budget.
  * The files of the ntv-autopilot lifecycle skill are loaded one stage at a time, so each has its own
  * cap (SKILL_BUDGETS): set at its size when the framework landed, so a sentence added is one replaced.
  *
- *   node tools/rules-budget.cjs [<repo>/claude]   prints each file over budget, exits 1 if any
+ *   node tools/rules-budget.cjs [<repo>/core]   prints each file over budget, exits 1 if any
  */
 'use strict';
 const fs = require('fs');
@@ -23,7 +23,7 @@ const NEW_FILE_CHARS = 2000;
 const TOTAL_CHARS = 11345;
 const RULES_DIR = 'rules/agent-harness';
 
-// "<path> n/budget" for each rule file of `claudeDir` (a checkout's `claude/`) over its budget, and
+// "<path> n/budget" for each rule file of `claudeDir` (a checkout's `core/`) over its budget, and
 // for the total; [] when all fit. Counted as the model reads them: UTF-8 text, string length.
 function overBudget(claudeDir) {
   let rules = [];
@@ -85,6 +85,6 @@ function overSkillBudget(claudeDir) {
 
 module.exports = { overBudget, overSkillBudget, BUDGETS, NEW_FILE_CHARS, TOTAL_CHARS, SKILL_BUDGETS, NEW_SKILL_FILE_CHARS };
 if (require.main !== module) return;
-const claudeDir = process.argv[2] || path.join(__dirname, '..', 'claude');
+const claudeDir = process.argv[2] || path.join(__dirname, '..', 'core');
 const over = [...overBudget(claudeDir), ...overSkillBudget(claudeDir)];
 if (over.length) { process.stdout.write(`over budget: ${over.join(', ')}\n`); process.exit(1); }

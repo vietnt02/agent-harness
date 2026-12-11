@@ -13,7 +13,7 @@ const path = require('path');
 require('./lib/isolated-temp.cjs');
 const { spawnSync, execFileSync } = require('child_process');
 
-const HOOKS = path.join(__dirname, '..', 'claude', 'hooks');
+const HOOKS = path.join(__dirname, '..', 'core', 'hooks');
 const sid = (name) => `nudge-${name}-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
 // Runs a hook with a payload, HOME pointed at `home` when given.
@@ -277,21 +277,21 @@ test('answer-first: under an approved plan of this session a mid-turn question i
 });
 
 test('worker-start-receipt: each new dispatch gets its stall watch, ready to run', () => {
-  const { watchLines } = require('../claude/hooks/worker-start-receipt.cjs');
+  const { watchLines } = require('../core/hooks/worker-start-receipt.cjs');
   const [line] = watchLines(['ctx_0123abcd']);
   assert.match(line, /node ~\/\.claude\/scripts\/worker-stall\.cjs --dispatch ctx_0123abcd/);
   assert.match(line, /--ok done --wait running/);
   assert.match(line, /--why-wait/);
   assert.match(line, /--checkpoint 3000/, 'one wake-up per 50 minutes at most, not every 10');
-  assert.ok(fs.existsSync(path.join(__dirname, '..', 'claude', 'scripts', 'worker-stall.cjs')), 'the script it names ships');
-  const { launchArgs } = require('../claude/hooks/worker-start-receipt.cjs');
+  assert.ok(fs.existsSync(path.join(__dirname, '..', 'core', 'scripts', 'worker-stall.cjs')), 'the script it names ships');
+  const { launchArgs } = require('../core/hooks/worker-start-receipt.cjs');
   const agy = launchArgs('orca orchestration worker-start --agent antigravity --model gemini-4-neon --effort high --spec-file s.md');
   assert.match(watchLines(['ctx_0123abcd'], agy)[0], /worker-stall\.cjs --dispatch ctx_0123abcd --model gemini-4-neon --effort high"/);
   assert.equal(launchArgs('orca orchestration worker-start --agent codex --model gpt-sol'), '', 'only agy prints the Gemini banner');
 });
 
 test('worker-start-receipt: two worker-starts in one command each get their own model in the watch line', () => {
-  const { watchLines, launchesFor } = require('../claude/hooks/worker-start-receipt.cjs');
+  const { watchLines, launchesFor } = require('../core/hooks/worker-start-receipt.cjs');
   const cmd = 'orca orchestration worker-start --agent antigravity --model gemini-4-neon --effort high --full a && ' +
     'orca orchestration worker-start --agent codex --model gpt-6.2-sol --effort high --full b';
   const [agy, codex] = watchLines(['ctx_aa11', 'ctx_bb22'], launchesFor(cmd, ['ctx_aa11', 'ctx_bb22']));
@@ -309,7 +309,7 @@ test('worker-start-receipt: two worker-starts in one command each get their own 
 });
 
 test('worker-stall: an agy worker whose banner shows another model than the one given ends the watch; a match keeps it running', () => {
-  const w = require('../claude/scripts/worker-stall.cjs');
+  const w = require('../core/scripts/worker-stall.cjs');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-model-'));
   try {
     fs.writeFileSync(path.join(dir, 'a.txt'), 'x');
@@ -332,7 +332,7 @@ test('worker-stall: an agy worker whose banner shows another model than the one 
 });
 
 test('worker-stall: an agy terminal paused on a survey or intro card ends the watch as blocked-prompt; a normal tail keeps running', () => {
-  const w = require('../claude/scripts/worker-stall.cjs');
+  const w = require('../core/scripts/worker-stall.cjs');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-prompt-'));
   try {
     fs.writeFileSync(path.join(dir, 'a.txt'), 'x');
@@ -355,7 +355,7 @@ test('worker-stall: an agy terminal paused on a survey or intro card ends the wa
 });
 
 test('worker-stall: a worker waiting on its ask is running, not stale; a reply ends the wait', () => {
-  const w = require('../claude/scripts/worker-stall.cjs');
+  const w = require('../core/scripts/worker-stall.cjs');
   const o = { dispatch: 'ctx_a', idle: 10, errors: 3 };
   const state = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-ask-'));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-ws-'));
@@ -382,7 +382,7 @@ test('worker-stall: a worker waiting on its ask is running, not stale; a reply e
 });
 
 test('worker-stall: a stopped worker is done; errors count only in new worker messages; no worktree is an error', () => {
-  const w = require('../claude/scripts/worker-stall.cjs');
+  const w = require('../core/scripts/worker-stall.cjs');
   const o = { dispatch: 'ctx_t', idle: 10, errors: 3 };
   assert.equal(w.status(o, { show: () => ({ state: 'stopped' }) }), 'done stopped');
   assert.throws(() => w.status(o, { show: () => ({ state: 'running', workspace: 'id::/no/such/dir' }), newErrors: () => 0 }), /no worktree/);
@@ -469,7 +469,7 @@ function receiptHook(home, command, session = 'sess-a') {
 }
 
 test('worker-start-receipt: a new agy version replays the fixtures detached; the launch does not wait and a FAIL is told once, to the session that launched it', () => {
-  const { agyVersionLines } = require('../claude/hooks/worker-start-receipt.cjs');
+  const { agyVersionLines } = require('../core/hooks/worker-start-receipt.cjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-agy-'));
   try {
     const dir = path.join(home, '.gemini', 'config', 'bridge-fixtures');
@@ -507,7 +507,7 @@ test('worker-start-receipt: a new agy version replays the fixtures detached; the
 });
 
 test('worker-start-receipt: a verdict nobody from the launching session picked up in 30 minutes goes to any session', () => {
-  const { pendingReplayLines } = require('../claude/hooks/worker-start-receipt.cjs');
+  const { pendingReplayLines } = require('../core/hooks/worker-start-receipt.cjs');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-agy-'));
   try {
     const result = path.join(dir, 'last-run.json');
@@ -519,7 +519,7 @@ test('worker-start-receipt: a verdict nobody from the launching session picked u
 });
 
 test('worker-start-receipt: a replay tells a broken runner apart from a guard that missed; green and WAIT stay quiet; the same version replays nothing', () => {
-  const { agyVersionLines, pendingReplayLines } = require('../claude/hooks/worker-start-receipt.cjs');
+  const { agyVersionLines, pendingReplayLines } = require('../core/hooks/worker-start-receipt.cjs');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-agy-'));
   try {
     const stamp = path.join(dir, 'tested-versions.json');
@@ -572,7 +572,7 @@ test('worker-start-receipt: eight launches at the same moment start one replay',
 });
 
 test('fixture replay lock: a lock still being written or held by a live replay is kept; a dead or overdue one is taken over', () => {
-  const { claim, release, LIMIT_MS } = require('../claude/hooks/lib/fixture-replay.cjs');
+  const { claim, release, LIMIT_MS } = require('../core/hooks/lib/fixture-replay.cjs');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-lock-'));
   try {
     const lock = path.join(dir, 'replay.lock');
@@ -681,7 +681,7 @@ test('bridge fixtures: a run leaves no dir in temp; the next run removes the dir
 });
 
 test('worker-stall: an agy worker run in a terminal has no transcript; the age of its last conversation step shows instead of an error', () => {
-  const w = require('../claude/scripts/worker-stall.cjs');
+  const w = require('../core/scripts/worker-stall.cjs');
   const { DatabaseSync } = require('node:sqlite');
   const o = { dispatch: 'ctx_t', idle: 10, errors: 3 };
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-agy-'));
@@ -775,7 +775,7 @@ test('watch-guard: a watcher reports at the sooner of its deadline and checkpoin
 });
 
 test('worker-stall: an idle worker names the process holding its worktree, never the agent or its shell (kaizen fixture)', () => {
-  const w = require('../claude/scripts/worker-stall.cjs');
+  const w = require('../core/scripts/worker-stall.cjs');
   const rows = [
     { pid: '10', etime: '40:00', args: '/opt/agy/bin/agy --model gemini-4-hydrogen' },
     { pid: '11', etime: '39:58', args: '-zsh' },
@@ -818,7 +818,7 @@ test('worker-stall: an idle worker names the process holding its worktree, never
 });
 
 test('worker-stall: heldBy finds a real process by its working directory', { skip: spawnSync('lsof', ['-v']).error && 'no lsof' }, async () => {
-  const w = require('../claude/scripts/worker-stall.cjs');
+  const w = require('../core/scripts/worker-stall.cjs');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stall-real-'));
   const child = require('child_process').spawn('sleep', ['30'], { cwd: dir, stdio: 'ignore' });
   try {
@@ -831,7 +831,7 @@ test('worker-stall: heldBy finds a real process by its working directory', { ski
 });
 
 test('user-intent: a request for an answer waits like a question; a work order does not', () => {
-  const { isQuestion } = require('../claude/hooks/lib/user-intent.cjs');
+  const { isQuestion } = require('../core/hooks/lib/user-intent.cjs');
   for (const t of [
     'cho tôi câu lệnh để tôi chạy, đừng để placeholder như thế',
     'gửi tôi link PR nhé',
@@ -854,7 +854,7 @@ test('user-intent: a request for an answer waits like a question; a work order d
 });
 
 test('ask-format-guard: a question longer than one line (sentences, a list, a draft) is held once', () => {
-  const { runOnQuestions } = require('../claude/hooks/ask-format-guard.cjs');
+  const { runOnQuestions } = require('../core/hooks/ask-format-guard.cjs');
   const runOn = 'Bản báo cáo tuần đã có đủ số liệu. Hai biểu đồ còn thiếu nhãn trục. Gửi bản này trước không?';
   const bulleted = 'Báo cáo tuần:\n- Số liệu đã đủ.\n- Hai biểu đồ còn thiếu nhãn trục.\n- Gửi bản này trước không?';
   const oneLine = 'Plan ~/.claude/plans/x/261125-bao-cao.md: gửi bản báo cáo tuần trước khi đủ nhãn trục?';
@@ -882,7 +882,7 @@ test('ask-format-guard: a question longer than one line (sentences, a list, a dr
 });
 
 test('ask-format-guard: an ask with no text of the reply since the last tool result or user message is held once', () => {
-  const { hasContext } = require('../claude/hooks/ask-format-guard.cjs');
+  const { hasContext } = require('../core/hooks/ask-format-guard.cjs');
   const typed = { type: 'user', message: { content: 'chốt plan nhé' } };
   const text = { type: 'assistant', message: { content: [{ type: 'text', text: '# Bối cảnh\nĐã kiểm xong.' }] } };
   const think = { type: 'assistant', message: { content: [{ type: 'thinking', thinking: 'Phiếu đã khớp schema, tôi sẽ hỏi bước duyệt' }] } };
@@ -931,7 +931,7 @@ test('ask-format-guard: an ask with no text of the reply since the last tool res
 });
 
 test('ask-format-guard: thinking is no context, even a block whose signature marks it narration', () => {
-  const { hasContext } = require('../claude/hooks/ask-format-guard.cjs');
+  const { hasContext } = require('../core/hooks/ask-format-guard.cjs');
   const typed = { type: 'user', message: { content: 'chốt plan nhé' } };
   // The signature header as Claude Code 2.1.332 transcripts carry it (field 2 > field 1 > field 8 names the
   // block kind), then a nonce; the encrypted body is left out. Orca folds both kinds into "Thought for Ns".
@@ -994,7 +994,7 @@ test('ask-format-guard: a transcript that lags behind the ask is read again befo
 });
 
 test('worker-stall: the checkout of a new worktree is no change; a file the worker writes later is', () => {
-  const w = require('../claude/scripts/worker-stall.cjs');
+  const w = require('../core/scripts/worker-stall.cjs');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-born-'));
   try {
     fs.writeFileSync(path.join(dir, '.gitignore'), 'x'); // written by the checkout, at the worktree's birth
@@ -1014,7 +1014,7 @@ test('worker-stall: the checkout of a new worktree is no change; a file the work
 });
 
 test('worker-start-receipt: on Windows, agy run in a terminal (no Orca chat home) gets no chat-config warning', () => {
-  const { acpHomes, agyConfigLines } = require('../claude/hooks/worker-start-receipt.cjs');
+  const { acpHomes, agyConfigLines } = require('../core/hooks/worker-start-receipt.cjs');
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-orca-data-'));
   try {
     assert.deepEqual(acpHomes('win32', () => data), [], 'no antigravity-chat folder: nothing to check');
@@ -1027,7 +1027,7 @@ test('worker-start-receipt: on Windows, agy run in a terminal (no Orca chat home
 });
 
 test('worker-stall: a worker that only reads, its last message recent, is running; silent past --idle-min, stale', () => {
-  const w = require('../claude/scripts/worker-stall.cjs');
+  const w = require('../core/scripts/worker-stall.cjs');
   const state = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-said-'));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-old-ws-'));
   try {
@@ -1066,7 +1066,7 @@ const BASH = agentBash();
 
 test('watch.sh: a space-separated --ok/--wait list is refused at once; a comma-separated one waits on each state', { skip: spawnSync(BASH, ['--version']).status !== 0 && 'no bash' }, () => {
   // A path relative to cwd, which every bash reads.
-  const cwd = path.join(__dirname, '..', 'claude', 'scripts');
+  const cwd = path.join(__dirname, '..', 'core', 'scripts');
   const run = (...a) => spawnSync(BASH, ['watch.sh', '--once', '--check', 'echo IN_PROGRESS shopify theme check', ...a], { encoding: 'utf8', cwd });
   const spaced = run('--ok', 'SUCCESS', '--wait', 'IN_PROGRESS QUEUED PENDING');
   assert.notEqual(spaced.status, 0);
@@ -1076,7 +1076,7 @@ test('watch.sh: a space-separated --ok/--wait list is refused at once; a comma-s
 });
 
 test('watch.sh: --once creates a mark file accepted by the follow-up loop, with no shasum on the machine', { skip: spawnSync(BASH, ['-c', 'command -v sha1sum || command -v sha256sum']).status !== 0 && 'no bash, or no other hash command' }, () => {
-  const cwd = path.join(__dirname, '..', 'claude', 'scripts');
+  const cwd = path.join(__dirname, '..', 'core', 'scripts');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'watch-mark-'));
   // Hides shasum from the script whatever this machine has (Git Bash started outside a login shell lacks it).
   const noShasum = path.join(tmp, 'no-shasum.sh').replace(/\\/g, '/');
@@ -1131,7 +1131,7 @@ test('orca-restart-nudge: a new runtime id since the last prompt of a session wi
   const setRuntime = (id) => fs.writeFileSync(status, JSON.stringify({ result: { runtime: { runtimeId: id } } }));
   const spawned = JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'b1', name: 'Bash',
     input: { command: 'orca orchestration worker-start --run r1 --name "w1-x" --agent antigravity' } }] } });
-  const prompt = (sid) => spawnSync(process.execPath, [path.join(__dirname, '..', 'claude', 'hooks', 'orca-restart-nudge.cjs')], { encoding: 'utf8',
+  const prompt = (sid) => spawnSync(process.execPath, [path.join(__dirname, '..', 'core', 'hooks', 'orca-restart-nudge.cjs')], { encoding: 'utf8',
     env: { ...process.env, ORCA_RESTART_STATUS: status, ORCA_RESTART_STATE_DIR: path.join(tmp, 'state') },
     input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', session_id: sid, transcript_path: t }) }).stdout;
   try {

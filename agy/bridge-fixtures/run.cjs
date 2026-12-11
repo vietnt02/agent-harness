@@ -36,7 +36,7 @@ try {
   if (typeof plat.orcaDataDir === 'function') orcaDataDir = plat.orcaDataDir;
 } catch (_) {
   try {
-    const localPlat = require(path.join(__dirname, '..', '..', 'claude', 'hooks', 'lib', 'platform.cjs'));
+    const localPlat = require(path.join(__dirname, '..', '..', 'core', 'hooks', 'lib', 'platform.cjs'));
     if (typeof localPlat.orcaDataDir === 'function') orcaDataDir = localPlat.orcaDataDir;
   } catch (_) {
     // thiếu file thì về đường dẫn macOS như cũ

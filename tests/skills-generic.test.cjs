@@ -1,7 +1,7 @@
 /**
  * tests/skills-generic.test.cjs - A skill holds only what is true on any machine. A fact about one
  * machine goes to ~/.claude/knowledge/, a repo's convention to that repo, and a past incident to no
- * file at all (skills/ntv-kaizen § Apply). This scans every file under claude/skills/ for the marks
+ * file at all (skills/ntv-kaizen § Apply). This scans every file under core/skills/ for the marks
  * such content leaves: a home or app-data path, an Orca ID, a dated event, a numbered issue link, an
  * email. Names (companies, projects, repos, people) cannot be listed in a public repo: when
  * ~/.claude/knowledge/public-denylist.txt exists on the machine, every tracked file is also scanned
@@ -18,7 +18,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 
 const REPO = path.resolve(__dirname, '..');
-const SKILLS = path.join(REPO, 'claude', 'skills');
+const SKILLS = path.join(REPO, 'core', 'skills');
 const DENYLIST = path.join(os.homedir(), '.claude', 'knowledge', 'public-denylist.txt');
 
 // A date `d/m` (m ≤ 12, d ≤ 31, d ≠ m so a ratio like 4/4 is not one) read as a date only by its

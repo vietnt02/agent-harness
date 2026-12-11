@@ -10,7 +10,7 @@ const path = require('path');
 require('./lib/isolated-temp.cjs');
 const { spawnSync } = require('child_process');
 
-const HOOK = path.join(__dirname, '..', 'claude', 'hooks', 'missing-tool-guard.cjs');
+const HOOK = path.join(__dirname, '..', 'core', 'hooks', 'missing-tool-guard.cjs');
 const { findMissing, fromPowerShell } = require(HOOK);
 const none = () => false;
 

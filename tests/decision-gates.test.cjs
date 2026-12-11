@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const HOOKS = '../claude/hooks';
+const HOOKS = '../core/hooks';
 const ask = require(`${HOOKS}/ask-format-guard.cjs`);
 const turn = require(`${HOOKS}/turn-guard.cjs`);
 const receipt = require(`${HOOKS}/worker-start-receipt.cjs`);
@@ -120,7 +120,7 @@ test('ask-format-guard: a turn that ran tools with no readable `#` answer is rem
     said([{ type: 'thinking', thinking: 'narration rewritten' }]), said([{ type: 'tool_use', id: 'q1', name: 'AskUserQuestion' }])];
   fs.writeFileSync(t, recs.map((r) => JSON.stringify(r)).join('\n') + '\n');
   const sid = `afg-remind-${process.pid}-${Date.now()}`;
-  const run = () => spawnSync(process.execPath, [path.join(__dirname, '..', 'claude', 'hooks', 'ask-format-guard.cjs')], {
+  const run = () => spawnSync(process.execPath, [path.join(__dirname, '..', 'core', 'hooks', 'ask-format-guard.cjs')], {
     encoding: 'utf8', env: { ...process.env, ASK_GUARD_WAIT_MS: '0' }, input: JSON.stringify({ tool_name: 'AskUserQuestion', session_id: sid,
       transcript_path: t, tool_use_id: 'q1', tool_input: { questions: [{ question: 'Sửa cổng này không?', options: [{ label: 'Sửa', description: 'x'.repeat(130) }] }] } }) });
   try {
@@ -145,7 +145,7 @@ test('ask-format-guard: an ask held for missing context still gets the # reminde
     said([{ type: 'thinking', thinking: 'narration' }]), said([{ type: 'tool_use', id: 'q1', name: 'AskUserQuestion' }])];
   fs.writeFileSync(t, recs.map((r) => JSON.stringify(r)).join('\n') + '\n');
   const sid = `afg-both-${process.pid}-${Date.now()}`;
-  const run = () => spawnSync(process.execPath, [path.join(__dirname, '..', 'claude', 'hooks', 'ask-format-guard.cjs')], {
+  const run = () => spawnSync(process.execPath, [path.join(__dirname, '..', 'core', 'hooks', 'ask-format-guard.cjs')], {
     encoding: 'utf8', env: { ...process.env, ASK_GUARD_WAIT_MS: '0' }, input: JSON.stringify({ tool_name: 'AskUserQuestion', session_id: sid,
       transcript_path: t, tool_use_id: 'q1', tool_input: { questions: [{ question: 'Sửa không?', options: [{ label: 'Sửa', description: 'ngắn' }] }] } }) });
   try {

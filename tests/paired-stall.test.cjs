@@ -8,9 +8,9 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const stall = require('../claude/scripts/worker-stall.cjs');
-const receipt = require('../claude/hooks/worker-start-receipt.cjs');
-const { isApproval, isQuestion } = require('../claude/hooks/lib/user-intent.cjs');
+const stall = require('../core/scripts/worker-stall.cjs');
+const receipt = require('../core/hooks/worker-start-receipt.cjs');
+const { isApproval, isQuestion } = require('../core/hooks/lib/user-intent.cjs');
 
 test('worker-stall: --environment is read as the paired server', () => {
   assert.equal(stall.args(['--dispatch', 'ctx_a1', '--environment', 'tebo-vietnt']).env, 'tebo-vietnt');

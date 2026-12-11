@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * artifact-lint.cjs - the CLI of claude/hooks/lib/artifact-lint.cjs: checks a plan or a worker spec for
+ * artifact-lint.cjs - the CLI of core/hooks/lib/artifact-lint.cjs: checks a plan or a worker spec for
  * the headings and labelled fields of the ntv-autopilot templates. The hooks run the same checks on a
  * plan write (rules-budget) and on a worker start (dispatch-split-guard).
  *
@@ -9,7 +9,7 @@
  */
 'use strict';
 const fs = require('fs');
-const { lintPlan, lintSpec } = require('../claude/hooks/lib/artifact-lint.cjs');
+const { lintPlan, lintSpec } = require('../core/hooks/lib/artifact-lint.cjs');
 
 const [kind, file] = process.argv.slice(2);
 if (!['plan', 'spec'].includes(kind) || !file) {

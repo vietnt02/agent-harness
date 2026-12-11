@@ -340,7 +340,7 @@ function main() {
         const k = getHookKey(h, isWin);
         const script = k && k.startsWith('cjs:') ? k.slice(4).split(' ')[0] : null;
         const dead = script && norm(script).startsWith(norm(hooksDir + '/')) && !fs.existsSync(script) &&
-          !fs.existsSync(path.join(repoDir, 'claude', 'hooks', path.relative(hooksDir, script)));
+          !fs.existsSync(path.join(repoDir, 'core', 'hooks', path.relative(hooksDir, script)));
         if (dead) claudeCommandsRemoved++;
         return !dead;
       });
