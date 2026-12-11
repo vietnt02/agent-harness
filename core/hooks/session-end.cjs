@@ -27,11 +27,14 @@ const MARK_DIR = path.join(os.tmpdir(), 'claude-kaizen-reminded');
 const DIRTY_CAP = 20;
 
 const frontOf = (text) => (String(text).replace(/\r\n/g, '\n').match(/^---\n([\s\S]*?)\n---/) || ['', ''])[1];
-const field = (front, name) => ((front.match(new RegExp(`^${name}:\\s*(.*)$`, 'm')) || [])[1] || '').trim();
+// A value without a trailing comment or quotes: `status: "done" # wrapped up` reads done.
+const field = (front, name) => ((front.match(new RegExp(`^${name}:\\s*(.*)$`, 'm')) || [])[1] || '')
+  .replace(/\s+#.*$/, '').trim().replace(/^["']|["']$/g, '');
 
 // The plans whose front matter `session:` line holds `id`, each with its status and text.
 function sessionPlans(id, root = PLANS_DIR) {
   const out = [];
+  if (!id) return out;
   let dirs = [];
   try { dirs = fs.readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory()); } catch { return out; }
   for (const d of dirs) {
@@ -67,8 +70,8 @@ function closedPlans(id, root = PLANS_DIR, markDir = MARK_DIR) {
 
 // The directories a plan names: its `cwd:` and every absolute path in `## Files and repos`.
 function planDirs(text) {
-  const dirs = [field(frontOf(text), 'cwd')];
-  const section = (String(text).replace(/\r\n/g, '\n').match(/^## Files and repos\n([\s\S]*?)(?=^## |\s*$(?![\s\S]))/m) || ['', ''])[1];
+  const dirs = [field(frontOf(text), 'cwd').replace(/^~(?=[\\/])/, os.homedir())];
+  const section = (String(text).replace(/\r\n/g, '\n').match(/^## Files and repos[ \t]*\n([\s\S]*?)(?=^## |\s*$(?![\s\S]))/m) || ['', ''])[1];
   for (const m of section.matchAll(/`([^`]+)`/g)) {
     const p = m[1].replace(/^~(?=[\\/])/, os.homedir());
     if (/^(?:[A-Za-z]:[\\/]|\/)/.test(p)) dirs.push(p);

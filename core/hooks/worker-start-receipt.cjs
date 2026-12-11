@@ -291,8 +291,9 @@ function activeWorkers(env) {
 // show no released terminal: the output is what tells.
 // Dispatch ids a send's output names besides those it addressed and those Orca reopened: a follow-up
 // started on a finished worker's terminal, which needs its own stall watch.
+// Only lines of a send receipt (they carry `delivery`): a `worker-list` chained after the send names other dispatches.
 function followUpsIn(output, targets = []) {
-  const text = String(output || '');
+  const text = String(output || '').split('\n').filter((l) => /\bdelivery\b/.test(l)).join('\n');
   const ids = [...text.matchAll(/\bdispatchId=(ctx_[0-9a-f]+)/g), ...text.matchAll(/"dispatchId"\s*:\s*"(ctx_[0-9a-f]+)"/g)].map((m) => m[1]);
   const skip = new Set([...targets, ...reopenedIn(text)]);
   return [...new Set(ids)].filter((id) => !skip.has(id));
@@ -434,7 +435,10 @@ process.stdin.on('end', () => {
     if (event !== 'PostToolUseFailure' && !dispatches(command)) {
       const sent = sendLines(command, output);
       // A follow-up the send started on a finished worker: its stall watch, ready to run.
-      if (SEND.test(command)) sent.push(...watchLines(followUpsIn(output, sendTargets(command))));
+      if (SEND.test(command)) {
+        const on = pairedEnv(command);
+        sent.push(...watchLines(followUpsIn(output, sendTargets(command)), on && on !== 'local' ? ` --environment ${on}` : ''));
+      }
       const parts = [sent.length ? 'worker-start-receipt (send):\n' + sent.map((l) => `- ${l}`).join('\n') : '', replayContext].filter(Boolean);
       if (parts.length) {
         process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: parts.join('\n') } }));

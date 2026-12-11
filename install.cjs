@@ -495,7 +495,7 @@ function syncAgyRules(repoDir, homeDir) {
     const tmp = `${target}.${process.pid}.tmp`;
     try {
       fs.writeFileSync(tmp, rendered);
-      fs.renameSync(tmp, target);
+      renameWithRetry(tmp, target);
       n++;
     } catch (_) {
       try { fs.rmSync(tmp, { force: true }); } catch (__) { /* gone */ }

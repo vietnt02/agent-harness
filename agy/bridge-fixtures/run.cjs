@@ -865,7 +865,10 @@ if (NAP && fs.existsSync(NAP)) {
   const env = { HOME: fakeHome, USERPROFILE: fakeHome };
   const first = bridgeFull(payload('cli', convo, undefined, { terminationReason: 'NO_TOOL_CALL', continuationActive: false }), tmp, 'Stop', env);
   const again = bridgeFull(payload('cli', convo, undefined, { terminationReason: 'NO_TOOL_CALL', continuationActive: false }), tmp, 'Stop', env);
-  const ok = first.decision === 'continue' && /session-end/.test(first.reason) && /transcript/.test(first.reason) && again.decision !== 'continue';
+  // The transcript named is agy's own (source_transcript_path), not the Claude-format copy the hooks read.
+  const named = (first.reason.match(/Read the transcript (\S+?),/) || [])[1] || '';
+  const ok = first.decision === 'continue' && /session-end/.test(first.reason) && named && path.resolve(named) === path.resolve(convo.transcript) &&
+    !first.reason.includes('claude-transcript-') && again.decision !== 'continue';
   report(ok, 'session-end (agy): a done plan sends the turn back once for the kaizen summary',
     ok ? '' : `first=${first.decision}: ${first.reason.slice(0, 120)}, again=${again.decision}`);
 }

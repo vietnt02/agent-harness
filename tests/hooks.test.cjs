@@ -2305,3 +2305,57 @@ test('session-end: after a compaction or resume, the session\'s open plans are n
     assert.doesNotMatch(r.stdout, /old\.md/, 'a done plan is not named');
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
+
+test('plan lint: Prerequisites and Done when lines carry their fields; done needs a result on every Done when line', () => {
+  const lint = require('../core/hooks/lib/artifact-lint.cjs');
+  const rb = require('../core/hooks/rules-budget.cjs');
+  const head = '---\nstatus: approved\nsession: s\n---\n';
+  const plan = (done, pre) => `${head}## Done when\n${done}\n## Prerequisites\n${pre}\n`;
+  const okDone = '- a · tầng: trang · ai kiểm: Claude (ảnh) → đạt: ảnh 1\n- b · tầng: số · ai kiểm: bạn (xem link)\n  → bạn ok: "ok"';
+  const okPre = '- login · kiểm: whoami → ok · sẵn: có';
+  assert.deepEqual(lint.lintPlan(plan(okDone, okPre)).filter((x) => /line/.test(x)), [], 'every field present, a wrapped line included');
+  assert.ok(lint.lintPlan(plan('- a · ai kiểm: Claude', okPre)).some((x) => /tầng: ai kiểm: on 1 Done when line/.test(x)));
+  assert.ok(lint.lintPlan(plan(okDone, '- login · kiểm: whoami')).some((x) => /kiểm: sẵn: on 1 Prerequisites line/.test(x)));
+  assert.deepEqual(lint.doneGap(plan(okDone, okPre)), []);
+  assert.equal(lint.doneGap(plan('- b · tầng: số · ai kiểm: bạn (xem)', okPre)).length, 1);
+  const file = path.join(os.homedir(), '.claude', 'plans', 'slug', 'p.md');
+  const open = plan('- b · tầng: số · ai kiểm: bạn (xem)', okPre);
+  assert.match(rb.doneProblem(file, open, open.replace('status: approved', 'status: done')), /cannot be done yet/);
+  assert.equal(rb.doneProblem(file, plan(okDone, okPre), plan(okDone, okPre).replace('status: approved', 'status: done')), null);
+  assert.equal(rb.doneProblem(file, open.replace('status: approved', 'status: done'), open.replace('status: approved', 'status: done')), null, 'already done: not judged again');
+});
+
+test('rules-budget gateAnswered: a plan approved in words after a closing text naming it counts; one never shown does not', () => {
+  const rb = require('../core/hooks/rules-budget.cjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-'));
+  const t = path.join(dir, 't.jsonl');
+  const rec = (type, content) => JSON.stringify({ type, message: { content } });
+  try {
+    fs.writeFileSync(t, [rec('user', 'làm đi'), rec('assistant', [{ type: 'text', text: '# Plan\n\nPlan: ~/.claude/plans/x/261212-a.md. Gõ "chạy".' }]), rec('user', 'chạy')].join('\n') + '\n');
+    assert.equal(rb.gateAnswered(t, '261212-a.md', 'chạy'), true);
+    assert.equal(rb.gateAnswered(t, '261212-b.md', 'chạy'), false, 'a gate naming another plan');
+    fs.writeFileSync(t, [rec('user', 'chạy'), rec('assistant', [{ type: 'text', text: 'Plan 261212-a.md đã viết.' }])].join('\n') + '\n');
+    assert.equal(rb.gateAnswered(t, '261212-a.md', 'chạy'), false, 'words before the gate approve nothing');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('worker-start-receipt followUpsIn: a follow-up dispatch a send starts gets its watch; ids of other output lines do not', () => {
+  const r = require('../core/hooks/worker-start-receipt.cjs');
+  assert.deepEqual(r.followUpsIn('ok delivery=queued dispatchId=ctx_aa11 taskId=t', ['ctx_bb22']), ['ctx_aa11']);
+  assert.deepEqual(r.followUpsIn('ok delivery=queued dispatchId=ctx_bb22', ['ctx_bb22']), [], 'the addressed worker itself');
+  assert.deepEqual(r.followUpsIn('delivery=reopened dispatchId=ctx_cc33', []), [], 'a reopened one is told to stop, not watched');
+  assert.deepEqual(r.followUpsIn('ok delivery=queued\nctx_dd44 running dispatchId=ctx_dd44', []), [], 'a worker-list chained after the send');
+  assert.match(r.watchLines(['ctx_aa11'], ' --environment mac')[0], /--dispatch ctx_aa11 --environment mac/);
+});
+
+test('ask-format-guard: a Windows plan path in the ask is a plan gate too', () => {
+  const { PLAN_PATH } = require('../core/hooks/ask-format-guard.cjs');
+  assert.ok(PLAN_PATH.test(JSON.stringify({ q: 'C:\\Users\\v\\.claude\\plans\\demo\\plan.md?' })));
+  assert.ok(PLAN_PATH.test(JSON.stringify({ q: '~/.claude/plans/demo/plan.md?' })));
+  assert.ok(!PLAN_PATH.test(JSON.stringify({ q: 'Nhãn A hay B?' })));
+});
+
+test('session-end: an empty session id names no plan', () => {
+  const se = require('../core/hooks/session-end.cjs');
+  assert.deepEqual(se.sessionPlans(''), []);
+});

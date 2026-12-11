@@ -47,7 +47,8 @@ const REMINDER =
   'ask-format-guard: an ask box only picks between options already shown in an earlier turn; a topic\'s first turn, a ' +
   'plan\'s gate, a draft to send and a command the user must copy end the turn as text (communication-style.md § Format).';
 
-const PLAN_PATH = /[\\/]\.claude[\\/]plans[\\/][^\s"'`]+\.md|\b\d{6}-[\w-]+\.md\b/;
+// Read on the JSON text of the input, where a Windows `\` is written `\\`.
+const PLAN_PATH = /[\\/]+\.claude[\\/]+plans[\\/]+[^\s"'`]+?\.md|\b\d{6}-[\w-]+\.md\b/;
 
 module.exports = { runOnQuestions, PLAN_PATH };
 if (require.main !== module) return;

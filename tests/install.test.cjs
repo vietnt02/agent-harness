@@ -1284,3 +1284,21 @@ test('19. agy skills: core/skills/* linked into .gemini/config/skills; Orca/user
 function splitScript(command) {
   return command.match(/"([^"]+\.cjs)"/)[1];
 }
+
+test('19. upgrade: the dropped session-notes hook leaves the installed settings, session-end comes in, and the dead session-notes.md link goes', (t) => {
+  const home = makeTempHome();
+  t.after(() => cleanupTempHome(home));
+  const settings = path.join(home, '.claude', 'settings.json');
+  fs.mkdirSync(path.dirname(settings), { recursive: true });
+  const old = `node "${path.join(home, '.claude', 'hooks', 'session-notes.cjs').split(path.sep).join('/')}"`;
+  fs.writeFileSync(settings, JSON.stringify({ hooks: { SessionStart: [{ matcher: '*', hooks: [{ type: 'command', command: old }] }] } }, null, 2));
+  const dead = path.join(home, '.claude', 'rules', 'agent-harness', 'session-notes.md');
+  fs.mkdirSync(path.dirname(dead), { recursive: true });
+  fs.symlinkSync(path.join(repoDir, 'core', 'rules', 'agent-harness', 'session-notes.md'), dead, 'file');
+  const res = runInstall(home);
+  assert.strictEqual(res.status, 0, res.stderr);
+  const after = fs.readFileSync(settings, 'utf8');
+  assert.ok(!after.includes('session-notes.cjs'), 'the dropped hook is removed');
+  assert.ok(after.includes('session-end.cjs'), 'session-end is registered');
+  assert.throws(() => fs.lstatSync(dead), /ENOENT/, 'the dead rule link is pruned');
+});
