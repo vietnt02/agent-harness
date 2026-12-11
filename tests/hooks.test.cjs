@@ -2430,4 +2430,10 @@ test('watch-guard: watch-worker.cjs runs in the background with a timeout past i
   assert.equal(run({}, 'fg').status, 2, 'the foreground is refused');
   assert.equal(run({ run_in_background: true }, 'short').status, 2, 'the default 30-minute timeout stops it before it reports');
   assert.equal(run({ run_in_background: true, timeout: 3300000 }, 'ok').status, 0);
+  const plain = (command, s) => spawnSync(process.execPath, [path.join(HOOKS_DIR, 'watch-guard.cjs')], {
+    input: JSON.stringify({ tool_name: 'Bash', session_id: `wgw-${s}-${process.pid}`, tool_input: { command } }), encoding: 'utf8' }).status;
+  assert.equal(plain('cat core/scripts/watch-worker.cjs', 'cat'), 0, 'a command that only names the file runs it not');
+  assert.equal(plain('git commit -m "fix watch-worker.cjs"', 'commit'), 0);
+  assert.equal(plain('node --check core/scripts/watch-worker.cjs', 'check'), 0);
+  assert.equal(plain('node "C:/a b/watch-worker.cjs" --dispatch ctx_aa11', 'quoted'), 2, 'a quoted path with a space');
 });

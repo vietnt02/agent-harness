@@ -201,7 +201,7 @@ process.stdin.on('end', () => {
     };
     // watch-worker.cjs runs a whole worker watch (the once check, then a loop of up to 50 minutes): it runs in
     // the background with a timeout past its checkpoint, never in the foreground.
-    if (/(?:^|[\s"'/\\])watch-worker\.cjs\b/.test(command) && !/--help\b/.test(command)) {
+    if (/(?:^|[\s;&|(])node(?:\.exe)?\s+(?:"[^"]*|'[^']*|[^\s"']*)watch-worker\.cjs\b/.test(command) && !/--help\b/.test(command)) {
       if (!bg) {
         process.stderr.write('watch-guard: watch-worker.cjs waits up to 50 minutes on the worker: run it with run_in_background and ' +
           "`timeout: 3300000`, never in the foreground.\n");
