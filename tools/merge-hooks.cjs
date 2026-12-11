@@ -4,6 +4,14 @@ const os = require('os');
 const path = require('path');
 const { getNodeBin } = require('./node-bin.cjs');
 
+// Written whole (temp file, then rename): a session reading its settings while the installer runs
+// never sees a half-written file.
+function writeWhole(file, text) {
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, text, 'utf8');
+  fs.renameSync(tmp, file);
+}
+
 function splitShellTokens(cmd) {
   const tokens = [];
   const regex = /"([^"]*)"|'([^']*)'|(\S+)/g;
@@ -364,7 +372,7 @@ function main() {
         fs.copyFileSync(claudeSettingsPath, backupTarget);
       }
       fs.mkdirSync(path.dirname(claudeSettingsPath), { recursive: true });
-      fs.writeFileSync(claudeSettingsPath, JSON.stringify(currentClaudeSettings, null, 2) + '\n', 'utf8');
+      writeWhole(claudeSettingsPath, JSON.stringify(currentClaudeSettings, null, 2) + '\n');
     }
   }
 
@@ -407,7 +415,7 @@ function main() {
           fs.copyFileSync(agyHooksPath, agyBackupTarget);
         }
         fs.mkdirSync(path.dirname(agyHooksPath), { recursive: true });
-        fs.writeFileSync(agyHooksPath, JSON.stringify(currentAgyHooks, null, 2) + '\n', 'utf8');
+        writeWhole(agyHooksPath, JSON.stringify(currentAgyHooks, null, 2) + '\n');
       }
     } else {
       agyStatus = 'đã có và giống hệt (bỏ qua)';

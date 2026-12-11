@@ -99,11 +99,11 @@ function existsOrLink(target) {
 // Remove the symlinks under each of `dirs` that point into `claudeDir` at a file the repo no longer
 // has (a file moved or deleted in the repo), so ~/.claude never keeps a dead rule, hook or skill.
 // A symlinked directory is not entered; a link pointing anywhere else is the user's and is kept.
-function pruneDeadLinks(dirs, claudeDir, dryRun) {
-  const inRepo = (p) => {
-    const rel = path.relative(claudeDir, p);
+function pruneDeadLinks(dirs, sourceDirs, dryRun) {
+  const inRepo = (p) => sourceDirs.some((d) => {
+    const rel = path.relative(d, p);
     return rel && !rel.startsWith('..') && !path.isAbsolute(rel);
-  };
+  });
   const walk = (dir) => {
     let entries = [];
     try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return; }
@@ -124,7 +124,9 @@ function pruneDeadLinks(dirs, claudeDir, dryRun) {
   for (const d of dirs) walk(d);
 }
 
-function backupItem(target, homeDir, backupDir, dryRun) {
+// `keepLink`: a symlink target is copied into the backup and left in place, so the caller can swap
+// the new link over it in one rename and a session running a hook never finds the path missing.
+function backupItem(target, homeDir, backupDir, dryRun, keepLink = false) {
   const relTarget = path.relative(homeDir, target);
   const backupTarget = path.join(backupDir, relTarget);
   if (dryRun) {
@@ -132,7 +134,11 @@ function backupItem(target, homeDir, backupDir, dryRun) {
     return;
   }
   fs.mkdirSync(path.dirname(backupTarget), { recursive: true });
-  renameWithRetry(target, backupTarget);
+  if (keepLink && fs.lstatSync(target).isSymbolicLink()) {
+    fs.symlinkSync(fs.readlinkSync(target), backupTarget, 'file');
+  } else {
+    renameWithRetry(target, backupTarget);
+  }
   console.log(`Đã sao lưu: ${target} -> ${backupTarget}`);
 }
 
@@ -142,7 +148,7 @@ function installFileSymlink(src, target, homeDir, backupDir, dryRun) {
     return;
   }
   if (existsOrLink(target)) {
-    backupItem(target, homeDir, backupDir, dryRun);
+    backupItem(target, homeDir, backupDir, dryRun, true);
   }
   if (dryRun) {
     console.log(`[dry-run] Tạo symlink: ${target} -> ${src}`);
@@ -259,12 +265,12 @@ function main() {
   }
 
   // 1b. Gỡ symlink trỏ vào file repo đã dời hay xoá
-  for (const dir of sourceDirs) {
-    const installedDirs = fs.readdirSync(dir, { withFileTypes: true })
-      .filter((ent) => ent.isDirectory())
-      .map((ent) => path.join(homeDir, '.claude', ent.name));
-    pruneDeadLinks(installedDirs, dir, dryRun);
-  }
+  //     A link into either source dir counts, and every dir either names is walked: a home installed
+  //     before the move to core/ keeps its old links into claude/hooks, claude/skills…
+  const installedDirs = [...new Set(sourceDirs.flatMap((dir) => fs.readdirSync(dir, { withFileTypes: true })
+    .filter((ent) => ent.isDirectory())
+    .map((ent) => path.join(homeDir, '.claude', ent.name))))];
+  pruneDeadLinks(installedDirs, sourceDirs, dryRun);
 
   // 2. Cài symlink claude skills (nguyên thư mục)
   installSkills(path.join(repoDir, 'core', 'skills'), homeDir, backupDir, dryRun);

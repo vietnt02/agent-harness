@@ -248,6 +248,9 @@ test('2b. a link to a file the repo moved is removed; the moved file is linked; 
   fs.symlinkSync(path.join(home, 'elsewhere', 'gone.cjs'), own, 'file');
   const mine = path.join(home, '.claude', 'rules', 'mine', 'identities.md');
   fs.writeFileSync(mine, 'mine');
+  // A home installed before the move to core/: a link into the old claude/hooks for a file removed since.
+  const old = path.join(home, '.claude', 'hooks', 'gone-before-core.cjs');
+  fs.symlinkSync(path.join(repoDir, 'claude', 'hooks', 'gone-before-core.cjs'), old, 'file');
 
   // A dead link inside a directory the user linked in is not walked into.
   const linkedDir = path.join(home, 'my-skill');
@@ -262,6 +265,7 @@ test('2b. a link to a file the repo moved is removed; the moved file is linked; 
   const res = runInstall(home);
   assert.strictEqual(res.status, 0, res.stderr);
   assert.throws(() => fs.lstatSync(moved), /ENOENT/, 'the dead link into the repo is gone');
+  assert.throws(() => fs.lstatSync(old), /ENOENT/, 'a dead link into the old claude/ location is gone');
   assert.ok(fs.lstatSync(path.join(linkedDir, 'SKILL.md')).isSymbolicLink(), 'a linked directory is not walked into');
   assert.ok(fs.lstatSync(own).isSymbolicLink(), 'a link pointing outside the repo is the user\'s');
   assert.strictEqual(fs.readFileSync(mine, 'utf8'), 'mine', 'a personal rule file is untouched');
