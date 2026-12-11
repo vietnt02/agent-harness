@@ -10,24 +10,44 @@
  * Exit code and output are watch.sh's. The coordinator stops it (TaskStop) once the worker's
  * worker_done arrives: its own exit after that wakes the session a second time for nothing.
  */
+const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
 
+// The bash an agent's Bash tool runs: on Windows Git Bash (CLAUDE_CODE_GIT_BASH_PATH, else the bash beside
+// git), never the first `bash` on PATH, which can be WSL's launcher with no distribution (agy's PowerShell).
+function gitBash() {
+  if (process.platform !== 'win32') return 'bash';
+  if (process.env.CLAUDE_CODE_GIT_BASH_PATH) return process.env.CLAUDE_CODE_GIT_BASH_PATH;
+  const git = (spawnSync('where', ['git'], { encoding: 'utf8' }).stdout || '').split(/\r?\n/)[0].trim();
+  for (const up of ['..', path.join('..', '..')]) {
+    const b = git && path.join(path.dirname(git), up, 'bin', 'bash.exe');
+    if (b && fs.existsSync(b)) return b;
+  }
+  return 'bash';
+}
+
 const args = process.argv.slice(2);
-const get = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
+// A flag's value; another flag in its place is no value.
+const get = (name) => { const i = args.indexOf(name); const v = i >= 0 ? args[i + 1] : undefined; return v && !v.startsWith('-') ? v : undefined; };
 const dispatch = get('--dispatch');
 if (!dispatch || !/^ctx_[0-9a-zA-Z_-]+$/.test(dispatch)) {
   process.stderr.write('watch-worker: --dispatch <ctx_…> is required\n');
   process.exit(5);
 }
 const pass = ['--model', '--effort', '--environment'].flatMap((f) => (get(f) ? [f, get(f)] : []));
-const check = ['node', '~/.claude/scripts/worker-stall.cjs', '--dispatch', dispatch, ...pass].join(' ');
+const quote = (p) => `"${p.split(path.sep).join('/')}"`;
+const check = ['node', quote(path.join(__dirname, 'worker-stall.cjs')), '--dispatch', dispatch, ...pass].join(' ');
 const watch = path.join(__dirname, 'watch.sh');
 const base = ['--check', check, '--ok', 'done', '--wait', 'running'];
-const run = (extra) => spawnSync('bash', [watch, ...extra, ...base], { stdio: 'inherit' }).status;
+const bash = gitBash();
+const run = (extra, capture = false) => spawnSync(bash, [watch, ...extra, ...base], capture ? { encoding: 'utf8' } : { stdio: 'inherit' });
 
-const once = run(['--once']);
-if (once !== 0) process.exit(once === null ? 2 : once);
+// The once check: a worker already done (`WATCH DONE`) or a refusal ends here; still running goes on to the loop.
+const once = run(['--once'], true);
+process.stdout.write(once.stdout || '');
+process.stderr.write(once.stderr || '');
+if (once.status !== 0 || /WATCH DONE/.test(once.stdout || '')) process.exit(once.status === null ? 2 : once.status);
 const loop = run(['--deadline', get('--deadline') || '2h30m', '--every', '120', '--checkpoint', '3000',
   '--why-wait', 'worker đang làm, coordinator không làm thay']);
-process.exit(loop === null ? 2 : loop);
+process.exit(loop.status === null ? 2 : loop.status);

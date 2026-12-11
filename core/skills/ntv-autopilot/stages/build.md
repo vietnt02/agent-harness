@@ -182,7 +182,7 @@ vậy thành một PR/MR để pipeline chạy một lần: gộp nhánh, không
   kết quả vào báo cáo cuối khối. Báo và hỏi user một
   lần cho cả khối, bằng chữ cuối lượt (mỗi bản nháp nằm nguyên văn trong đó, `communication-style.md` § Format), khi không còn
   worker hay bước nào của khối chạy được mà thiếu câu trả lời; mục gấp hay quyết định nghiệp vụ giữa khối cũng chờ, trừ bước chỉ user làm được mà khối chờ: báo ngay. Riêng việc theo dõi treo:
-  `watch.sh` với `~/.claude/scripts/worker-stall.cjs` (receipt của `worker-start` in sẵn lệnh; nó không
+  `~/.claude/scripts/watch-worker.cjs` (receipt của `worker-start` in sẵn lệnh, chạy nền; nó không
   đọc `check`), vì worker lặp lỗi API hay đứng im thì Orca không đánh thức.
 - **Trả lời `ask` ngay.** Hỏi về hành vi hệ ngoài mà knowledge, docs nhà cung cấp, code lệch nhau: điểm
   mù, kiểm thật hay hỏi user; kết quả vào knowledge của hệ đó kèm ngày (plan có, hay `Ngoài phạm vi:`). Worker hỏi vì thiếu quyền hay credential → trả lời bằng đường đã ghi trong

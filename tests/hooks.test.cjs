@@ -2422,3 +2422,12 @@ test('tier-c-guard planNamesForce: the plan line names every branch rewritten, e
   assert.equal(planNamesForce(line('feat/x'), br('git push -f origin feat/x main')), false, 'every branch rewritten must be named');
   assert.equal(planNamesForce(line('feat/x'), br('git push -f')), false);
 });
+
+test('watch-guard: watch-worker.cjs runs in the background with a timeout past its 50-minute checkpoint', () => {
+  const run = (input, s) => spawnSync(process.execPath, [path.join(HOOKS_DIR, 'watch-guard.cjs')], {
+    input: JSON.stringify({ tool_name: 'Bash', session_id: `wgw-${s}-${process.pid}`, tool_input: { command: 'node ~/.claude/scripts/watch-worker.cjs --dispatch ctx_aa11', ...input } }),
+    encoding: 'utf8' });
+  assert.equal(run({}, 'fg').status, 2, 'the foreground is refused');
+  assert.equal(run({ run_in_background: true }, 'short').status, 2, 'the default 30-minute timeout stops it before it reports');
+  assert.equal(run({ run_in_background: true, timeout: 3300000 }, 'ok').status, 0);
+});
