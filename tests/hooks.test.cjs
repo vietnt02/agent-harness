@@ -13,17 +13,17 @@ require('./lib/isolated-temp.cjs');
 const { spawnSync, execFileSync } = require('child_process');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
-const HOOKS_DIR = path.join(REPO_ROOT, 'claude', 'hooks');
+const HOOKS_DIR = path.join(REPO_ROOT, 'core', 'hooks');
 const SETTINGS_FILE = path.join(REPO_ROOT, 'settings', 'claude-settings.shared.json');
 
-const platform = require('../claude/hooks/lib/platform.cjs');
-const mainCheckoutGuard = require('../claude/hooks/main-checkout-guard.cjs');
-const tierCGuard = require('../claude/hooks/tier-c-guard.cjs');
-const userIntent = require('../claude/hooks/lib/user-intent.cjs');
-const rulesBudget = require('../claude/hooks/rules-budget.cjs');
-const pushAfterPrGuard = require('../claude/hooks/push-after-pr-guard.cjs');
-const dispatchSplitGuard = require('../claude/hooks/dispatch-split-guard.cjs');
-const worktreeAfterRelease = require('../claude/hooks/worktree-after-release.cjs');
+const platform = require('../core/hooks/lib/platform.cjs');
+const mainCheckoutGuard = require('../core/hooks/main-checkout-guard.cjs');
+const tierCGuard = require('../core/hooks/tier-c-guard.cjs');
+const userIntent = require('../core/hooks/lib/user-intent.cjs');
+const rulesBudget = require('../core/hooks/rules-budget.cjs');
+const pushAfterPrGuard = require('../core/hooks/push-after-pr-guard.cjs');
+const dispatchSplitGuard = require('../core/hooks/dispatch-split-guard.cjs');
+const worktreeAfterRelease = require('../core/hooks/worktree-after-release.cjs');
 
 // ---------------------------------------------------------------------------
 // 2. lib/platform.cjs
@@ -55,7 +55,7 @@ test('platform.cjs: samePath matches a path the way the OS does', () => {
 // ---------------------------------------------------------------------------
 test('rules-budget (tools): a tracked rule file or the total over budget fails CI; at the budget it passes', () => {
   const budget = require('../tools/rules-budget.cjs');
-  assert.deepEqual(budget.overBudget(path.join(__dirname, '..', 'claude')), [], 'this checkout fits');
+  assert.deepEqual(budget.overBudget(path.join(__dirname, '..', 'core')), [], 'this checkout fits');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'budget-'));
   try {
     const rules = path.join(dir, 'rules', 'agent-harness');
@@ -358,7 +358,7 @@ test('dispatch-split-guard blocks a production write handed to a worker', async 
 
 
 test('shell-words: innerScript reads -c only among the shell\'s own options', () => {
-  const { innerScript } = require('../claude/hooks/lib/shell-words.cjs');
+  const { innerScript } = require('../core/hooks/lib/shell-words.cjs');
   for (const [w, out] of [[['bash', '-c', 'x'], 'x'], [['sh', '-lc', 'x'], 'x'], [['bash', '-euo', 'pipefail', '-c', 'x'], 'x'],
     [['bash', '--norc', '-c', 'x'], 'x'], [['bash', '-o', 'pipefail', '-c', 'x'], 'x'], [['sh', 'script.sh', '-c', 'git push'], null],
     [['bash', './run.sh', '-c'], null], [['bash', 'x.sh'], null], [['eval', 'a', 'b'], 'a b'],
@@ -371,7 +371,7 @@ test('shell-words: innerScript reads -c only among the shell\'s own options', ()
 });
 
 test('shell-words: a backslash in double quotes escapes only $ ` " \\', () => {
-  const { commands } = require('../claude/hooks/lib/shell-words.cjs');
+  const { commands } = require('../core/hooks/lib/shell-words.cjs');
   assert.deepEqual([...commands('echo "a\\b \\$x \\" \\\\"')[0]], ['echo', 'a\\b $x " \\']);
 });
 
@@ -632,7 +632,7 @@ test('worktree-after-release: a refused release keeps its worktree; dirty file n
 
 
 test('worker-start-receipt: a codex worker whose AGENTS.md is longer than project_doc_max_bytes is named', () => {
-  const { codexDocCap, codexDocLines } = require('../claude/hooks/worker-start-receipt.cjs');
+  const { codexDocCap, codexDocLines } = require('../core/hooks/worker-start-receipt.cjs');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wsr-codex-'));
   try {
     const cfg = path.join(tmp, 'config.toml');
@@ -662,7 +662,7 @@ test('worker-start-receipt: a codex worker whose AGENTS.md is longer than projec
 });
 
 test('worker-start-receipt: only a dispatch the command runs is read back', () => {
-  const receipt = require('../claude/hooks/worker-start-receipt.cjs');
+  const receipt = require('../core/hooks/worker-start-receipt.cjs');
   const ws = 'worker' + '-start';
   assert.equal(receipt.dispatches(`D=$(orca orchestration ${ws} --spec-file s.md --json)`), true);
   assert.equal(receipt.dispatches(`cd /x && orca orchestration ${ws} --spec-file s.md`), true);
@@ -671,7 +671,7 @@ test('worker-start-receipt: only a dispatch the command runs is read back', () =
 });
 
 test('worker-start-receipt: a text receipt gives its dispatch; selector_not_found is named', () => {
-  const { receipts } = require('../claude/hooks/worker-start-receipt.cjs');
+  const { receipts } = require('../core/hooks/worker-start-receipt.cjs');
   const out = '== /tmp/w1.out\nWorker ctx_1ad8a46f5dff [ready] for task_566d5e54e91a\n== /tmp/w2.out\n' +
     'Worker ctx_aff668246327 [ready] for task_1\nWorker ctx_c7112062884c [ready] for task_2\n';
   assert.deepEqual(receipts(out).ids, ['ctx_1ad8a46f5dff', 'ctx_aff668246327', 'ctx_c7112062884c']);
@@ -692,7 +692,7 @@ test('worker-start-receipt: a text receipt gives its dispatch; selector_not_foun
 });
 
 test('worker-start-receipt: a send to a running worker says the receipt is only the mailbox; to a released one, stop the dispatch Orca reopened and start the task again with its model', () => {
-  const receipt = require('../claude/hooks/worker-start-receipt.cjs');
+  const receipt = require('../core/hooks/worker-start-receipt.cjs');
   const states = { ctx_a1: { state: 'running' }, ctx_b2: { state: 'succeeded', released: true, worktree: 'wt1::/w' }, ctx_b3: { state: 'succeeded', released: false }, ctx_b4: { state: 'stopped', released: true, exited: true }, ctx_b5: { state: 'succeeded', released: true }, ctx_c3: { state: 'ready' }, ctx_d4: { state: 'ready', exited: true }, ctx_e5: { state: 'ready', worktree: 'wt1::/w/My Repo/a::b' }, ctx_e6: { state: 'ready' } };
   const lines = (c, out = '') => receipt.sendLines(c, out, (d) => states[d], () => []);
   const stopped = (l) => /worker-stop --dispatch (ctx_[0-9a-f]+)/.exec(l)?.[1];
@@ -752,7 +752,7 @@ test('worker-start-receipt: a send to a running worker says the receipt is only 
 
 
 test('secret-file-guard: closed blocklist blocks printing secret files or loaded vars and passes other uses', () => {
-  const guard = require('../claude/hooks/secret-file-guard.cjs');
+  const guard = require('../core/hooks/secret-file-guard.cjs');
   const E = '.e' + 'nv';
   // The checker the hook loads in use (lib/secret-paths.cjs), not a stand-in.
   const checker = guard.loadChecker();
@@ -876,7 +876,7 @@ test('secret-file-guard: closed blocklist blocks printing secret files or loaded
 });
 
 test('secret-file-guard: grep of key names only, documents about secrets, and the Grep tool over a tree with a dotenv', () => {
-  const guard = require('../claude/hooks/secret-file-guard.cjs');
+  const guard = require('../core/hooks/secret-file-guard.cjs');
   const E = '.e' + 'nv';
   const checker = guard.loadChecker();
   const opts = { checker, userTexts: () => [] };
@@ -942,7 +942,7 @@ test('user-intent: userTexts skips entries no human typed (task notifications, o
 
 
 test('session-notes: once every note of the session is done, the kaizen summary is ordered once', () => {
-  const notes = require('../claude/hooks/session-notes.cjs');
+  const notes = require('../core/hooks/session-notes.cjs');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'note-close-'));
   const marks = path.join(tmp, 'marks');
   const file = path.join(tmp, 'n.md');
@@ -1321,7 +1321,7 @@ test('tier-c-guard: a Lark send matching an approved plan passage (with <…> pl
 });
 
 test('secret-file-guard: a dotenv the shell loads with its stderr kept is said once; a parser or dropped stderr passes', () => {
-  const { shellDotenv } = require('../claude/hooks/secret-file-guard.cjs');
+  const { shellDotenv } = require('../core/hooks/secret-file-guard.cjs');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sfg-dotenv-'));
   try {
     fs.writeFileSync(path.join(tmp, '.env'), 'FAKE_VALUE=abc$MADEUPTAIL\n');
@@ -1345,7 +1345,7 @@ test('secret-file-guard: a dotenv the shell loads with its stderr kept is said o
 });
 
 test('secret-file-guard: loading a dotenv then echoing an exit code or an unrelated variable passes; echoing one of its keys does not', () => {
-  const { printedSecrets } = require('../claude/hooks/secret-file-guard.cjs');
+  const { printedSecrets } = require('../core/hooks/secret-file-guard.cjs');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sfg-'));
   fs.writeFileSync(path.join(tmp, '.env'), 'API_KEY=x\nexport DB_URL=y\n');
   const isSecret = (f) => path.basename(f) === '.env';
@@ -1364,7 +1364,7 @@ test('secret-file-guard: loading a dotenv then echoing an exit code or an unrela
 });
 
 test('session-notes: a write that drops another session id from the session: line is told to put it back', () => {
-  const { droppedIds } = require('../claude/hooks/session-notes.cjs');
+  const { droppedIds } = require('../core/hooks/session-notes.cjs');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'notes-'));
   const file = path.join(root, 'slug', 'n.md');
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -1430,7 +1430,7 @@ test('watch-guard: the hook holds a background loop or sleep inside bash -c, sh 
 });
 
 test('secret-file-guard: a relative dotenv loaded after a `cd` counts every variable an echo names', () => {
-  const { printedSecrets } = require('../claude/hooks/secret-file-guard.cjs');
+  const { printedSecrets } = require('../core/hooks/secret-file-guard.cjs');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sfg-cd-'));
   for (const [d, key] of [['a', 'A_KEY'], ['b', 'B_TOKEN']]) {
     fs.mkdirSync(path.join(tmp, d));
@@ -1449,7 +1449,7 @@ test('secret-file-guard: a relative dotenv loaded after a `cd` counts every vari
 });
 
 test('secret-file-guard: a dotenv loaded with `set -a` then used by curl inside `$(…)` passes, after a literal `cd` too', () => {
-  const { printedSecrets } = require('../claude/hooks/secret-file-guard.cjs');
+  const { printedSecrets } = require('../core/hooks/secret-file-guard.cjs');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sfg-subst-'));
   fs.mkdirSync(path.join(tmp, 'app'));
   fs.writeFileSync(path.join(tmp, 'app', '.env'), 'SUPABASE_URL=x\nSERVICE_KEY=y\n');
@@ -1521,7 +1521,7 @@ test('dispatch-split-guard: the model and the effort reminders are each said onc
 });
 
 test('secret-file-guard: a variable set from a dotenv key carries it', () => {
-  const { printedSecrets } = require('../claude/hooks/secret-file-guard.cjs');
+  const { printedSecrets } = require('../core/hooks/secret-file-guard.cjs');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sfg-alias-'));
   fs.writeFileSync(path.join(tmp, '.env'), 'A_KEY=x\n');
   const leak = (c) => printedSecrets(c, (f) => path.basename(f) === '.env', tmp);
@@ -1673,7 +1673,7 @@ test('watch-guard: a background sleep is held only as the first work or inside a
 });
 
 test('shell-words: `2>&1`, `>&2` and `&>file` stay inside their command', () => {
-  const { commands, pipedInto } = require('../claude/hooks/lib/shell-words.cjs');
+  const { commands, pipedInto } = require('../core/hooks/lib/shell-words.cjs');
   const all = commands('a --x 2>&1 | tail -5');
   assert.deepEqual(all.map((w) => [...w]), [['a', '--x', '2>&1'], ['tail', '-5']]);
   assert.equal(pipedInto(all, 0).length, 1);
@@ -1694,7 +1694,7 @@ test('watch-guard: a piped watch.sh whose first report outlives the timeout gets
 });
 
 test('watch-guard: a watch.sh path inside a quoted string is text; a real run is still read', () => {
-  const { watchRuns } = require('../claude/hooks/watch-guard.cjs');
+  const { watchRuns } = require('../core/hooks/watch-guard.cjs');
   const W = '~/.claude/scripts/watch.sh';
   for (const t of [`node t.cjs "set -o pipefail; ${W} --check y --ok done"`,
     `orca orchestration worker-start --agent codex --spec "Chạy xong; ${W} --check x --ok done"`,
@@ -1788,7 +1788,7 @@ test('Claude unasked: a call from another cwd passes when its text targets agent
       'GitHub repo URL in prompt');
     assert.equal(agent(`${s}-slug`, { ...base, prompt: 'review vietnt02/agent-harness#136' }).status, 0,
       'owner/repo shorthand in prompt');
-    assert.equal(agent(`${s}-win`, { ...base, prompt: 'Check C:\\Users\\v\\agent-harness\\claude\\hooks' }, winUmbrella).status, 0,
+    assert.equal(agent(`${s}-win`, { ...base, prompt: 'Check C:\\Users\\v\\agent-harness\\core\\hooks' }, winUmbrella).status, 0,
       'Windows path in prompt from Windows umbrella cwd');
     assert.equal(agent(`${s}-desc`, { ...base, description: 'review /Users/x/agent-harness', prompt: 'check diff' }).status, 0,
       'harness path in description');
@@ -1920,7 +1920,7 @@ test('push-after-pr-guard: a bare push goes to the branch push remote, then remo
   const git = (...a) => execFileSync('git', ['-C', tmp, ...a], { encoding: 'utf8' });
   // The remote it picks is the one whose URL it reads: a remote that does not exist names itself in the error.
   // The hook's 12 s deadline starts when its module loads (one hook call = one process): load a fresh copy.
-  const modPath = require.resolve('../claude/hooks/push-after-pr-guard.cjs');
+  const modPath = require.resolve('../core/hooks/push-after-pr-guard.cjs');
   const fresh = () => { delete require.cache[modPath]; return require(modPath); };
   const picked = () => { try { fresh().reviewsFor(tmp, null, 'feat', { glab: () => [], gh: () => [] }); return 'ok'; } catch (e) { return String(e.message); } };
   try {
@@ -1985,7 +1985,7 @@ test('main-checkout-guard: removing a detached worktree is flagged only when no 
 });
 
 test('session-servers-guard: a listener newer than a running background Bash call of this session waits', () => {
-  const { oldestBashTask } = require('../claude/hooks/session-servers-guard.cjs');
+  const { oldestBashTask } = require('../core/hooks/session-servers-guard.cjs');
   const snap = '/bin/zsh -c source /Users/u/.claude/shell-snapshots/snapshot-zsh-1.sh 2>/dev/null || true && eval';
   const rows = [
     { pid: '1', ppid: '0', start: 0, args: '/sbin/launchd' },
@@ -2104,7 +2104,7 @@ test('tier-c-guard: a docker write over ssh is a production write; a subagent an
 });
 
 test('secret-file-guard: a command printing a container config or process command lines is held once (kaizen fixtures)', () => {
-  const { inspectionLeak } = require('../claude/hooks/secret-file-guard.cjs');
+  const { inspectionLeak } = require('../core/hooks/secret-file-guard.cjs');
   for (const c of [
     "docker inspect x --format '{{json .Config.Cmd}}'",
     'docker inspect x',
@@ -2147,7 +2147,7 @@ test('secret-file-guard: a command printing a container config or process comman
 });
 
 test('lark-chat-secret-guard: a chat or mail read printed straight to the conversation is caught; to a file or through redact-secrets it passes', () => {
-  const { exposedRead } = require('../claude/hooks/lark-chat-secret-guard.cjs');
+  const { exposedRead } = require('../core/hooks/lark-chat-secret-guard.cjs');
   for (const c of [
     'lark-cli --profile p im +chat-messages-list --chat-id oc_1 --concise',
     'lark-cli im +threads-messages-list --thread t | sed -n 1,50p',
@@ -2178,7 +2178,7 @@ test('lark-chat-secret-guard: a chat or mail read printed straight to the conver
 });
 
 test('redact-secrets: credential values become [redacted], their labels and ordinary text stay', () => {
-  const { redact } = require('../claude/scripts/redact-secrets.cjs');
+  const { redact } = require('../core/scripts/redact-secrets.cjs');
   const gh = 'github_pat_' + 'A1b2'.repeat(8);
   const dump = `{"text":"token đây ${gh} nhé"}\nPBI_TOKEN=${'x9'.repeat(12)}\nMật khẩu tạm: Abc@12345\npassword là hunter2\nHọp lúc 9h nhé`;
   const out = redact(dump);
@@ -2197,7 +2197,7 @@ test('redact-secrets: credential values become [redacted], their labels and ordi
 });
 
 test('session-note-cap: `## Đang có hiệu lực` is capped whole, so closed blocks\' lines are ordered out', () => {
-  const { overCaps, newOverCaps, SECTION_CAPS } = require('../claude/hooks/lib/session-note-cap.cjs');
+  const { overCaps, newOverCaps, SECTION_CAPS } = require('../core/hooks/lib/session-note-cap.cjs');
   const cap = SECTION_CAPS['Đang có hiệu lực'];
   const note = (n) => `---\nsession: s\nstatus: open\nscope: x\n---\n\n## Đang làm\n\n- a\n\n## Đang có hiệu lực\n\n${
     Array.from({ length: n }, (_, i) => `- Bạn 20/11: quyết định số ${i} của một khối đã xong, chép lại nguyên văn cho đủ dài.`).join('\n')}\n\n## Đã xong\n\n## Resume\n`;
@@ -2225,7 +2225,7 @@ test('bridge fixtures: a Windows path goes into a payload template as a value, n
 });
 
 test('user-intent isApproval: approval read clause by clause; a stop, a negated work verb or a reported mistake cancels it', () => {
-  const { isApproval } = require('../claude/hooks/lib/user-intent.cjs');
+  const { isApproval } = require('../core/hooks/lib/user-intent.cjs');
   for (const t of ['ok merge đi', 'chạy', 'ok chạy', 'Chạy.', '1 2 3', 'ok xử luôn', 'tôi chờ được, cứ làm đi', 'đồng ý checklist mới, cập nhật plan rồi chạy',
     'ok ,tiếp tục nhé, giữ đúng scope tránh tự quyết thêm nhiều điểm mà tôi không nắm được nhé',
     'https://gitlab.com/team/x/-/merge_requests/1 merge & deploy giúp tôi nhé']) assert.equal(isApproval(t), true, t);

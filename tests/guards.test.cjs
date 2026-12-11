@@ -11,7 +11,7 @@ require('./lib/isolated-temp.cjs');
 const { execFileSync, spawnSync } = require('child_process');
 
 const repo = path.join(__dirname, '..');
-const lib = (name) => require(path.join(repo, 'claude', 'hooks', 'lib', name));
+const lib = (name) => require(path.join(repo, 'core', 'hooks', 'lib', name));
 const cases = require('./guard-cases.cjs');
 
 test('secret-paths: secret files and the commands naming them, as AgentKit decides', () => {
@@ -52,7 +52,7 @@ test('scout-paths: heavy folders and broad globs, as AgentKit decides', () => {
 });
 
 test('secret-file-guard: a Windows path to a dotenv is read as one', () => {
-  const guard = require(path.join(repo, 'claude', 'hooks', 'secret-file-guard.cjs'));
+  const guard = require(path.join(repo, 'core', 'hooks', 'secret-file-guard.cjs'));
   const judge = (tool_name, command) => guard.judge({ tool_name, tool_input: { command }, cwd: os.tmpdir() }, { userTexts: () => [] }).deny;
   assert.equal(judge('PowerShell', 'Get-Content .\\.env.local'), true);
   assert.equal(judge('PowerShell', 'Get-Content apps\\web\\.env.production'), true);

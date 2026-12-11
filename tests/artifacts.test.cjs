@@ -15,8 +15,8 @@ require('./lib/isolated-temp.cjs');
 const { spawnSync } = require('child_process');
 
 const REPO = path.resolve(__dirname, '..');
-const HOOKS = path.join(REPO, 'claude', 'hooks');
-const lint = require('../claude/hooks/lib/artifact-lint.cjs');
+const HOOKS = path.join(REPO, 'core', 'hooks');
+const lint = require('../core/hooks/lib/artifact-lint.cjs');
 const sid = (n) => `art-${n}-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 function hook(name, payload, home) {
   // The hook's temp dir moves under the fake home, so a repo made in the real temp dir is no temp file to it.
@@ -153,7 +153,7 @@ test('rules-budget: a plan write is noted for a missing field and for a method f
     // Installed, the hook checks only the names method.md lists: a code name is none, an unread principle still is.
     const map = path.join(home, '.claude', 'skills', 'ntv-autopilot', 'method.md');
     fs.mkdirSync(path.dirname(map), { recursive: true });
-    fs.copyFileSync(path.join(REPO, 'claude', 'skills', 'ntv-autopilot', 'method.md'), map);
+    fs.copyFileSync(path.join(REPO, 'core', 'skills', 'ntv-autopilot', 'method.md'), map);
     const named = (n) => PLAN(`Vấn đề: v\nPlaybook: skip: việc nhỏ\nNguyên tắc: \`${n}\` → sửa \`retry-count\``);
     assert.match(context(write(named('principle-subtract-before-you-add'))), /names principle-subtract-before-you-add in/);
     assert.doesNotMatch(context(write(named('principle-subtract-before-you-add'))), /retry-count/, 'a code name is no pstack file');
@@ -218,7 +218,7 @@ test('agy bridge: every turn-guard export it destructures exists', () => {
   const bridge = fs.readFileSync(path.join(REPO, 'agy', 'claude-hook-bridge.cjs'), 'utf8');
   const m = bridge.match(/const \{([^}]+)\} = require\((?:path\.join\(HOOKS_DIR,\s*|localHook\()'turn-guard\.cjs'\)\)/);
   assert.ok(m, 'the bridge reads turn-guard');
-  const exported = require('../claude/hooks/turn-guard.cjs');
+  const exported = require('../core/hooks/turn-guard.cjs');
   assert.deepEqual(m[1].split(',').map((s) => s.trim()).filter((n) => typeof exported[n] !== 'function'), []);
 });
 
@@ -321,7 +321,7 @@ test('agy bridge: an agy parent process whose arguments carry the brief line mar
 });
 
 test('turn-guard: report fields count at a line start, in a list item or a table cell; a cited label is no report', () => {
-  const { reportGap } = require('../claude/hooks/turn-guard.cjs');
+  const { reportGap } = require('../core/hooks/turn-guard.cjs');
   assert.deepEqual(reportGap('**Claude đã làm:** x\nghi chú Ngoài phạm vi: không\nCHƯA kiểm: không'), ['Ngoài phạm vi'], 'mid-line is no field');
   assert.deepEqual(reportGap('**Claude đã làm:** x\n| Ngoài phạm vi: không |\n| CHƯA kiểm: không |'), []);
   assert.deepEqual(reportGap('Hook này đọc nhãn `**Claude đã làm:**` rồi tìm hai trường.'), [], 'inline code cites the label');
@@ -331,7 +331,7 @@ test('turn-guard: report fields count at a line start, in a list item or a table
 
 test('pstack map: every row has a status; a playbook or skill the plugin adds, or one it drops, is drift', () => {
   const map = require('../tools/pstack-map.cjs');
-  const method = fs.readFileSync(path.join(REPO, 'claude', 'skills', 'ntv-autopilot', 'method.md'), 'utf8');
+  const method = fs.readFileSync(path.join(REPO, 'core', 'skills', 'ntv-autopilot', 'method.md'), 'utf8');
   const rows = [...method.matchAll(/^\| `([a-z0-9-]+)` \| (.*) \| (.*) \|$/gm)];
   assert.ok(rows.length >= 80, `rows: ${rows.length}`);
   assert.deepEqual(rows.filter((r) => !r[3].trim()).map((r) => r[1]), [], 'a row with no status');

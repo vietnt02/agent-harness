@@ -20,9 +20,10 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 
 const REPO = path.resolve(__dirname, '..');
-const SKILL = path.join(REPO, 'claude', 'skills', 'ntv-autopilot');
+const SKILL = path.join(REPO, 'core', 'skills', 'ntv-autopilot');
 const LEDGER = path.join(REPO, 'tools', 'ledger', 'ntv-lifecycle.tsv');
 const BASE = 'bf94543';
+// Paths as they stood at BASE, before the move to core/.
 const BASE_DIRS = ['claude/skills/ntv-orca', 'claude/skills/ntv-autopilot', 'claude/skills/ntv-implement', 'claude/skills/ntv-architect'];
 
 const read = (p) => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
@@ -90,7 +91,7 @@ test('ledger: every line of the merged skills at the base commit has its row', (
 
 test('skill caps: each file of ntv-autopilot fits; over its cap, or a new file over the default, fails', () => {
   const budget = require('../tools/rules-budget.cjs');
-  assert.deepEqual(budget.overSkillBudget(path.join(REPO, 'claude')), [], 'this checkout fits');
+  assert.deepEqual(budget.overSkillBudget(path.join(REPO, 'core')), [], 'this checkout fits');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-budget-'));
   try {
     const s = path.join(dir, 'skills', 'ntv-autopilot', 'stages');
@@ -109,7 +110,7 @@ test('skill caps: each file of ntv-autopilot fits; over its cap, or a new file o
 test('references: every path the skill names exists, and every `stages/<f>.md` § N is a heading of f', () => {
   const bad = [];
   // The skill's own files, and the /ntv-architect stub that opens its stage files.
-  const files = [...walk(SKILL).filter((p) => p.endsWith('.md')), path.join(REPO, 'claude', 'skills', 'ntv-architect', 'SKILL.md')];
+  const files = [...walk(SKILL).filter((p) => p.endsWith('.md')), path.join(REPO, 'core', 'skills', 'ntv-architect', 'SKILL.md')];
   for (const f of files) {
     const rel = path.relative(SKILL, f).split(path.sep).join('/');
     const text = read(f);

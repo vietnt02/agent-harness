@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * pstack-map.cjs - keeps claude/skills/ntv-autopilot/method.md in step with the pstack plugin: lists
+ * pstack-map.cjs - keeps core/skills/ntv-autopilot/method.md in step with the pstack plugin: lists
  * every playbook or skill the plugin has and method.md does not (a pstack update added it), and every
  * row method.md has that the plugin lacks (removed or renamed), and installed files other than the
  * ones method.md pins a digest of. Run in each Claude Code config after installing or updating
@@ -14,7 +14,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const METHOD = path.join(__dirname, '..', 'claude', 'skills', 'ntv-autopilot', 'method.md');
+const METHOD = path.join(__dirname, '..', 'core', 'skills', 'ntv-autopilot', 'method.md');
 
 // The names method.md has a row for: the backticked first cell of each table row.
 function mapNames(text) {
@@ -74,7 +74,7 @@ module.exports = { mapNames, pluginNames, drift, contentDigest, contentGap };
 if (require.main === module) {
   // Only the config this shell runs (CLAUDE_CONFIG_DIR, else ~/.claude): no fallback to another config's install.
   const home = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
-  const root = process.argv[2] || require('../claude/scripts/pstack-path.cjs').pstackRoot([home]);
+  const root = process.argv[2] || require('../core/scripts/pstack-path.cjs').pstackRoot([home]);
   if (!root) { process.stderr.write(`pstack-map: no pstack@cursor-plugins in ${home} (pass a root, or install it there)\n`); process.exit(1); }
   const { unmapped, gone } = drift(root);
   const gap = contentGap(root);

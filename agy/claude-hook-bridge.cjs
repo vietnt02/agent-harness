@@ -62,7 +62,7 @@ try {
   platformLib = require(path.join(HOOKS_DIR, 'lib', 'platform.cjs'));
 } catch (_) {
   try {
-    platformLib = require(path.join(__dirname, '..', 'claude', 'hooks', 'lib', 'platform.cjs'));
+    platformLib = require(path.join(__dirname, '..', 'core', 'hooks', 'lib', 'platform.cjs'));
   } catch (_) {
     platformLib = null;
   }
@@ -103,7 +103,7 @@ const stripHeredocs = (s) =>
 // A Claude hook from this checkout (the bridge is linked from it), so bridge and hook always change
 // together; the installed copy when this checkout lacks it.
 const localHook = (rel) => {
-  const local = path.join(__dirname, '..', 'claude', 'hooks', rel);
+  const local = path.join(__dirname, '..', 'core', 'hooks', rel);
   return fs.existsSync(local) ? local : path.join(HOOKS_DIR, rel);
 };
 
@@ -380,7 +380,7 @@ function sessionApprovedPlans(sessionId, sessionCwd, cwd, transcript) {
   return [...new Set([...a, ...b])];
 }
 
-// Mirrors `automationRun` in `claude/hooks/tier-c-guard.cjs`: an Orca automation has no human to
+// Mirrors `automationRun` in `core/hooks/tier-c-guard.cjs`: an Orca automation has no human to
 // show a draft to, so a session whose first USER_INPUT matches an Orca automation passes check 4.
 function agyAutomationRun(tf) {
   let first = null;
@@ -758,7 +758,7 @@ function handlePreToolUse(payload) {
     let reason = '';
     try {
       // From this checkout (the bridge is linked from it), so bridge and guard always change together.
-      const local = path.join(__dirname, '..', 'claude', 'hooks', 'secret-file-guard.cjs');
+      const local = path.join(__dirname, '..', 'core', 'hooks', 'secret-file-guard.cjs');
       const { judge } = require(fs.existsSync(local) ? local : path.join(HOOKS_DIR, 'secret-file-guard.cjs'));
       // The guard's own wording names Claude's approval comment, which no agy worker can use: only its verdict is kept.
       const v = judge({ tool_name: shellTool, tool_input: { file_path: filePath, command }, cwd }, { userTexts: () => [] });

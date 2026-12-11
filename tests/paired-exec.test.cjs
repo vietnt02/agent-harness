@@ -9,7 +9,7 @@ require('./lib/isolated-temp.cjs');
 const { spawnSync } = require('child_process');
 
 const REPO = path.resolve(__dirname, '..');
-const SCRIPT = path.join(REPO, 'claude', 'scripts', 'paired-exec.cjs');
+const SCRIPT = path.join(REPO, 'core', 'scripts', 'paired-exec.cjs');
 
 function makeFakeOrca(dir, scenario) {
   const fake = path.join(dir, 'fake-orca.cjs');

@@ -1,6 +1,6 @@
 # Antigravity — Pragmatic Architect & Executor
 
-File cấu hình toàn cục (`< 24 KB`) nạp ở mọi phiên Antigravity (`agy`), đi cùng `AGENTS.md`/`GEMINI.md` của từng repository. Khi có xung đột: **yêu cầu của bạn (hoặc spec)** quyết định làm gì, **`AGENTS.md` của repository** quyết định cách làm trong repo đó, và file này là nền tảng chung. Phần riêng của người dùng (bạn là ai, bảng tài khoản, chỉ mục knowledge) nằm ở `~/.gemini/config/rules/mine-*.md` (do `install.cjs` bơm từ `~/.claude/rules/mine/*.md`, không thuộc repo), agy nạp cùng file này. Quy tắc phong cách giao tiếp được nạp cùng file này từ `~/.gemini/config/rules/communication-style.md` (do `install.cjs` bơm từ `claude/rules/agent-harness/communication-style.md`).
+File cấu hình toàn cục (`< 24 KB`) nạp ở mọi phiên Antigravity (`agy`), đi cùng `AGENTS.md`/`GEMINI.md` của từng repository. Khi có xung đột: **yêu cầu của bạn (hoặc spec)** quyết định làm gì, **`AGENTS.md` của repository** quyết định cách làm trong repo đó, và file này là nền tảng chung. Phần riêng của người dùng (bạn là ai, bảng tài khoản, chỉ mục knowledge) nằm ở `~/.gemini/config/rules/mine-*.md` (do `install.cjs` bơm từ `~/.claude/rules/mine/*.md`, không thuộc repo), agy nạp cùng file này. Quy tắc phong cách giao tiếp được nạp cùng file này từ `~/.gemini/config/rules/communication-style.md` (do `install.cjs` bơm từ `core/rules/agent-harness/communication-style.md`).
 
 ## 1. Vai trò & Quyền quyết định (Unified Mode)
 
@@ -50,7 +50,7 @@ Chọn tài khoản theo đường dẫn của repository (bảng trong `rules/m
 
 ## 6. Dùng skill `ntv-*` & `pstack` trên Antigravity
 
-Các skill `ntv-*` trong `~/.gemini/config/skills/` được nối trực tiếp từ nguồn `claude/skills/` của `agent-harness` nên vẫn dùng thuật ngữ của Claude Code. Khi chạy trên Antigravity (`agy`), áp dụng bảng quy chiếu sau:
+Các skill `ntv-*` trong `~/.gemini/config/skills/` được nối trực tiếp từ nguồn `core/skills/` của `agent-harness` nên vẫn dùng thuật ngữ của Claude Code. Khi chạy trên Antigravity (`agy`), áp dụng bảng quy chiếu sau:
 
 - **Khi nào nạp `ntv-autopilot`**: chỉ khi bạn yêu cầu điều phối worker hoặc gõ tên skill đó. Câu "Load before … the first change of any block" trong mô tả của nó là cho Claude; trên `agy`, bạn yêu cầu làm thì thực thi luôn theo mục 1, không viết plan chờ duyệt.
 - **Tài liệu & báo cáo**: `CLAUDE.md` → `~/.gemini/config/AGENTS.md`; `rules/mine/*` → `~/.gemini/config/rules/mine-*.md`; nhãn `**Claude đã làm:**` → `**Antigravity đã làm:**` (khớp `rules/communication-style.md` và `turn-guard`).

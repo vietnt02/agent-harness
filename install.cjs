@@ -99,11 +99,11 @@ function existsOrLink(target) {
 // Remove the symlinks under each of `dirs` that point into `claudeDir` at a file the repo no longer
 // has (a file moved or deleted in the repo), so ~/.claude never keeps a dead rule, hook or skill.
 // A symlinked directory is not entered; a link pointing anywhere else is the user's and is kept.
-function pruneDeadLinks(dirs, claudeDir, dryRun) {
-  const inRepo = (p) => {
-    const rel = path.relative(claudeDir, p);
+function pruneDeadLinks(dirs, sourceDirs, dryRun) {
+  const inRepo = (p) => sourceDirs.some((d) => {
+    const rel = path.relative(d, p);
     return rel && !rel.startsWith('..') && !path.isAbsolute(rel);
-  };
+  });
   const walk = (dir) => {
     let entries = [];
     try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return; }
@@ -124,7 +124,9 @@ function pruneDeadLinks(dirs, claudeDir, dryRun) {
   for (const d of dirs) walk(d);
 }
 
-function backupItem(target, homeDir, backupDir, dryRun) {
+// `keepLink`: a symlink target is copied into the backup and left in place, so the caller can swap
+// the new link over it in one rename and a session running a hook never finds the path missing.
+function backupItem(target, homeDir, backupDir, dryRun, keepLink = false) {
   const relTarget = path.relative(homeDir, target);
   const backupTarget = path.join(backupDir, relTarget);
   if (dryRun) {
@@ -132,7 +134,11 @@ function backupItem(target, homeDir, backupDir, dryRun) {
     return;
   }
   fs.mkdirSync(path.dirname(backupTarget), { recursive: true });
-  renameWithRetry(target, backupTarget);
+  if (keepLink && fs.lstatSync(target).isSymbolicLink()) {
+    fs.symlinkSync(fs.readlinkSync(target), backupTarget, 'file');
+  } else {
+    renameWithRetry(target, backupTarget);
+  }
   console.log(`Đã sao lưu: ${target} -> ${backupTarget}`);
 }
 
@@ -142,7 +148,7 @@ function installFileSymlink(src, target, homeDir, backupDir, dryRun) {
     return;
   }
   if (existsOrLink(target)) {
-    backupItem(target, homeDir, backupDir, dryRun);
+    backupItem(target, homeDir, backupDir, dryRun, true);
   }
   if (dryRun) {
     console.log(`[dry-run] Tạo symlink: ${target} -> ${src}`);
@@ -238,33 +244,36 @@ function main() {
   const ts = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
   const backupDir = path.join(homeDir, '.claude', 'backups', `harness-install-${ts}`);
 
-  // 1. Cài symlink claude files (trừ skills)
+  // 1. Cài symlink file dùng chung (core/) và file riêng của Claude (claude/) vào ~/.claude (trừ skills)
+  const coreDir = path.join(repoDir, 'core');
   const claudeDir = path.join(repoDir, 'claude');
-  const claudeFiles = collectFiles(claudeDir, (p, isDir) => {
-    const rel = path.relative(claudeDir, p);
+  const sourceDirs = [coreDir, claudeDir];
+  const claudeFiles = sourceDirs.flatMap((dir) => collectFiles(dir, (p, isDir) => {
+    const rel = path.relative(dir, p);
     if (rel.split(path.sep)[0] === 'skills') return false;
     if (!isDir && path.basename(p) === '.DS_Store') return false;
     return true;
-  }).sort((a, b) => {
-    const relA = path.relative(repoDir, a).split(path.sep).join('/');
-    const relB = path.relative(repoDir, b).split(path.sep).join('/');
+  }).map((src) => ({ src, rel: path.relative(dir, src) }))).sort((a, b) => {
+    const relA = path.relative(repoDir, a.src).split(path.sep).join('/');
+    const relB = path.relative(repoDir, b.src).split(path.sep).join('/');
     return relA.localeCompare(relB);
   });
 
-  for (const src of claudeFiles) {
-    const relClaude = path.relative(claudeDir, src);
-    const target = path.join(homeDir, '.claude', relClaude);
+  for (const { src, rel } of claudeFiles) {
+    const target = path.join(homeDir, '.claude', rel);
     installFileSymlink(src, target, homeDir, backupDir, dryRun);
   }
 
   // 1b. Gỡ symlink trỏ vào file repo đã dời hay xoá
-  const installedDirs = fs.readdirSync(claudeDir, { withFileTypes: true })
+  //     A link into either source dir counts, and every dir either names is walked: a home installed
+  //     before the move to core/ keeps its old links into claude/hooks, claude/skills…
+  const installedDirs = [...new Set(sourceDirs.flatMap((dir) => fs.readdirSync(dir, { withFileTypes: true })
     .filter((ent) => ent.isDirectory())
-    .map((ent) => path.join(homeDir, '.claude', ent.name));
-  pruneDeadLinks(installedDirs, claudeDir, dryRun);
+    .map((ent) => path.join(homeDir, '.claude', ent.name))))];
+  pruneDeadLinks(installedDirs, sourceDirs, dryRun);
 
   // 2. Cài symlink claude skills (nguyên thư mục)
-  installSkills(path.join(repoDir, 'claude', 'skills'), homeDir, backupDir, dryRun);
+  installSkills(path.join(repoDir, 'core', 'skills'), homeDir, backupDir, dryRun);
 
   // 3. Cài symlink agy files
   const agyDir = path.join(repoDir, 'agy');
@@ -288,7 +297,7 @@ function main() {
 
   // 3b. Cài symlink claude skills sang agy (~/.gemini/config/skills)
   installSkills(
-    path.join(repoDir, 'claude', 'skills'),
+    path.join(repoDir, 'core', 'skills'),
     homeDir,
     backupDir,
     dryRun,
@@ -342,7 +351,7 @@ function main() {
   }
 
   // 6. pstack, the method layer of ntv-autopilot: only reported, never installed here (installing a plugin
-  //    changes the machine's config; claude/skills/ntv-autopilot/adapters/pstack.md). ~/.claude is the source:
+  //    changes the machine's config; core/skills/ntv-autopilot/adapters/pstack.md). ~/.claude is the source:
   //    Orca links its folders (plugins included) into each Claude profile and copies a settings.json key to a
   //    profile when it changes in ~/.claude, never the other way. So the fix runs against ~/.claude: inside an
   //    Orca session CLAUDE_CONFIG_DIR points at the profile, and a change there never reaches ~/.claude.
@@ -352,7 +361,7 @@ function main() {
       ? 'chưa bật: claude plugin enable pstack@cursor-plugins --scope user'
       : 'chưa cài: claude plugin marketplace add cursor/plugins, rồi claude plugin install pstack@cursor-plugins --scope user';
     console.log(`Cảnh báo: pstack ${how}, chạy khi không đặt CLAUDE_CONFIG_DIR (bash: env -u CLAUDE_CONFIG_DIR <lệnh>) ` +
-      '(xem claude/skills/ntv-autopilot/adapters/pstack.md).');
+      '(xem core/skills/ntv-autopilot/adapters/pstack.md).');
   }
 }
 
@@ -373,8 +382,8 @@ if (require.main === module) {
   main();
 }
 
-// Render a shared claude/rules/agent-harness/*.md rule for agy (~/.gemini/config/rules/*.md).
-function renderAgyRule(srcContent, relSource = 'claude/rules/agent-harness/communication-style.md', transformBody) {
+// Render a shared core/rules/agent-harness/*.md rule for agy (~/.gemini/config/rules/*.md).
+function renderAgyRule(srcContent, relSource = 'core/rules/agent-harness/communication-style.md', transformBody) {
   const normalized = srcContent.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
   let body = normalized
     .replace(/^---\n(?:[\s\S]*?\n)?---\n?/, '')
@@ -433,14 +442,14 @@ function renameWithRetry(src, dest, maxAttempts = 5) {
 
 function collectAgyRuleItems(repoDir, homeDir) {
   const items = [];
-  const srcDir = path.join(repoDir, 'claude', 'rules', 'agent-harness');
+  const srcDir = path.join(repoDir, 'core', 'rules', 'agent-harness');
   for (const name of AGY_PORTED_RULES) {
     const src = path.join(srcDir, name);
     if (!fs.existsSync(src)) continue;
     items.push({
       src,
       destName: name,
-      rendered: renderAgyRule(fs.readFileSync(src, 'utf8'), `claude/rules/agent-harness/${name}`),
+      rendered: renderAgyRule(fs.readFileSync(src, 'utf8'), `core/rules/agent-harness/${name}`),
     });
   }
 

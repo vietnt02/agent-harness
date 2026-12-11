@@ -13,7 +13,7 @@ const path = require('path');
 require('./lib/isolated-temp.cjs');
 const { spawn } = require('child_process');
 
-const SCRIPT = path.join(__dirname, '..', 'claude', 'scripts', 'heavy.cjs');
+const SCRIPT = path.join(__dirname, '..', 'core', 'scripts', 'heavy.cjs');
 const tmp = (prefix) => fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

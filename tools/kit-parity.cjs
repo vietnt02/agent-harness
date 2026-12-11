@@ -54,9 +54,9 @@ function main(argv) {
   const kitScout = loaded.scout.lib;
   const kitKeywords = loaded.keywords.lib;
   const own = {
-    privacy: require(path.join(repo, 'claude', 'hooks', 'lib', 'secret-paths.cjs')),
-    scout: require(path.join(repo, 'claude', 'hooks', 'lib', 'scout-paths.cjs')),
-    keywords: require(path.join(repo, 'claude', 'hooks', 'lib', 'secret-mentions.cjs')),
+    privacy: require(path.join(repo, 'core', 'hooks', 'lib', 'secret-paths.cjs')),
+    scout: require(path.join(repo, 'core', 'hooks', 'lib', 'scout-paths.cjs')),
+    keywords: require(path.join(repo, 'core', 'hooks', 'lib', 'secret-mentions.cjs')),
   };
   const cases = require(path.join(repo, 'tests', 'guard-cases.cjs'));
 
