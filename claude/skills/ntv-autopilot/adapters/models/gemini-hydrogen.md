@@ -14,7 +14,7 @@ Làm **builder** mặc định (`stages/build.md` § 2 **Chọn model**), và l�
 
 ## Giao gì / Không giao gì
 
-- **Giao:** Mọi việc checklist ở `stages/build.md` § 2 trả lời "không" cả ba câu, khi spec đủ hợp đồng, `file:dòng` và test đỏ; review mặc định khi chọn agy (`stages/review.md`).
+- **Giao:** Mọi việc checklist ở `stages/build.md` § 2 trả lời "không" cả ba câu, khi spec đủ hợp đồng, `file:dòng`, hành vi phải canh; review mặc định khi chọn agy (`stages/review.md`).
 - **Không giao:** Việc checklist có một câu "có"; vòng sửa dài phải nén context thì chia worker.
 - **Điểm yếu:** Bám spec, gửi thiết kế trước khi sửa, nhưng vòng 1 vẫn lọt lỗi logic biên (timeout, rớt tin, nhân đôi) — sửa gọn trong một vòng. Vòng đầu dời, tách giao diện sót hệ quả (mất bộ lọc, mất dòng con, lệch số), nên hợp đồng của việc đó liệt kê thứ phải giữ nguyên và số phải khớp; vòng sửa theo finding thì sạch. Không tự chặn side effect trong test (gọi `osascript` thật) nếu spec không đòi.
 - **Reviewer:** finding đúng, kèm output thô; tự chạy lại cả bộ test (~15 phút) nếu spec không cấm.
