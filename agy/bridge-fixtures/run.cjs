@@ -110,7 +110,19 @@ function conversation(mode, worker, hasBrain = true) {
 }
 
 function payload(mode, convo, toolCall, extra = {}) {
-  return { ...fillVars(TEMPLATES[mode], convo.vars), toolCall, ...extra };
+  // agy sends its latest prompt as `lastUserInput`; the captured template holds the prompt of the run it
+  // was captured from, so it follows this conversation's last USER_INPUT instead.
+  const p = { ...fillVars(TEMPLATES[mode], convo.vars), toolCall, ...extra };
+  if ('lastUserInput' in p && !('lastUserInput' in extra)) {
+    let last = '';
+    try {
+      for (const line of fs.readFileSync(convo.transcript, 'utf8').split('\n')) {
+        try { const r = JSON.parse(line); if (r.type === 'USER_INPUT' && typeof r.content === 'string') last = r.content; } catch (_) { /* partial */ }
+      }
+    } catch (_) { /* no transcript */ }
+    if (last) p.lastUserInput = last;
+  }
+  return p;
 }
 
 function bridgeFull(p, tmp, event = 'PreToolUse', extraEnv = {}) {
@@ -843,6 +855,8 @@ if (NAP && fs.existsSync(NAP)) {
 {
   const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
   const convo = conversation('cli', false);
+  // agy shows the text it writes before an ask: the reply above the asks carries what decides them.
+  fs.appendFileSync(convo.transcript, JSON.stringify({ type: 'PLANNER_RESPONSE', step_index: 5, content: 'Hai phương án: A giữ nguyên, B đổi lịch.' }) + '\n');
   const multi = { name: 'ask_question', args: { questions: [{ question: 'Câu một là bối cảnh dài. Câu hai hỏi chọn gì?', options: ['A', 'B'] }] } };
   const single = { name: 'ask_question', args: { questions: [{ question: 'Chọn phương án nào?', options: ['A', 'B'] }] } };
   const first = bridgeFull(payload('cli', convo, multi), tmp);

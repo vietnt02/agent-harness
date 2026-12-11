@@ -147,7 +147,8 @@ if (require.main === module) {
   process.stdin.on('data', (d) => { raw += d; });
   process.stdin.on('end', () => {
     let reason = '';
-    try { reason = judge(JSON.parse(raw || '{}')); } catch (_) { /* fail open */ }
+    // The agy bridge runs this hook with HARNESS_AGENT=agy: Claude's shell snapshots are not agy's shell.
+    try { reason = judge(JSON.parse(raw || '{}'), { harness: process.env.HARNESS_AGENT || 'claude' }); } catch (_) { /* fail open */ }
     if (reason) {
       process.stderr.write(reason + '\n');
       process.exitCode = 2;
