@@ -1,7 +1,7 @@
 # Build: Claude itself or Orca workers
 
 Coordinator giữ ý của user, thiết kế, tiêu chí nghiệm thu và các cổng (merge, production). Nó tự làm
-mạch đơn (giao đi thường tốn hơn tự build); worker làm các mạch song
+mạch đơn (giao đi tốn hơn tự build); worker làm các mạch song
 song mà thiết kế đã quyết hết, việc cơ học quét nhiều file, và việc ở repo có hook hay permission riêng;
 subagent đọc rà; review do agent độc lập làm (`CLAUDE.md` § Delegation). Tách việc chỉ khi rút được thời
 gian (mạch song song) hay nâng chất lượng (review độc lập).
@@ -155,7 +155,7 @@ vậy thành một PR/MR để pipeline chạy một lần: gộp nhánh, không
 
 - Builder là Gemini qua Agy (mọi model Gemini trên `agy` chung một quota: hết thì không đổi sang
   Gemini khác); Claude (worker, kongming, subagent ngoài `ntv-scout`) hay codex chỉ khi user yêu cầu, hết khối
-  đó, hay cho chữ Claude Code tự nạp. Reviewer: `stages/review.md`.
+  đó, hay cho chữ agent tự nạp. Reviewer: `stages/review.md`.
 - Trước mỗi lần giao (trừ `ntv-scout`) đọc quota model định dùng, ghi ở Prerequisites (sau duyệt: report); hết → hỏi user.
 - **Builder** mặc định `agy gemini-4-hydrogen high`: spec đủ hợp đồng đầu ra, thiết kế tới `file:dòng`
   và hành vi phải canh (`stages/plan.md`) thì đầu vào đã đủ. `agy gemini-4-neon high` chỉ khi spec trả lời
@@ -181,7 +181,7 @@ vậy thành một PR/MR để pipeline chạy một lần: gộp nhánh, không
   đánh thức: chạy đúng lệnh `check` của lời nhắc, xử lý mọi tin; không cần user thì lượt chỉ có đề mục `#` + một dòng,
   kết quả vào báo cáo cuối khối. Báo và hỏi user một
   lần cho cả khối, bằng chữ cuối lượt (mỗi bản nháp nằm nguyên văn trong đó, `communication-style.md` § Format), khi không còn
-  worker hay bước nào của khối chạy được mà thiếu câu trả lời; mục gấp hay quyết định nghiệp vụ giữa khối cũng chờ tới lúc đó. Riêng việc theo dõi treo:
+  worker hay bước nào của khối chạy được mà thiếu câu trả lời; mục gấp hay quyết định nghiệp vụ giữa khối cũng chờ, trừ bước chỉ user làm được mà khối chờ: báo ngay. Riêng việc theo dõi treo:
   `watch.sh` với `~/.claude/scripts/worker-stall.cjs` (receipt của `worker-start` in sẵn lệnh; nó không
   đọc `check`), vì worker lặp lỗi API hay đứng im thì Orca không đánh thức.
 - **Trả lời `ask` ngay.** Hỏi về hành vi hệ ngoài mà knowledge, docs nhà cung cấp, code lệch nhau: điểm
@@ -190,7 +190,7 @@ vậy thành một PR/MR để pipeline chạy một lần: gộp nhánh, không
   Worker báo lỗi ngoài việc → chặn việc thì chỉ cách gỡ; ở repo khác hay cần người khác quyết: dòng
   `Ngoài phạm vi:`, còn lại sửa trong khối.
 - **Session worker là tài sản** (~30–60k token nạp). Việc kế tiếp cần đúng context của worker đó, tới
-  trong TTL cache (codex 30 phút, Claude 1 giờ) → giao cho chính nó; builder sắp qua review có vòng sửa →
+  trong TTL cache (codex 30 phút, Claude 1 giờ) → giao cho chính nó; builder sắp review luôn có vòng sửa →
   `worker-keep-open` ngay khi nhận `worker_done` (reviewer thì không, `stages/review.md`), cách giao ở
   `adapters/orca.md`. Việc giao tiếp xét lại **Chọn model** (§ 2) như lần giao mới: khác loại task hay
   vượt mức context → worker mới. Đừng release rồi spawn lại, cũng đừng giữ phòng khi cần.

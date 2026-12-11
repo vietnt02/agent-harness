@@ -1,7 +1,7 @@
 # Review: độc lập và nghiệm thu
 
 **Review.** Logic, skill hay rule coordinator tự viết hay sửa, trừ thay đổi nhỏ: dưới 30 dòng (trừ test,
-CSS; doc vận hành theo mục Docs), không phải chữ Claude Code nạp hay đường nhạy cảm, có bằng chứng đúng tầng (UI: ảnh;
+CSS; doc vận hành theo mục Docs), không phải chữ agent nạp hay đường nhạy cảm, có bằng chứng đúng tầng (UI: ảnh;
 logic: test đỏ rồi xanh), ghi ở report; diff logic của worker từ 30 dòng (trừ test, doc,
 lockfile), dưới mức đó coordinator chấm vì không phải tác giả; hoặc task chạm tiền, thư gửi khách, dữ
 liệu người khác đọc, BI, hay worker làm UI → có reviewer trước khi merge. Việc nhỏ (`SKILL.md`) không có reviewer.

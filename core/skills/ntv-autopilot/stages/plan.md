@@ -49,9 +49,11 @@ whole absence.
      or credit (a line per worker, subagent), free port, file at a set path), one line each:
      `kiểm:` its read-only check and today's result, and `sẵn:` `có`, `trước duyệt` (the user
      does it before the gate; checked again then) or `sau duyệt, trước bước <N>` (the user is busy:
-     the run goes on, step N and every step needing its result park until the check passes, and the
-     report names exactly what is waited on with its command or link). Choosing `sẵn:` is an open
-     question until the user answers; a secret is never pasted into the conversation.
+     the run goes on; checked again before step N, still failing, step N and every step
+     needing its result go to `Đã park`, the report naming what is waited on, where it goes, its
+     command or link; they run on the user's word that it is ready), or the change is designed so
+     no step waits (code accepts old and new state until the user switches). A line not
+     `có` is an open question until the user picks one; a secret is never pasted into the conversation.
    - **Tried first**: a step whose success no read can show (a create permission, an API never called)
      is run for real before the gate, with no ask, when it makes something new that nobody uses yet, can
      be deleted, costs nothing and reaches no one (a new credential); its result goes into
@@ -85,11 +87,12 @@ whole absence.
    holding a question or request: that turn only answers it; the reply's other answers go into the
    plan (its action's `chốt làm` or `chốt không làm`, Open questions emptied, a prerequisite it
    changes checked again). Once none is left, that turn's text is the final gate: the plan's full
-   path, the actions by group with each tier C step, the prerequisites with their results, the
-   defaults, what is not done, and the words that run it. Never while a question is open or a part of
-   Hợp đồng đầu ra is missing (a worker build: design). The plan runs only on the user's own words to
-   run it ("chạy", "ok chạy", "mở autopilot", "chốt plan"); a content pick, an agreed view or a bare
-   "ok" to something else is no yes. A plan written on a yes to the final gate of `stages/design.md`
+   path, the actions by group with each tier C step, the prerequisites with their results, Done when
+   with what the user will check, the defaults, what is not done, and the words that run it; a reply
+   that is no yes leaves it; it is shown again only if the user asks. Never while a question is open or a part of
+   Hợp đồng đầu ra is missing (a worker build: design). The plan runs only on words that say run it
+   ("chạy", "mở autopilot", "chốt plan"); "ok" alone, a content pick or an agreed view is
+   no yes. A plan written on a yes to the final gate of `stages/design.md`
    is approved then: no second gate.
 
 ## Approve
@@ -99,7 +102,7 @@ and add `approved: "<the user's exact reply>" <yyyy-mm-dd HH:MM> UTC+7`. The app
 this session only. Words in the approval that change the plan (who builds: "tự làm" is Claude in
 this session, "giao worker" an Orca worker; scope) go into the plan and its `## Manifest` before the
 first step. Any change to the plan's scope afterwards: back to `status: draft`, and ask
-again; the one exception is an action the user approves by name in the Report's ask (`stages/report.md`).
+again; the one exception is an action the user approves by name in reply to the Report's questions (`stages/report.md`).
 
 ## Run
 
@@ -111,8 +114,8 @@ again; the one exception is an action the user approves by name in the Report's 
   question; reads, probes and checks never need a yes. Whatever surfaces: a fix that makes a
   listed action's output do what the plan approved (`CLAUDE.md` § Mutation gate, Fixes need no
   ask) → fix, check, one-line report; anything else → park it and continue with the rest. A run the plan depends on: wait in the background with
-  `~/.claude/scripts/watch.sh`; one a hand run would bring sooner that only the user can start: give
-  the user that step at once (`stages/build.md` § 7), never wait for its schedule.
+  `~/.claude/scripts/watch.sh`; a scheduled run: `stages/build.md` § 7 (trigger it, or give the user
+  the step at once).
 - An action the plan does not list, or one needing intent the plan does not state: park it.
 - The user interrupts (stops the turn): stop; every tier-C step is asked again. A message sent mid-run
   without stopping is read by what it says: a question in it is answered and the run goes on; one

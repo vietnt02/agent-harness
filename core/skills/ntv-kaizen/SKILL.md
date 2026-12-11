@@ -1,6 +1,6 @@
 ---
 name: ntv-kaizen
-description: "A hook is a guardrail for the commands agents actually write, never a wall: no attack simulation, no patching variant by variant. Record what this session showed a hook, script, skill or ambiguous rule must fix (harness defects, serious breaks no hook stops, ambiguous rules; never a clear rule merely broken) as files on the Desktop for Viet's next kaizen session, once at session end: when every plan of the session turns `status: done` (the session-end hook says so, for Claude and Agy alike), or when Viet asks for it. During the work no file is written: a mistake is fixed in the task's output and named in the report. Also load it before the first edit when Viet types /ntv-kaizen or asks to read, check or discuss the kaizen files on the Desktop (`kaizen-*.md`, \"check kaizen ở desktop\"): that is a kaizen session, which applies each file and then deletes it."
+description: "A hook is a guardrail for the commands agents actually write, never a wall: no attack simulation, no patching variant by variant. Record what this session showed a hook, script, skill or ambiguous rule must fix (harness defects, serious breaks no hook stops, ambiguous rules; never a clear rule merely broken) as files on the Desktop for Viet's next kaizen session, once at session end: when the session has a plan and every plan of it turns `status: done` (the session-end hook says so, for Claude and Agy alike), or when Viet asks for it. During the work no file is written: a mistake is fixed in the task's output and named in the report. Also load it before the first edit when Viet types /ntv-kaizen or asks to read, check or discuss the kaizen files on the Desktop (`kaizen-*.md`, \"check kaizen ở desktop\"): that is a kaizen session, which applies each file and then deletes it."
 ---
 
 # /ntv-kaizen
@@ -18,7 +18,7 @@ the loop this stops.
 1. During the work no kaizen file is written, and none is offered: a file never settles a
    mistake. Fix the task's output first in this turn (redo the check, correct the answer), name the
    mistake in the report at full severity with no mitigating fact, and return to Viet's topic.
-2. At session end (every plan of the session turned `status: done`, or Viet asks), read the session transcript
+2. At session end (the session's plans, at least one, all turned `status: done`, or Viet asks), read the session transcript
    (`.jsonl`), never memory, and list only what a hook, script, skill or reworded sentence must
    fix. Rules are text: a clear one is broken now and then, and rewording it fixes nothing.
    First ask two yes/no questions; a no to either is no file. Did the agent or the harness take a

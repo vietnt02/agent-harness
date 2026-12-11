@@ -6,7 +6,7 @@ that the run changed for a reason it found, when it can be undone and changes no
 (what users see, the cost, work by hand), one line with its reason (any other such choice was parked),
 then `**Đã park:**`, each item with why and the exact command or decision it needs, then
 `**Ngoài phạm vi:**` and `**CHƯA kiểm:**` (`templates/report.md`).
-`status: done` only when every listed action ran, every `## Done when` line holds `→ đạt:` or
+`status: done` only when every `chốt làm` action ran, every `## Done when` line holds `→ đạt:` or
 `→ bạn ok:`, and `CHƯA kiểm:` says "không"; a line only the user can check: the report asks them to
 look (what, its link) and the plan stays open until their ok.
 

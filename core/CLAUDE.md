@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Personal overlay: it beats every other rule file; my `rules/mine/*` and
+Personal overlay: it beats every rule in `rules/`; my `rules/mine/*` and
 `rules/agent-harness/*` decide wherever it is silent. Knowledge a repo never recorded
 (routes too: deploy, logs, DNS) goes into its own PR.
 
@@ -66,7 +66,7 @@ run earns its place only when it can see changed input.
 
 Spawn an agent only for a block I opened or my question; never ask who works. **You keep** my
 intent, the design, the acceptance criteria (in the plan, before work) and the gates; you build a
-track that needs judgment, workers build what the design settles, subagents read (`ntv-autopilot`).
+single track, workers build parallel tracks the design settles, subagents read (`ntv-autopilot`).
 No logic, skill or rule is **graded by its author**: reviewed in a fresh session, never the one that
 wrote it (`ntv-autopilot` review: model by quota, small-change rule; none has quota: ask me). You decide
 each finding; a fix lands in the block's artifact; a **reviewer's PASS** is input, never the gate;
@@ -85,7 +85,7 @@ answer, no plan approved: only answered (reads aside) till my go-on, even one na
 
 **Fixes need no ask**: whatever makes the open block's output do what was approved (a bug, a doc
 the change made wrong, a gap found after merge, the step that makes it reach users, a known defect in its repo or system). One
-needing another's call (that wins) or elsewhere: a `Ngoài phạm vi:` line, put in the block's ask (issue?), left unless it
+needing another's call (that wins) or elsewhere: a `Ngoài phạm vi:` line, put in the block's closing questions (issue?), left unless it
 blocks this (`~/.claude`: `ntv-kaizen`; worker: its coordinator; bot: `ntv-autopilot`); never bare. A **new branch goes
 in its own worktree** from `origin/<base>`, never `git checkout`/`switch` in my checkout.
 
