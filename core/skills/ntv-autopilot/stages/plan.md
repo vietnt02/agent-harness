@@ -52,7 +52,7 @@ whole absence.
      run goes on; checked again before step N, still failing, step N and what needs it go to
      `Đã park`, the report naming what is waited on and its command or link; they run once the user
      says it is ready and the check passes) or `không chờ` (code accepts old and new state until the
-     user switches). A line not `có` is an open question until the user picks one; a secret is never
+     user switches). `trước duyệt` or `sau duyệt` is the user's pick, an open question till then; a secret is never
      pasted into the conversation.
    - **Tried first**: a step whose success no read can show (a create permission, an API never called)
      is run for real before the gate, with no ask, when it makes something new that nobody uses yet, can
@@ -105,8 +105,8 @@ again; the one exception is an action the user approves by name in reply to the 
 
 ## Run
 
-- First, rerun every prerequisite check but the `sau duyệt` ones (checked before their step): one
-  failing parks the actions that need it and their dependants.
+- First, rerun every prerequisite check but `sau duyệt` (checked before its step) and `không chờ`: one
+  failing parks what needs it, directly or not.
 - Every listed action runs without a new ask, tier C included, after the checks
   `CLAUDE.md` § Irreversible actions puts before a tier-C step.
 - Never stop the plan to wait for an answer, unless a mid-run message halts it (below). A question the plan or the user's words already answer is no
