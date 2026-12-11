@@ -48,7 +48,7 @@ all of them:
 | `prototype` | a throwaway sketch to make a design or behavioral decision cheaply, or to settle an empirical fork by observing it. | dùng |
 | `refactoring` | a behavior-preserving change to structure or shape. | dùng kèm ghi đè: chốt hành vi bằng test theo `ntv-test` (không snapshot); chuyển đổi đang chạy giữ cả hai trạng thái tới khi user chuyển (`stages/plan.md`, Prerequisites) |
 | `runtime-forensics` | diagnose a live symptom (leak, idle-cpu spin, glitch) from instrumentation. | dùng |
-| `session-pickup` | resume or take over a prior agent's in-flight work. | không dùng: session note |
+| `session-pickup` | resume or take over a prior agent's in-flight work. | không dùng: plan của khối |
 | `shipping` | independently verify a green stack, then land the contiguous verified run bottom-up through github by default or origin when available. | không dùng: `stages/ship.md` |
 | `trace-forensics` | diagnose a captured profiling artifact (cpuprofile, trace, spindump, heap snapshot). | dùng |
 | `visual-parity` | pixel-exact ui equivalence between two implementations. | dùng |

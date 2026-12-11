@@ -1,7 +1,7 @@
 # Plan template
 
-Copy headings in order; what each holds is `stages/plan.md` step 3. Hook `rules-budget` notes
-a plan write missing a heading or field, or a pstack file never read.
+Copy headings in order; what each holds: `stages/plan.md` step 3. Hook `rules-budget` notes a
+missing heading or field.
 
 ```
 ---
@@ -23,14 +23,13 @@ Nguyên tắc: `<pstack principle>` → <the choice it decided>; … | không: <
 ## Actions
 ## Files and repos
 ## Done when
+- <claim> · tầng: <layer> · ai kiểm: Claude (<how>) | bạn (<what, link>) → đạt: <evidence> | → bạn ok: "<words>"
 ## Test strategy
 ## Prerequisites
+- <need> · kiểm: <check> → <result> · sẵn: có | trước duyệt | sau duyệt, trước bước <N>
 ## Tried first         (only when a step's success no read can show)
 ## Manifest            (only when workers or a review step)
 ## Defaults
 ## Không làm
 ## Open questions
 ```
-
-`Playbook:` and `Nguyên tắc:` name only files read in this session (`method.md` gives each path and
-whether the harness uses it); a choice no principle drove names none.

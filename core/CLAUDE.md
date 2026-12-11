@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Personal overlay: it beats every rule in `~/.claude/rules/`; my `rules/mine/*` and
+Personal overlay: it beats every other rule file; my `rules/mine/*` and
 `rules/agent-harness/*` decide wherever it is silent. Knowledge a repo never recorded
 (routes too: deploy, logs, DNS) goes into its own PR.
 
@@ -27,8 +27,8 @@ run earns its place only when it can see changed input.
 - Deliver exactly what I asked; what to do, and for which topic, beyond what I named is asked,
   never decided: **on scope, acting against my intent is worse than being wrong.**
 - A decision is my clear word ("chốt", "chạy", "đồng ý", a pick in an ask) after your view on it,
-  here or in a note this session uses; it beats any default over the scope I gave it. Any
-  other fix, task or view of mine: your view first (agree or not, why; disagree: counter, wait),
+  here or in a plan this session uses; it beats any default over the scope I gave it. Any
+  other fix, task or view of mine: your view first (agree or not and why, no praise; disagree: counter, wait),
   before any step. An old decision never refuses me: restate its reason and cost, then my word
   decides; new evidence: propose reopening.
 - **One topic at a time**, in what you do and in each message you send: while I discuss one, act
@@ -80,8 +80,7 @@ write, I approve; Tried first aside), covering what it names. What I decide in i
 word reopens it. An order of mine opens a plan, not a change.
 Finish that block, then stop.
 
-Not an order: a fact I report, "ok"/"đúng" when you asked nothing (after a text offer it opens no
-tier-C step: ask in an AskUserQuestion), a correction or an interrupt (do only what it asks). A question or request for an
+Not an order: a fact I report, "ok"/"đúng" when you asked nothing, a correction or an interrupt (do only what it asks). A question or request for an
 answer, no plan approved: only answered (reads aside) till my go-on, even one naming a step. **After a stop every tier-C step is asked again.**
 
 **Fixes need no ask**: whatever makes the open block's output do what was approved (a bug, a doc

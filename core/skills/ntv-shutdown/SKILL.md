@@ -22,9 +22,9 @@ switch off; then do every step below that does not touch it; it finishes → tak
 
 1. Stop workers and waits: Orca workers, background commands, `watch.sh` runs, servers
    you started.
-2. Move scratchpad state somewhere durable: the session note (`## Resume`, IDs only), or the repo's own place
+2. Move scratchpad state somewhere durable: the plan of the block (worker, PR and run IDs), or the repo's own place
    for it when the block allows.
 3. Close terminals and worktrees you opened.
-4. Report what is left: `**Claude đã làm:**`, then each unfinished item with where it
+4. Report what is left: `**Đã làm:**`, then each unfinished item with where it
    stopped and the one thing needed to resume, then `**Ngoài phạm vi:**` and `**CHƯA kiểm:**`
    (`ntv-autopilot` `templates/report.md`).

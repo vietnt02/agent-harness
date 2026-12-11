@@ -19,12 +19,12 @@ liệu người khác đọc, BI, hay worker làm UI → có reviewer trước k
   tiền, quyền truy cập, dữ liệu riêng tư, migration, tin gửi khách, SQL ghi dữ liệu người khác đọc; chỉ
   đổi phạm vi đọc của một job tiền là mức thường) agy `gemini-4-neon`, hết quota thì Codex terra;
   `gpt-sol` không dùng; cả hai còn quota → agy. Không model nào còn quota → hỏi user (`stages/build.md` § 2). Đọc quota: agy
-  `MSYS_NO_PATHCONV=1 agy -p "/usage"` (dòng `Gemini Models`); Codex `rate_limits` (`primary`, `secondary`: cả hai `used_percent` dưới 100, `resets_at`)
+  `MSYS_NO_PATHCONV=1 agy -p "/usage"` (dòng `Gemini Models`); Codex `rate_limits` (`primary`, `secondary` dưới 100%)
   ở log phiên mới nhất dưới `~/.codex/sessions/`; không đọc được thì giao, hết quota thì chuyển model kế.
   Đổi theo quota: báo. Effort high ở mọi model, mọi vòng.
-- **Chữ Claude Code tự nạp** ở `agent-harness`: `CLAUDE.md`, `rules/`, skill, câu
-  nhắc hook gửi agent, dù ai viết: reviewer là Claude subagent `general-purpose` context mới, effort high —
-  chỉ Claude đọc nó như agent. Code harness (hook, script, test) theo mức trên; PR có cả hai thì tách thành hai PR. Review hook:
+- **Chữ agent tự nạp** ở `agent-harness`: `CLAUDE.md`, `rules/`, skill, câu
+  nhắc hook gửi agent, dù ai viết: reviewer là Claude subagent `general-purpose` context mới, effort high.
+  Kiểm hành vi harness bằng worker Orca tương tác, không `-p`. Code harness (hook, script, test) theo mức trên; PR có cả hai thì tách thành hai PR. Review hook:
   brief nêu lệnh agent thật sự gõ, không săn đường vòng (`ntv-kaizen`). `CLAUDE.md`, `AGENTS.md`, `.claude/` của repo khác: reviewer theo mức trên.
 - **Đường nhạy cảm**: một worker (mức trên), nghiệm thu so số với nguồn trên bản sao dữ liệu thay cho
   reviewer thứ hai: phép so cơ học bắt sai số chắc hơn một lượt đọc diff nữa.

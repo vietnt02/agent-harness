@@ -1,6 +1,6 @@
 # agent-harness
 
-Bộ cấu hình và harness dùng chung cho Claude Code và Antigravity (`agy`), hỗ trợ thiết lập môi trường phát triển nhất quán giữa các thành viên.
+Bộ cấu hình và harness dùng chung cho Claude Code và Agy (Antigravity, lệnh `agy`), hỗ trợ thiết lập môi trường phát triển nhất quán giữa các thành viên.
 
 ## Phạm vi của harness
 
@@ -27,7 +27,7 @@ Harness không đụng:
   - Claude Code
   - Node.js (>= 18)
 - **Tuỳ chọn:**
-  - Antigravity (`agy`)
+  - Agy (Antigravity, lệnh `agy`)
   - Orca multi-agent IDE
 
 ## Cài đặt
@@ -126,7 +126,7 @@ Bộ cài không làm được các bước dưới; thiếu bước nào thì w
 Repo này chủ động loại trừ các thành phần mang tính nội bộ hoặc phụ thuộc riêng:
 - Bộ công cụ AgentKit (`ak-*` và các hook liên quan của nó). Repo không cần nó: các guard (file bí mật `core/hooks/lib/secret-paths.cjs`, thư mục nặng `core/hooks/lib/scout-paths.cjs`, nhắc secret `core/hooks/lib/secret-mentions.cjs`) và statusline agy là bản của repo, chạy như nhau trên mọi máy. Máy có AgentKit: `node tools/kit-parity.cjs` so quyết định của các guard với thư viện của kit và in diff code kit đã đổi từ lần đối chiếu trước (`--accept` ghi mốc mới); chạy sau mỗi `ak update`.
 - Các skill riêng của Orca (`orchestration`, `orca-cli`; cài bằng lệnh ở **Máy mới: các bước agy phải làm tay**).
-- Phần riêng của người dùng cho Antigravity: được bộ cài bơm phẳng từ `~/.claude/rules/mine/*.md` sang `~/.gemini/config/rules/mine-*.md` (rule chung `agy/AGENTS.md` thì có trong repo).
+- Phần riêng của người dùng cho Agy: được bộ cài bơm phẳng từ `~/.claude/rules/mine/*.md` sang `~/.gemini/config/rules/mine-*.md` (rule chung `agy/AGENTS.md` thì có trong repo).
 
 ## Giới hạn đã biết
 

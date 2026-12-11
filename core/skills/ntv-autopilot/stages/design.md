@@ -25,6 +25,6 @@
 ## 7. Final gate
 
 Every work item must carry `chốt làm` or `chốt không làm`; a review promised for later (an outline,
-a draft) is still open. Ask the open ones in one AskUserQuestion. Only when none is left, ask
-the final gate in one AskUserQuestion: deploy? A yes writes the plan per `stages/plan.md`, sets
+a draft) is still open. Ask the open ones in the turn's closing text. Only when none is left, that text is the final gate:
+deploy? The user's yes writes the plan per `stages/plan.md`, sets
 it `status: approved`, and Claude runs it alone from there.
