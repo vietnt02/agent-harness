@@ -1893,8 +1893,7 @@ test('watch-guard via agy bridge: short WaitMsBeforeAsync runs watch.sh in backg
     const fgLarge = call('agy-fg-5000', { CommandLine: loopCmd, WaitMsBeforeAsync: 5000, NotificationTimeoutSeconds: 360 });
     assert.equal(fgLarge.decision, 'deny');
     assert.match(fgLarge.reason, /WaitMsBeforeAsync: 500 \(background\)/);
-    // The bridge runs Claude's watch-guard as is: a foreground watcher is said once, and the same call again passes.
-    assert.equal(call('agy-fg-5000', { CommandLine: loopCmd, WaitMsBeforeAsync: 5000 }).decision, undefined, 'said once, as for Claude');
+    assert.equal(call('agy-fg-5000', { CommandLine: loopCmd, WaitMsBeforeAsync: 5000 }).decision, 'deny', 'rerun stays blocked');
     // Omitted, null, empty, false or negative WaitMsBeforeAsync stays foreground (never coerced to 0).
     for (const [k, badArgs] of [
       ['omitted', { CommandLine: loopCmd }],

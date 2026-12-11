@@ -237,7 +237,8 @@ test('agy bridge Stop: continuationActive skips Stop checks; old runtime nudges 
       fs.writeFileSync(t, recs.map((r) => JSON.stringify(r)).join('\n') + '\n');
       const r = spawnSync(process.execPath, [path.join(REPO, 'agy', 'claude-hook-bridge.cjs'), 'Stop'], {
         input: JSON.stringify({ transcriptPath: t, conversationId: `${cid}-${run}`, terminationReason: 'NO_TOOL_CALL', ...extra }),
-        encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home, TMPDIR: tmp, TEMP: tmp, TMP: tmp } });
+        // BRIDGE_FIXTURE: a run inside an agy worker must not read that agy as this session's.
+        encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home, TMPDIR: tmp, TEMP: tmp, TMP: tmp, BRIDGE_FIXTURE: '1' } });
       return r.stdout;
     };
     const stop = (first, step, reply, extra = {}) => {

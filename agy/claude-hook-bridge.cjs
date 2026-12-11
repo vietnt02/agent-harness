@@ -663,7 +663,9 @@ function hooksFor(event, claudeTool) {
       const script = scriptOf(h.command);
       if (!script || seen.has(script)) continue;
       seen.add(script);
-      out.push({ script, tool, timeoutMs: (h.timeout || 10) * 1000 });
+      // Under agy's own cap for the bridge (hooks.json: 30 s, Stop 10 s), so a hook that hangs is cut and
+      // fails open before agy kills the bridge with every other hook's answer.
+      out.push({ script, tool, timeoutMs: Math.min((h.timeout || 10) * 1000, event === 'Stop' ? 8000 : 25000) });
     }
   }
   return out;
@@ -677,7 +679,7 @@ function runHook(script, input, timeoutMs) {
     let err = '';
     let child;
     try {
-      child = spawn(process.execPath, [file], { stdio: ['pipe', 'pipe', 'pipe'] });
+      child = spawn(process.execPath, [file], { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, HARNESS_AGENT: 'agy' } });
     } catch (_) {
       return resolve(null);
     }
@@ -751,8 +753,11 @@ function claudeTranscript(payload) {
     const id = String(payload.conversationId || 'default').replace(/[^A-Za-z0-9_-]/g, '_');
     const dir = path.join(base, `claude-transcript-${id}`, sessionCwd(payload).replace(/[^A-Za-z0-9]/g, '-'));
     fs.mkdirSync(dir, { recursive: true });
+    // Written whole (temp, rename): two tool calls at once, or a hook reading it, never see half a file.
     const file = path.join(dir, 'transcript.jsonl');
-    fs.writeFileSync(file, agyRecordsToClaudeLines(records).join('\n') + '\n');
+    const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`;
+    fs.writeFileSync(tmp, agyRecordsToClaudeLines(records).join('\n') + '\n');
+    fs.renameSync(tmp, file);
     return file;
   } catch (_) {}
   return '';
@@ -785,11 +790,13 @@ function claudeCall(payload) {
     const raw = args.WaitMsBeforeAsync;
     const wait = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : NaN;
     const bg = Boolean(args.IsDaemon) || (Number.isFinite(wait) && wait >= 0 && wait <= 1000);
-    input = { command: String(args.CommandLine || ''), ...(bg ? { run_in_background: true, timeout: 7200000 } : {}) };
+    // Always set, as Claude's Bash sets it: watch-guard reads a call with no flag as a possible Monitor.
+    input = { command: String(args.CommandLine || ''), run_in_background: bg, ...(bg ? { timeout: 7200000 } : {}) };
   } else if (claudeTool === 'Read') {
     input = { file_path: filePath };
   } else if (claudeTool === 'Grep' || claudeTool === 'Glob') {
-    input = { pattern: String(args.Query || args.Pattern || ''), path: filePath };
+    // agy's grep_search prints the matching lines: Claude's Grep in output_mode content.
+    input = { pattern: String(args.Query || args.Pattern || ''), path: filePath, ...(claudeTool === 'Grep' ? { output_mode: 'content' } : {}) };
   } else if (claudeTool === 'Write') {
     const content = String(args.Content ?? args.CodeContent ?? '');
     const append = Boolean(args.Append) && filePath && fs.existsSync(filePath);
