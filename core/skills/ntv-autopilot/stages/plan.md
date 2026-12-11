@@ -106,7 +106,7 @@ again; the one exception is an action the user approves by name in reply to the 
 ## Run
 
 - First, rerun every prerequisite check but `sau duyệt` (checked before its step) and `không chờ`: one
-  failing parks what needs it, directly or not.
+  failing parks all that needs it.
 - Every listed action runs without a new ask, tier C included, after the checks
   `CLAUDE.md` § Irreversible actions puts before a tier-C step.
 - Never stop the plan to wait for an answer, unless a mid-run message halts it (below). A question the plan or the user's words already answer is no
