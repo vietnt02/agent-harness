@@ -37,9 +37,9 @@
  *    short flag group holding `f`, or a `+` refspec), in the command or a script fed to it, rewrites
  *    history others may have pulled: tier C (CLAUDE.md § Irreversible actions). A subagent and an Orca
  *    worker are always blocked; the main session passes only when the user's latest words name the
- *    force push, or a line under `## Actions` of an approved plan of this session names it together with
- *    the branch it rewrites: a plan approved for other work, or one that only talks about force pushes, is
- *    no approval of it, nor is bypass permissions.
+ *    force push, or a line under `## Actions` of an approved plan of this session carries the label
+ *    `force push: <branch>` for every branch it rewrites: a plan approved for other work, or one that only
+ *    talks about force pushes, is no approval of it, nor is bypass permissions.
  * Fails open when the transcript cannot be read.
  */
 const fs = require('fs');
@@ -507,13 +507,18 @@ function forcePush(command, depth = 0) {
   return null;
 }
 
-// True when a line under the plan's `## Actions` names a force push and every branch it rewrites.
+// True when a line under the plan's `## Actions` carries the label `force push: <branch>[, <branch>]`
+// naming every branch the command rewrites. A fixed label, never prose: a plan that only talks about
+// force pushes, or names a branch in passing, approves none.
 function planNamesForce(planText, branches = []) {
   if (!branches.length) return false;
   const actions = (String(planText).replace(/\r\n/g, '\n').match(/^## Actions[ \t]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m) || ['', ''])[1];
-  const esc = (b) => b.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  // The name stands alone: not part of a longer path (`a/feat/x`) or name (`v1.2` in `v1.2.3`); a sentence's full stop may follow.
-  return actions.split('\n').some((l) => FORCE_WORDS.test(l) && branches.every((b) => new RegExp(`(?:^|[\\s\`'"(])${esc(b)}(?=$|[\\s\`'"),;:]|\\.(?:\\s|$))`).test(l)));
+  return actions.split('\n').some((l) => {
+    const m = l.match(/\bforce push:\s*(.+)$/i);
+    if (!m) return false;
+    const named = new Set(m[1].split(/[\s,]+/).map((w) => w.replace(/^[`'"(]+|[`'").;:]+$/g, '')).filter(Boolean));
+    return branches.every((br) => named.has(br));
+  });
 }
 
 function latestHuman(records) {
@@ -570,7 +575,8 @@ process.stdin.on('end', () => {
         approvedPlans(data.session_id, data.cwd, data.transcript_path).some((p) => planNamesForce(p, forced.branches));
       if (!named) {
         process.stderr.write(`${what}Merge the base into the branch instead of rebasing a pushed one. If it must be forced, ask the user ` +
-          'naming the branch, who uses it and what is lost; it runs once their latest words or an approved plan of this session name the force push.\n');
+          'naming the branch, who uses it and what is lost; it runs once their latest words name the force push, or the approved plan\'s action ' +
+          'line carried `force push: <branch>` when they approved it.\n');
         process.exit(2);
       }
     }

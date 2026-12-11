@@ -32,8 +32,8 @@ whole absence.
    - **Business impact**: who sees what change and from when, any interruption or figure off during
      the switch; the cost (money, waiting, work by hand); the risk and the way back.
    - **Actions**: one line each: what, its target (repo, branch, table, host), its tier per
-     `CLAUDE.md` § Irreversible actions. Name each tier C step in full ("merge `x` into
-     `main` → deploys the VPS, whose 08:00 job emails customers").
+     `CLAUDE.md` § Irreversible actions. Name each tier C step in full ("merge `x` → deploys the VPS"); a force
+     push carries `force push: <branch>`.
    - **Files and repos** it touches.
    - **Done when**: one line per claim, at the layer of its claim (`CLAUDE.md` § Verification and
      claims): `tầng:` (a page shown, a stored value, a job run on real data) and `ai kiểm:` Claude

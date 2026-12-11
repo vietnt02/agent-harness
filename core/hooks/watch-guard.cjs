@@ -199,6 +199,20 @@ process.stdin.on('end', () => {
       process.stderr.write(msg + again(sessionId) + '\n');
       process.exit(2);
     };
+    // watch-worker.cjs runs a whole worker watch (the once check, then a loop of up to 50 minutes): it runs in
+    // the background with a timeout past its checkpoint, never in the foreground.
+    if (/(?:^|[\s;&|(])node(?:\.exe)?\s+(?:"[^"]*|'[^']*|[^\s"']*)watch-worker\.cjs\b/.test(command) && !/--help\b/.test(command)) {
+      if (!bg) {
+        process.stderr.write('watch-guard: watch-worker.cjs waits up to 50 minutes on the worker: run it with run_in_background and ' +
+          "`timeout: 3300000`, never in the foreground.\n");
+        process.exit(2);
+      }
+      if (!monitor && (Number(input.timeout) || BG_TIMEOUT_MS) < 3060000) {
+        once("watch-guard: watch-worker.cjs first reports after up to 3000 s: pass `timeout: 3300000` with run_in_background, " +
+          'or the harness stops it before it reports.');
+      }
+      process.exit(0);
+    }
     const runs = watchRuns(command, cwd || process.cwd());
     if (runs.length) {
       // The loop blocks the session while the user waits: only --once (or --help) runs in the foreground.

@@ -406,12 +406,12 @@ function launchesFor(command, ids) {
 
 function watchLines(ids, launch = '') {
   return ids.map((d, i) => {
-    const w = `node ~/.claude/scripts/worker-stall.cjs --dispatch ${d}${Array.isArray(launch) ? launch[i] || '' : launch}`;
-    return `Theo dõi treo cho ${d}: \`~/.claude/scripts/watch.sh --once --check "${w}" --ok done --wait running\`, rồi ` +
-      'cùng lệnh bỏ `--once`, thêm `--deadline <thời lượng tới giờ đã hẹn user + biên, vd 2h30m> --every 120 --checkpoint 3000 --why-wait ' +
-      '"worker đang làm, coordinator không làm thay"`, chạy background với `timeout: 3300000` (mặc định 30 phút ngắn hơn checkpoint 50 phút). `stale` là tín hiệu để đọc lại ' +
-      'lệnh `worker-stall.cjs` trên hai lần cách vài phút, không phải để dừng hay chạy lại worker (ntv-autopilot stages/build.md § 3). ' +
-      `Nhận \`worker_done\` của ${d} thì TaskStop bộ theo dõi này trước mọi việc khác: nó tự thoát sau đó cũng đánh thức thêm một lượt rỗng.`;
+    const flags = `--dispatch ${d}${Array.isArray(launch) ? launch[i] || '' : launch}`;
+    return `Theo dõi treo cho ${d}: chạy nền \`node ~/.claude/scripts/watch-worker.cjs ${flags}\` (run_in_background, ` +
+      '`timeout: 3300000`; một lệnh làm cả bước `--once` lẫn vòng chờ của watch.sh, không gõ thêm cờ). `stale` là tín hiệu để đọc ' +
+      `\`node ~/.claude/scripts/worker-stall.cjs ${flags}\` hai lần cách vài phút, không phải để dừng hay chạy lại worker ` +
+      `(ntv-autopilot stages/build.md § 3). Nhận \`worker_done\` của ${d} thì TaskStop bộ theo dõi này trước mọi việc khác: ` +
+      'nó tự thoát sau đó cũng đánh thức thêm một lượt rỗng.';
   });
 }
 

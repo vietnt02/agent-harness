@@ -270,13 +270,12 @@ test('worker-start-receipt: each new dispatch gets its stall watch, ready to run
   const { watchLines } = require('../core/hooks/worker-start-receipt.cjs');
   const [line] = watchLines(['ctx_0123abcd']);
   assert.match(line, /node ~\/\.claude\/scripts\/worker-stall\.cjs --dispatch ctx_0123abcd/);
-  assert.match(line, /--ok done --wait running/);
-  assert.match(line, /--why-wait/);
-  assert.match(line, /--checkpoint 3000/, 'one wake-up per 50 minutes at most, not every 10');
+  assert.match(line, /node ~\/\.claude\/scripts\/watch-worker\.cjs --dispatch ctx_0123abcd/, 'one command runs the once check and the loop');
+  assert.ok(fs.existsSync(path.join(__dirname, '..', 'core', 'scripts', 'watch-worker.cjs')), 'the watch script ships');
   assert.ok(fs.existsSync(path.join(__dirname, '..', 'core', 'scripts', 'worker-stall.cjs')), 'the script it names ships');
   const { launchArgs } = require('../core/hooks/worker-start-receipt.cjs');
   const agy = launchArgs('orca orchestration worker-start --agent antigravity --model gemini-4-neon --effort high --spec-file s.md');
-  assert.match(watchLines(['ctx_0123abcd'], agy)[0], /worker-stall\.cjs --dispatch ctx_0123abcd --model gemini-4-neon --effort high"/);
+  assert.match(watchLines(['ctx_0123abcd'], agy)[0], /worker-stall\.cjs --dispatch ctx_0123abcd --model gemini-4-neon --effort high`/);
   assert.equal(launchArgs('orca orchestration worker-start --agent codex --model gpt-sol'), '', 'only agy prints the Gemini banner');
 });
 
@@ -285,8 +284,8 @@ test('worker-start-receipt: two worker-starts in one command each get their own 
   const cmd = 'orca orchestration worker-start --agent antigravity --model gemini-4-neon --effort high --full a && ' +
     'orca orchestration worker-start --agent codex --model gpt-6.2-sol --effort high --full b';
   const [agy, codex] = watchLines(['ctx_aa11', 'ctx_bb22'], launchesFor(cmd, ['ctx_aa11', 'ctx_bb22']));
-  assert.match(agy, /--dispatch ctx_aa11 --model gemini-4-neon --effort high"/);
-  assert.match(codex, /--dispatch ctx_bb22"/, 'the codex worker is not checked against the agy model');
+  assert.match(agy, /--dispatch ctx_aa11 --model gemini-4-neon --effort high`/);
+  assert.match(codex, /--dispatch ctx_bb22`/, 'the codex worker is not checked against the agy model');
   const one = launchesFor(cmd, ['ctx_bb22']);
   assert.deepEqual(one, [''], 'ids that do not line up with the segments get no model');
   const twoAgy = cmd.replace('--agent codex --model gpt-6.2-sol', '--agent antigravity --model gemini-4-neon');
@@ -1109,4 +1108,16 @@ test('push-base-reminder: a push of a branch lacking its base is said once; one 
   sh('git merge -q --no-edit origin/main', repo);
   assert.equal(behindBase('git push', repo), '', 'base merged');
   fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+test('worker-start-receipt: the stall watch is one command, watch-worker.cjs, which runs the --once check and the loop itself', () => {
+  const r = require('../core/hooks/worker-start-receipt.cjs');
+  const line = r.watchLines(['ctx_aa11'], ' --model gemini-4-hydrogen --effort high --environment mac')[0];
+  assert.match(line, /`node ~\/\.claude\/scripts\/watch-worker\.cjs --dispatch ctx_aa11 --model gemini-4-hydrogen --effort high --environment mac`/);
+  assert.doesNotMatch(line, /watch\.sh --once/, 'no flag of watch.sh is left to type by hand');
+  assert.match(line, /TaskStop/);
+  const script = path.join(__dirname, '..', 'core', 'scripts', 'watch-worker.cjs');
+  const bad = spawnSync(process.execPath, [script], { encoding: 'utf8' });
+  assert.equal(bad.status, 5, 'no dispatch: refused');
+  assert.match(fs.readFileSync(script, 'utf8'), /'--once'[\s\S]*'--deadline'[\s\S]*'--every', '120', '--checkpoint', '3000'/, 'the once check, then the loop');
 });

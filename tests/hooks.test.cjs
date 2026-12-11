@@ -2392,11 +2392,11 @@ test('tier-c-guard: a force push is blocked unless the user\'s latest words or a
     assert.equal(run('echo git push -f').status, 0, 'a word an echo prints runs nothing');
     assert.equal(run('git --git-dir /r/.git push --force').status, 2, 'a global flag with a value');
     say('chạy');
-    fs.writeFileSync(path.join(plans, 'p.md'), `---\nstatus: approved\nsession: ${sid}\n---\n\n## Actions\n1. Rebase rồi force push \`feat/x\` (tier C)\n`);
+    fs.writeFileSync(path.join(plans, 'p.md'), `---\nstatus: approved\nsession: ${sid}\n---\n\n## Actions\n1. Rebase rồi đẩy lại (tier C), force push: \`feat/x\`\n`);
     assert.equal(run('git push --force-with-lease origin feat/x').status, 0, 'an approved plan names it');
     fs.writeFileSync(path.join(plans, 'p.md'), `---\nstatus: approved\nsession: ${sid}\n---\n\n## Method\nVấn đề: force push lọt qua hook.\n\n## Actions\n1. Hook chặn force push (\`--force-with-lease\`), test (tier A)\n`);
     assert.equal(run('git push --force-with-lease origin feat/x').status, 2, 'a plan that only talks about force pushes approves none');
-    fs.writeFileSync(path.join(plans, 'p.md'), `---\nstatus: approved\nsession: ${sid}\n---\n\n## Actions\n1. Rebase rồi force push \`feat/y\` (tier C)\n`);
+    fs.writeFileSync(path.join(plans, 'p.md'), `---\nstatus: approved\nsession: ${sid}\n---\n\n## Actions\n1. Rebase rồi đẩy lại (tier C), force push: \`feat/y\`\n`);
     assert.equal(run('git push --force-with-lease origin feat/x').status, 2, 'a plan naming another branch');
     assert.equal(run('git push --force-with-lease origin HEAD:refs/heads/feat/y').status, 0, 'its branch, as a refspec destination');
     assert.equal(run('git push --force', { agent_id: 'sub-1' }).status, 2, 'a subagent never force-pushes');
@@ -2405,7 +2405,7 @@ test('tier-c-guard: a force push is blocked unless the user\'s latest words or a
 
 test('tier-c-guard planNamesForce: the plan line names every branch rewritten, each standing alone', () => {
   const { forcePush, planNamesForce } = require('../core/hooks/tier-c-guard.cjs');
-  const line = (b) => `## Actions\n1. Rebase rồi force push \`${b}\` (tier C)\n`;
+  const line = (b) => `## Actions\n1. Rebase rồi đẩy lại (tier C), force push: \`${b}\`\n`;
   const br = (c) => forcePush(c).branches;
   assert.deepEqual(br('git push --force-with-lease origin HEAD:refs/heads/feat/x'), ['feat/x']);
   assert.deepEqual(br('git push origin +feat/x'), ['feat/x']);
@@ -2413,11 +2413,27 @@ test('tier-c-guard planNamesForce: the plan line names every branch rewritten, e
   assert.deepEqual(br('git push -f --repo=origin feat/x'), ['feat/x'], '--repo names the remote');
   assert.deepEqual(br('git push -f'), [], 'no refspec: nothing a plan can name');
   assert.equal(planNamesForce(line('feat/x'), br('git push -f origin feat/x')), true);
-  assert.equal(planNamesForce('## Actions\n1. Force push feat/x.\n', ['feat/x']), true, 'a full stop may follow');
+  assert.equal(planNamesForce('## Actions\n1. Đẩy lại, force push: feat/x.\n', ['feat/x']), true, 'a full stop may follow');
+  assert.equal(planNamesForce('## Actions\n1. Rebase rồi force push feat/x (tier C)\n', ['feat/x']), false, 'prose without the label approves none');
   assert.equal(planNamesForce(line('feat/xy'), ['feat/x']), false);
   assert.equal(planNamesForce(line('bfeat/x'), ['feat/x']), false);
   assert.equal(planNamesForce(line('a/feat/x'), ['feat/x']), false, 'part of a longer path');
   assert.equal(planNamesForce(line('v1.2.3'), ['v1.2']), false, 'part of a longer name');
   assert.equal(planNamesForce(line('feat/x'), br('git push -f origin feat/x main')), false, 'every branch rewritten must be named');
   assert.equal(planNamesForce(line('feat/x'), br('git push -f')), false);
+});
+
+test('watch-guard: watch-worker.cjs runs in the background with a timeout past its 50-minute checkpoint', () => {
+  const run = (input, s) => spawnSync(process.execPath, [path.join(HOOKS_DIR, 'watch-guard.cjs')], {
+    input: JSON.stringify({ tool_name: 'Bash', session_id: `wgw-${s}-${process.pid}`, tool_input: { command: 'node ~/.claude/scripts/watch-worker.cjs --dispatch ctx_aa11', ...input } }),
+    encoding: 'utf8' });
+  assert.equal(run({}, 'fg').status, 2, 'the foreground is refused');
+  assert.equal(run({ run_in_background: true }, 'short').status, 2, 'the default 30-minute timeout stops it before it reports');
+  assert.equal(run({ run_in_background: true, timeout: 3300000 }, 'ok').status, 0);
+  const plain = (command, s) => spawnSync(process.execPath, [path.join(HOOKS_DIR, 'watch-guard.cjs')], {
+    input: JSON.stringify({ tool_name: 'Bash', session_id: `wgw-${s}-${process.pid}`, tool_input: { command } }), encoding: 'utf8' }).status;
+  assert.equal(plain('cat core/scripts/watch-worker.cjs', 'cat'), 0, 'a command that only names the file runs it not');
+  assert.equal(plain('git commit -m "fix watch-worker.cjs"', 'commit'), 0);
+  assert.equal(plain('node --check core/scripts/watch-worker.cjs', 'check'), 0);
+  assert.equal(plain('node "C:/a b/watch-worker.cjs" --dispatch ctx_aa11', 'quoted'), 2, 'a quoted path with a space');
 });
