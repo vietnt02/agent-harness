@@ -33,6 +33,12 @@
  *    AskUserQuestion box) do not count. A run of an Orca automation (its first prompt is an
  *    automation's prompt: `orca automations list`, read only before a block) has no one to show a
  *    draft to and passes; so do a subagent and text this hook cannot resolve.
+ * 5. A force push (`git push` with `-f`, `--force`, `--force-with-lease`, `--force-if-includes`, a
+ *    short flag group holding `f`, or a `+` refspec), in the command or a script fed to it, rewrites
+ *    history others may have pulled: tier C (CLAUDE.md § Irreversible actions). A subagent and an Orca
+ *    worker are always blocked; the main session passes only when the user's latest words or an
+ *    approved plan of this session name the force push itself: a plan approved for other work is no
+ *    approval of it, nor is bypass permissions.
  * Fails open when the transcript cannot be read.
  */
 const fs = require('fs');
@@ -459,6 +465,33 @@ const textOf = (content) =>
         .join('\n');
 
 // Walk back from the end: { prompt, askAnswered, sinceInterrupt } for the latest human message.
+const FORCE_FLAG = /^(?:--force|--force-with-lease(?:=.*)?|--force-if-includes|-[a-zA-Z]*f[a-zA-Z]*)$/;
+// A user message that turns the force push down or asks about it is no go-ahead.
+const FORCE_NOT = /(?:^|[^\p{L}])(?:đừng|không|chưa|khoan|dừng|don['’]?t|do not|never|no)(?![\p{L}])/iu;
+// Words that name a force push, in the user's message or an approved plan.
+const FORCE_WORDS = /force[- ]?push|push\s+(?:-\S*f|--force)|--force(?:-with-lease|-if-includes)?\b/i;
+// The first force push the command runs (as `git … push …`), or null; a script fed to bash or sh is read too.
+function forcePush(command, depth = 0) {
+  for (const raw of commands(dropHeredocs(command))) {
+    const words = program(raw);
+    const script = innerScript(words);
+    if (script !== null) {
+      const hit = depth < 3 ? forcePush(script, depth + 1) : null;
+      if (hit) return hit;
+      continue;
+    }
+    // git is the program run (after a sudo, env or command wrapper), never a word an echo prints.
+    const g = /^(?:sudo|env|command|nohup)$/.test(words[0] || '') ? 1 : 0;
+    if (!/^(?:.*[\\/])?git(?:\.exe)?$/i.test(words[g] || '')) continue;
+    let i = g + 1;
+    while (i < words.length && words[i].startsWith('-')) i += /^(?:-C|-c|--git-dir|--work-tree|--namespace)$/.test(words[i]) ? 2 : 1;
+    if (words[i] !== 'push') continue;
+    const args = words.slice(i + 1);
+    if (args.some((w) => FORCE_FLAG.test(w) || /^\+\S/.test(w))) return words.join(' ');
+  }
+  return null;
+}
+
 function latestHuman(records) {
   let askAnswered = false;
   let prompt = null;
@@ -484,7 +517,7 @@ function latestHuman(records) {
   return { prompt, askAnswered, sinceInterrupt: Infinity };
 }
 
-module.exports = { chainedProdWrite, isMergeCommand, latestHuman, remoteDockerWrite, READ_INSTEAD, readHint, larkSendText, shownToUser, matchesPlan };
+module.exports = { forcePush, FORCE_WORDS, chainedProdWrite, isMergeCommand, latestHuman, remoteDockerWrite, READ_INSTEAD, readHint, larkSendText, shownToUser, matchesPlan };
 if (require.main !== module) return;
 
 let input = '';
@@ -500,6 +533,23 @@ process.stdin.on('end', () => {
       process.stderr.write(`tier-c-guard: \`${remoteText}\` changes ${remote.host}: a production write, which ${who}.${readHint(remote.hit)}\n`);
       process.exit(2);
     };
+    const forced = forcePush(raw);
+    if (forced) {
+      const what = `tier-c-guard: \`${forced.slice(0, 120)}\` is a force push: tier C (CLAUDE.md § Irreversible actions), it rewrites history others may have pulled. `;
+      const worker = data.agent_id || (data.transcript_path && dispatchedWorker(data.transcript_path));
+      if (worker) {
+        process.stderr.write(`${what}A subagent or worker never force-pushes: merge the base into the branch instead of rebasing, or ask the coordinator.\n`);
+        process.exit(2);
+      }
+      const { prompt } = data.transcript_path ? latestHuman(tailRecords(data.transcript_path)) : { prompt: null };
+      const named = (prompt && FORCE_WORDS.test(prompt) && !isQuestion(prompt) && !FORCE_NOT.test(prompt)) ||
+        approvedPlans(data.session_id, data.cwd, data.transcript_path).some((p) => FORCE_WORDS.test(p));
+      if (!named) {
+        process.stderr.write(`${what}Merge the base into the branch instead of rebasing a pushed one. If it must be forced, ask the user ` +
+          'naming the branch, who uses it and what is lost; it runs once their latest words or an approved plan of this session name the force push.\n');
+        process.exit(2);
+      }
+    }
     if (remote && data.agent_id) refuse('a subagent never makes (it only reads, CLAUDE.md § Delegation); report what you need read');
     if (data.agent_id) process.exit(0);
     const larkText = data.transcript_path ? larkSendText(raw, data.cwd) : null;

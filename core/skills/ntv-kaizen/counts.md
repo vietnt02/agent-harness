@@ -34,3 +34,4 @@ when it applies a file. A row at 2 means that stage is redesigned, not given ano
 | `adapters/orca.md` (send to a finished worker reopens it) | 1 |
 | agy bridge (fixtures run inside an agy worker) | 1 |
 | build § 1 (who builds a single track) | 1 |
+| `tier-c-guard` (a force push passed under a plan that did not name it) | 1 |

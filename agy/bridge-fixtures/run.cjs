@@ -873,6 +873,18 @@ if (NAP && fs.existsSync(NAP)) {
     ok ? '' : `first=${first.decision}: ${first.reason.slice(0, 120)}, again=${again.decision}`);
 }
 
+// tier-c-guard check 5 through the bridge: a force push is blocked for Agy too; a plain push passes.
+{
+  const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
+  const convo = conversation('cli', false);
+  const run = (cmd) => bridgeFull(payload('cli', convo, { id: 'toolu_fp', name: 'run_command', args: { CommandLine: cmd, Cwd: ws } }), tmp);
+  const forced = run('git push --force-with-lease origin feat/x');
+  const plain = run('git push -u origin feat/x');
+  const ok = forced.decision === 'deny' && /force push: tier C/.test(forced.reason) && plain.decision === 'allow';
+  report(ok, 'tier-c-guard (agy): a force push is blocked, a plain push passes',
+    ok ? '' : `forced=${forced.decision}: ${forced.reason.slice(0, 120)}, plain=${plain.decision}`);
+}
+
 // Part B.4: ask-format-guard on ask_question.
 {
   const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
