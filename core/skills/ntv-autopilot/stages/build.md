@@ -190,7 +190,7 @@ vậy thành một PR/MR để pipeline chạy một lần: gộp nhánh, không
   Worker báo lỗi ngoài việc → chặn việc thì chỉ cách gỡ; ở repo khác hay cần người khác quyết: dòng
   `Ngoài phạm vi:`, còn lại sửa trong khối.
 - **Session worker là tài sản** (~30–60k token nạp). Việc kế tiếp cần đúng context của worker đó, tới
-  trong TTL cache (codex 30 phút, Claude 1 giờ) → giao cho chính nó; builder sắp review luôn có vòng sửa →
+  trong TTL cache (codex 30 phút, Claude 1 giờ) → giao cho chính nó; builder sắp được review có vòng sửa →
   `worker-keep-open` ngay khi nhận `worker_done` (reviewer thì không, `stages/review.md`), cách giao ở
   `adapters/orca.md`. Việc giao tiếp xét lại **Chọn model** (§ 2) như lần giao mới: khác loại task hay
   vượt mức context → worker mới. Đừng release rồi spawn lại, cũng đừng giữ phòng khi cần.

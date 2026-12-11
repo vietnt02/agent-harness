@@ -16,7 +16,7 @@ Phiên Orca khởi chạy như dispatched worker (prompt đầu có preamble `Yo
 
 ## Skill `ntv-*` và `pstack` trên Agy
 
-Skill `ntv-*` trong `~/.gemini/config/skills/` nối thẳng từ `core/skills/` của `agent-harness`, dùng thuật ngữ của Claude Code: "Claude" trong skill là agent đang chạy (ở đây là bạn), trừ chỗ nói model Claude làm worker. Trên Agy:
+Skill `ntv-*` trong `~/.gemini/config/skills/` nối thẳng từ `core/skills/` của `agent-harness`, dùng thuật ngữ của Claude Code: "Claude" trong skill là agent đang chạy (ở đây là Agy), trừ chỗ nói model Claude làm worker hay subagent. Trên Agy:
 
 - **Cổng thay đổi:** như Claude: nạp `ntv-autopilot` theo mô tả của nó (trước thay đổi đầu tiên của một khối) và chỉ thay đổi dưới plan đã duyệt (`CLAUDE.md` § Mutation gate).
 - **Tên công cụ:** `Read` → `read_file`, `Write` → `write_file`, `Edit` → `edit_file`, `Bash` → `run_command`, `AskUserQuestion` → `ask_question`; `run_in_background` → `WaitMsBeforeAsync: 500` (lệnh tự thoát) hay `IsDaemon: true` (tiến trình chạy mãi).

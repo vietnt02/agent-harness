@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Personal overlay: it beats every rule in `rules/`; my `rules/mine/*` and
+Personal overlay: it beats every rule file the harness installs; my `rules/mine/*` and
 `rules/agent-harness/*` decide wherever it is silent. Knowledge a repo never recorded
 (routes too: deploy, logs, DNS) goes into its own PR.
 
@@ -66,7 +66,7 @@ run earns its place only when it can see changed input.
 
 Spawn an agent only for a block I opened or my question; never ask who works. **You keep** my
 intent, the design, the acceptance criteria (in the plan, before work) and the gates; you build a
-single track, workers build parallel tracks the design settles, subagents read (`ntv-autopilot`).
+single track, workers build parallel tracks the design settles (exceptions: `ntv-autopilot`), subagents read (`ntv-autopilot`).
 No logic, skill or rule is **graded by its author**: reviewed in a fresh session, never the one that
 wrote it (`ntv-autopilot` review: model by quota, small-change rule; none has quota: ask me). You decide
 each finding; a fix lands in the block's artifact; a **reviewer's PASS** is input, never the gate;

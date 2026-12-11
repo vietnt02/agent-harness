@@ -26,7 +26,7 @@ Nguyên tắc: `<pstack principle>` → <the choice it decided>; … | không: <
 - <claim> · tầng: <layer> · ai kiểm: Claude (<how>) | bạn (<what, link>) → đạt: <evidence> | → bạn ok: "<words>"
 ## Test strategy
 ## Prerequisites
-- <need> · kiểm: <check> → <result> · sẵn: có | trước duyệt | sau duyệt, trước bước <N>
+- <need> · kiểm: <check> → <result> · sẵn: có | trước duyệt | sau duyệt, trước bước <N> | không chờ
 ## Tried first         (only when a step's success no read can show)
 ## Manifest            (only when workers or a review step)
 ## Defaults

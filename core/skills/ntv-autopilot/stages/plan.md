@@ -48,12 +48,12 @@ whole absence.
      login, token, permission, a right to trigger a job the plan waits on, secret's presence, quota
      or credit (a line per worker, subagent), free port, file at a set path), one line each:
      `kiểm:` its read-only check and today's result, and `sẵn:` `có`, `trước duyệt` (the user
-     does it before the gate; checked again then) or `sau duyệt, trước bước <N>` (the user is busy:
-     the run goes on; checked again before step N, still failing, step N and every step
-     needing its result go to `Đã park`, the report naming what is waited on, where it goes, its
-     command or link; they run on the user's word that it is ready), or the change is designed so
-     no step waits (code accepts old and new state until the user switches). A line not
-     `có` is an open question until the user picks one; a secret is never pasted into the conversation.
+     does it before the gate; checked again then), `sau duyệt, trước bước <N>` (the user is busy: the
+     run goes on; checked again before step N, still failing, step N and what needs it go to
+     `Đã park`, the report naming what is waited on and its command or link; they run once the user
+     says it is ready and the check passes) or `không chờ` (code accepts old and new state until the
+     user switches). A line not `có` is an open question until the user picks one; a secret is never
+     pasted into the conversation.
    - **Tried first**: a step whose success no read can show (a create permission, an API never called)
      is run for real before the gate, with no ask, when it makes something new that nobody uses yet, can
      be deleted, costs nothing and reaches no one (a new credential); its result goes into
@@ -88,11 +88,10 @@ whole absence.
    plan (its action's `chốt làm` or `chốt không làm`, Open questions emptied, a prerequisite it
    changes checked again). Once none is left, that turn's text is the final gate: the plan's full
    path, the actions by group with each tier C step, the prerequisites with their results, Done when
-   with what the user will check, the defaults, what is not done, and the words that run it; a reply
-   that is no yes leaves it; it is shown again only if the user asks. Never while a question is open or a part of
-   Hợp đồng đầu ra is missing (a worker build: design). The plan runs only on words that say run it
-   ("chạy", "mở autopilot", "chốt plan"); "ok" alone, a content pick or an agreed view is
-   no yes. A plan written on a yes to the final gate of `stages/design.md`
+   (what the user will check), the defaults, what is not done, and the words that run it; no yes: a
+   changed plan shows its gate again, an unchanged one only if the user asks. Never while a question is open or a part of
+   Hợp đồng đầu ra is missing (a worker build: design). It runs only on words that run it or accept the gate
+   ("chạy", "chốt plan", "đồng ý" to it); "ok" alone, a content pick or agreeing with another point is no yes. A plan written on a yes to the final gate of `stages/design.md`
    is approved then: no second gate.
 
 ## Approve
@@ -106,8 +105,8 @@ again; the one exception is an action the user approves by name in reply to the 
 
 ## Run
 
-- First, rerun every prerequisite check: one failing parks the actions that need it, and every
-  action that needs a parked action's result.
+- First, rerun every prerequisite check but the `sau duyệt` ones (checked before their step): one
+  failing parks the actions that need it and their dependants.
 - Every listed action runs without a new ask, tier C included, after the checks
   `CLAUDE.md` § Irreversible actions puts before a tier-C step.
 - Never stop the plan to wait for an answer, unless a mid-run message halts it (below). A question the plan or the user's words already answer is no
