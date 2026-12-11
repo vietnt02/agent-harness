@@ -490,19 +490,30 @@ function forcePush(command, depth = 0) {
     const args = words.slice(i + 1);
     if (args.some((w) => FORCE_FLAG.test(w) || /^\+\S/.test(w))) {
       // The branches it rewrites: each refspec's destination (`+a:b` → b), refs/heads/ dropped.
-      const refs = args.filter((w) => !w.startsWith('-')).slice(1).map((w) => w.replace(/^\+/, '').split(':').pop().replace(/^refs\/heads\//, '')).filter(Boolean);
+      const refs = [];
+      let remote = false;
+      for (let k = 0; k < args.length; k++) {
+        const w = args[k];
+        if (/^(?:-o|--push-option|--repo|--receive-pack|--exec)$/.test(w)) { if (w === '--repo') remote = true; k++; continue; }
+        if (/^--repo=/.test(w)) { remote = true; continue; }
+        if (w.startsWith('-') || /^\d*[<>]/.test(w)) continue;
+        if (!remote) { remote = true; continue; }
+        const dest = w.replace(/^\+/, '').split(':').pop().replace(/^refs\/heads\//, '');
+        if (dest) refs.push(dest);
+      }
       return Object.assign(new String(words.join(' ')), { branches: refs });
     }
   }
   return null;
 }
 
-// True when a line under the plan's `## Actions` names a force push and one of the branches it rewrites.
+// True when a line under the plan's `## Actions` names a force push and every branch it rewrites.
 function planNamesForce(planText, branches = []) {
   if (!branches.length) return false;
   const actions = (String(planText).replace(/\r\n/g, '\n').match(/^## Actions[ \t]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m) || ['', ''])[1];
   const esc = (b) => b.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return actions.split('\n').some((l) => FORCE_WORDS.test(l) && branches.some((b) => new RegExp(`(?:^|[\\s\`'"(/])${esc(b)}(?=$|[\\s\`'").,;:])`).test(l)));
+  // The name stands alone: not part of a longer path (`a/feat/x`) or name (`v1.2` in `v1.2.3`); a sentence's full stop may follow.
+  return actions.split('\n').some((l) => FORCE_WORDS.test(l) && branches.every((b) => new RegExp(`(?:^|[\\s\`'"(])${esc(b)}(?=$|[\\s\`'"),;:]|\\.(?:\\s|$))`).test(l)));
 }
 
 function latestHuman(records) {

@@ -2402,3 +2402,22 @@ test('tier-c-guard: a force push is blocked unless the user\'s latest words or a
     assert.equal(run('git push --force', { agent_id: 'sub-1' }).status, 2, 'a subagent never force-pushes');
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
+
+test('tier-c-guard planNamesForce: the plan line names every branch rewritten, each standing alone', () => {
+  const { forcePush, planNamesForce } = require('../core/hooks/tier-c-guard.cjs');
+  const line = (b) => `## Actions\n1. Rebase rồi force push \`${b}\` (tier C)\n`;
+  const br = (c) => forcePush(c).branches;
+  assert.deepEqual(br('git push --force-with-lease origin HEAD:refs/heads/feat/x'), ['feat/x']);
+  assert.deepEqual(br('git push origin +feat/x'), ['feat/x']);
+  assert.deepEqual(br('git push -f -o ci.skip origin feat/x'), ['feat/x'], 'a push option takes a value');
+  assert.deepEqual(br('git push -f --repo=origin feat/x'), ['feat/x'], '--repo names the remote');
+  assert.deepEqual(br('git push -f'), [], 'no refspec: nothing a plan can name');
+  assert.equal(planNamesForce(line('feat/x'), br('git push -f origin feat/x')), true);
+  assert.equal(planNamesForce('## Actions\n1. Force push feat/x.\n', ['feat/x']), true, 'a full stop may follow');
+  assert.equal(planNamesForce(line('feat/xy'), ['feat/x']), false);
+  assert.equal(planNamesForce(line('bfeat/x'), ['feat/x']), false);
+  assert.equal(planNamesForce(line('a/feat/x'), ['feat/x']), false, 'part of a longer path');
+  assert.equal(planNamesForce(line('v1.2.3'), ['v1.2']), false, 'part of a longer name');
+  assert.equal(planNamesForce(line('feat/x'), br('git push -f origin feat/x main')), false, 'every branch rewritten must be named');
+  assert.equal(planNamesForce(line('feat/x'), br('git push -f')), false);
+});
