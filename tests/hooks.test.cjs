@@ -2359,3 +2359,34 @@ test('session-end: an empty session id names no plan', () => {
   const se = require('../core/hooks/session-end.cjs');
   assert.deepEqual(se.sessionPlans(''), []);
 });
+
+test('tier-c-guard: a force push is blocked unless the user\'s latest words or an approved plan name it; a plain push passes', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'tcg-force-'));
+  const sid = `tcg-force-${process.pid}-${Date.now()}`;
+  const proj = path.join(home, '.claude', 'projects', 'slug');
+  fs.mkdirSync(proj, { recursive: true });
+  const transcript = path.join(proj, `${sid}.jsonl`);
+  const say = (text) => fs.writeFileSync(transcript, JSON.stringify({ type: 'user', message: { content: text } }) + '\n');
+  const plans = path.join(home, '.claude', 'plans', 'slug');
+  fs.mkdirSync(plans, { recursive: true });
+  const run = (command, extra = {}) => spawnSync(process.execPath, [path.join(HOOKS_DIR, 'tier-c-guard.cjs')], {
+    input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, session_id: sid, cwd: home, transcript_path: transcript, ...extra }),
+    encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home } });
+  try {
+    say('chạy');
+    fs.writeFileSync(path.join(plans, 'p.md'), `---\nstatus: approved\nsession: ${sid}\n---\n\n## Actions\n1. Push nhánh, mở PR\n`);
+    for (const c of ['git push --force-with-lease origin feat/x', 'git push -f', 'git push origin +main', 'cd r && git push --force', 'bash -c "git push --force"']) {
+      const r = run(c);
+      assert.equal(r.status, 2, `${c} is blocked under a plan that does not name it`);
+      assert.match(r.stderr, /force push: tier C/);
+    }
+    assert.equal(run('git push -u origin feat/x').status, 0, 'a plain push passes');
+    assert.equal(run('git commit -m "git push --force"').status, 0, 'a quoted force push runs nothing');
+    say('ok force push nhánh feat/x đi');
+    assert.equal(run('git push --force-with-lease origin feat/x').status, 0, 'the user named it');
+    say('chạy');
+    fs.writeFileSync(path.join(plans, 'p.md'), `---\nstatus: approved\nsession: ${sid}\n---\n\n## Actions\n1. Rebase rồi force push \`feat/x\` (tier C)\n`);
+    assert.equal(run('git push --force-with-lease origin feat/x').status, 0, 'an approved plan names it');
+    assert.equal(run('git push --force', { agent_id: 'sub-1' }).status, 2, 'a subagent never force-pushes');
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});
