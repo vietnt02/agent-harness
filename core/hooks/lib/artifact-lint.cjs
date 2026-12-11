@@ -31,6 +31,24 @@ function sectionBody(body, heading) {
   return lines.slice(start + 1, end < 0 ? lines.length : end).join('\n');
 }
 
+// The items of a section: each `- ` line with the indented lines under it, as one string.
+function items(section) {
+  const out = [];
+  for (const line of section.split('\n')) {
+    if (/^[-*][ \t]+/.test(line)) out.push(line);
+    else if (out.length && /^[ \t]+\S/.test(line)) out[out.length - 1] += `\n${line}`;
+  }
+  return out;
+}
+const LINE_FIELDS = { Prerequisites: ['kiểm:', 'sẵn:'], 'Done when': ['tầng:', 'ai kiểm:'] };
+const DONE_MARK = /→\s*(?:đạt|bạn ok)\s*:/;
+
+// The Done when items of a plan with no result yet (`→ đạt:` evidence, or `→ bạn ok:` the user's words).
+function doneGap(text) {
+  return items(sectionBody(bodyOf(text), 'Done when')).filter((it) => !DONE_MARK.test(it))
+    .map((it) => it.replace(/^[-*][ \t]+/, '').split('\n')[0].slice(0, 80));
+}
+
 // What a plan lacks: `## <heading>` for each missing heading, `<label>:` for each empty field.
 function lintPlan(text) {
   const body = bodyOf(text);
@@ -40,6 +58,12 @@ function lintPlan(text) {
   const output = sectionBody(body, 'Hợp đồng đầu ra');
   if (output.trim() && !/không đổi hợp đồng/i.test(output) && !fieldValue(output, 'Phạm vi dòng')) {
     missing.push('Phạm vi dòng:');
+  }
+  // Each Prerequisites line says how it is checked and when it is ready; each Done when line, at which
+  // layer and who checks it (templates/plan.md).
+  for (const [heading, fields] of Object.entries(LINE_FIELDS)) {
+    const bad = items(sectionBody(body, heading)).filter((it) => fields.some((x) => !it.includes(x)));
+    if (bad.length) missing.push(`${fields.join(' ')} on ${bad.length} ${heading} line(s)`);
   }
   return missing;
 }
@@ -99,4 +123,4 @@ function unreadMethod(names, transcriptPath) {
   return names.filter((n) => !opened(n));
 }
 
-module.exports = { PLAN_HEADINGS, PLAN_FIELDS, SPEC_FIELDS, fieldValue, lintPlan, lintSpec, methodNames, knownMethodNames, unreadMethod };
+module.exports = { doneGap, PLAN_HEADINGS, PLAN_FIELDS, SPEC_FIELDS, fieldValue, lintPlan, lintSpec, methodNames, knownMethodNames, unreadMethod };

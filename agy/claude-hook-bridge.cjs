@@ -1,56 +1,31 @@
 #!/usr/bin/env node
 /**
- * claude-hook-bridge.cjs - Unified safety & quality hook bridge for Antigravity (agy).
+ * claude-hook-bridge.cjs - runs the harness hooks on Antigravity (agy) as Claude Code runs them.
  *
  * Usage in ~/.gemini/config/hooks.json:
  *   node ~/.gemini/config/claude-hook-bridge.cjs <PreInvocation|PreToolUse|PostToolUse|Stop>
  *
- * Behavior (Unified Mode):
- * - PreInvocation:
- *   - No longer injects ~/.claude/CLAUDE.md, every .md under ~/.claude/rules/, or session-notes.cjs
- *     (core instructions live in ~/.gemini/config/AGENTS.md).
- *   - Resets sub-repo context state on compaction (`nap-context-repo-con`).
- *   - Surfaces pending post-tool context (`worktree-after-release`, `worker-start-receipt`,
- *     `nap-context-repo-con`, `dispatch-split-guard`, `rules-budget`), `lib/secret-mentions`
- *     reminders, and `orca-restart-nudge` via `systemMessage`.
- * - PreToolUse:
- *   - Both Direct & Worker:
- *     1. `secret-file-guard` with `lib/secret-paths` (.env, credentials, private keys across read_file/write_file/edit_file/run_command)
- *     1b. `secret-file-guard` `inspectionLeak` (`docker inspect` of the config, `ps -o args`, `/proc/<pid>/cmdline`:
- *        a secret passed as a flag or env value; held once per conversation)
- *     2. `scout-guard` for Bash (only recursive scans of heavy directories; single-file reads pass) and
- *        `lib/scout-paths` for Grep/Glob (.ckignore heavy directories and broad globs)
- *     2b. `missing-tool-guard` (a command calling a common tool this machine lacks; the same command again passes)
- *     3. `push-after-pr-guard` (blocks git push onto a branch with a MERGED/CLOSED PR/MR)
- *     4. `lark-chat-secret-guard` (blocks raw Lark chat/mail reads once unless redirected or piped to redact-secrets)
- *     5. `tier-c-guard` chain check (a production write after another step in the same call)
- *     5b. `tier-c-guard` `remoteDockerWrite` (`ssh <host> … docker run|pull|compose up…`): a worker is always denied
- *     5c. `heavy-reminder` (one reminder per conversation to run heavy commands through heavy.cjs, delivered at next step)
- *   - Direct interactive session (non-Orca worker):
- *     6. `nap-context-repo-con` (supports Read too; injects sub-repo `AGENTS.md` content up to 24 KB via PreInvocation `systemMessage`, falling back to read_file reminder)
- *     6b. `push-base-reminder` (reminds once when pushing a branch behind its remote base)
- *     7. `tier-c-guard` (check 4: blocks Lark message send whose draft never appeared in visible text or approved plan; checks 1 & 3: blocks Airflow tier-C / remote docker write when latest user message is a question)
- *     7b. `merge-test-strategy` (blocks `gh pr merge` / `glab mr merge` once when an approved plan lists `## Test strategy`)
- *     8. `watch-guard` (blocks manual polling loops)
- *     9. `main-checkout-guard` (git writes into a main checkout: blocked once; `git -c core.hooksPath=...`: always)
- *    10. `dispatch-split-guard` (prodWrites, gateGap, unpinnedClaudeModel, claudeUnasked, missingEffort, plus advisory readsInbox/lintSpec/Track verdict; tracks `startedWorkers` for `orca-restart-nudge`)
- *    10b. `ask-format-guard` (blocks multi-line / multi-sentence `ask_question` once)
- *    11. `rules-budget` (enforces 24,000-byte cap on ~/.gemini/config/AGENTS.md across Write/Edit/Edits; session-note/plan checks via `rules-budget.cjs`)
- * - PostToolUse:
- *   - Reads real command output from transcript (`transcript_full.jsonl` preferred) + `payload.error` (`PostToolUseFailure`).
- *   - Captures `worktree-after-release` and `worker-start-receipt` (after `worker-start` and `send`) reminders.
- * - Stop:
- *   - Enforces `turn-guard`'s Stop checks (`isEnglishReply`, `reportGap`), respecting `payload.continuationActive`.
- *
- * Empty stdout on PreToolUse / Stop leaves the decision to other hooks (orca-status).
+ * One registry for both agents: the hooks of settings/claude-settings.shared.json, by event and tool
+ * matcher. The bridge only translates: agy's tool call into Claude's tool name and input, agy's
+ * transcript into a Claude-format copy, each hook's result (exit 2, permissionDecision, Stop's
+ * decision: block, additionalContext) into agy's answer. No guard logic lives here.
+ * - PreToolUse: every registry hook matching the tool; a block denies the call, context is said at the
+ *   next PreInvocation. agy-only: the 24,000-byte cap of ~/.gemini/config/AGENTS.md, and the umbrella's
+ *   sub-repo rules (alomix-workspace's project hook `nap-context-repo-con`, whose AGENTS.md content is
+ *   injected, since agy cannot run a Claude project hook).
+ * - PostToolUse: the registry's PostToolUse (PostToolUseFailure on an error) hooks, with the command's
+ *   output read from the transcript; a fixture replay's verdict is told on the next command.
+ * - Stop (not a worker, which reports through worker_done): the registry's Stop hooks; a block sends the turn back once (continuationActive is
+ *   stop_hook_active).
+ * - PreInvocation: Agy's copies of the shared rules refreshed from their source, queued context, the secret-mention reminder on a new user message, the sub-repo
+ *   reset after a compaction, and the Orca restart nudge once this session started a worker.
  * Fails open on any unexpected error.
  */
 'use strict';
-
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawnSync } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 
 const HOME = os.homedir();
 const CLAUDE_DIR = path.join(HOME, '.claude');
@@ -70,7 +45,6 @@ try {
 
 const expandHome = (p) => (platformLib ? platformLib.expandHome(p, HOME) : String(p || '').replace(/^~(?=[/\\]|$)/, HOME));
 const samePath = (a, b) => (platformLib ? platformLib.samePath(a, b) : a === b);
-const toSlash = (p) => (platformLib ? platformLib.toSlash(p) : (typeof p === 'string' ? p.replace(/\\/g, '/') : ''));
 
 const EVENT = process.argv[2] || process.env.ORCA_ANTIGRAVITY_EVENT || '';
 
@@ -88,64 +62,15 @@ const TOOL_MAP = {
   ask_question: 'AskUserQuestion',
 };
 
-const TIER_C = /\bairflow\s+dags\s+(pause|unpause|backfill)\b|\bairflow\s+dags\s+trigger\b[^;&|'"\n]*?\s(-c|--conf)(\s|=)/;
 const WORKER_START = /(?:^|[;&|({\n]\s*|\b(?:then|do)\s+)(?:\w+=\S*\s+)*orca\s+orchestration\s+worker-start\b/;
-const WORKER_START_HELP = /\bworker-start\b[^;&|\n]*\s(?:--help|-h)\b/;
-// A coordinator's message to a worker: worker-start-receipt reads its output too (a released worker reopened).
 const ORCA_SEND = /(?:^|[;&|({\n]\s*|\b(?:then|do)\s+)(?:\w+=\S*\s+)*orca\s+orchestration\s+send\b/;
-const TO_WORKER = /(?:^|[;&|({\n]\s*|\b(?:then|do)\s+)(?:\w+=\S*\s+)*orca\s+orchestration\s+(?:worker-start|task-create|send|reply|dispatch)\b/;
-const CLAUDE_ASKED = /(?<![\w./-])(?:claude|opus|sonnet|fable|haiku|kongming|subagents?)(?!\w|\.\w)/i;
-const HARNESS_CWD = /[\\/]agent-harness(?:[\\/-]|$)/;
-const HARNESS_CALL = /github\.com[/:]vietnt02\/agent-harness(?![\w-])|[\\/]agent-harness(?:[\\/-]|(?!\w|\.\w))/i;
 
-const stripHeredocs = (s) =>
-  String(s || '').replace(/<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n[ \t]*\2[ \t]*(?=\n|$)/g, '<<HEREDOC');
 // A Claude hook from this checkout (the bridge is linked from it), so bridge and hook always change
 // together; the installed copy when this checkout lacks it.
 const localHook = (rel) => {
   const local = path.join(__dirname, '..', 'core', 'hooks', rel);
   return fs.existsSync(local) ? local : path.join(HOOKS_DIR, rel);
 };
-
-// The command as scout-block should read it: the values of free-text flags of a command that sends
-// text (an Orca message, a commit, a PR, MR or issue body) are dropped, since a build log quoted there
-// reads no directory; so are heredoc bodies nothing runs (a report written with `cat > f <<EOF`), which
-// shell-words drops. A command with neither stays as typed.
-const TEXT_FLAGS = {
-  orca: /^(--body|--subject|--message|--question|--text)$/,
-  git: /^(-m|--message)$/,
-  gh: /^(-b|--body|-t|--title|-c|--comment)$/,
-  glab: /^(-d|--description|-m|--message|-t|--title)$/,
-};
-const sendsText = (w) =>
-  (w[0] === 'orca' && w[1] === 'orchestration' && /^(send|reply|ask)$/.test(w[2] || '')) ||
-  (w[0] === 'git' && w.includes('commit')) ||
-  (w[0] === 'gh' && /^(pr|issue)$/.test(w[1] || '') && /^(create|comment|edit|review|close)$/.test(w[2] || '')) ||
-  (w[0] === 'glab' && /^(mr|issue)$/.test(w[1] || '') && /^(create|note|update|close|reopen)$/.test(w[2] || ''));
-// `--body x` (the value is the next word), `--body=x` or `-mx` (joined).
-const textFlag = (flags, w) => flags.test(w);
-const textJoined = (flags, w) => { const m = /^(--[\w-]+)=|^(-\w)./.exec(w); return Boolean(m && flags.test(m[1] || m[2])); };
-function scoutCommand(command) {
-  try {
-    const { commands, program } = require(localHook(path.join('lib', 'shell-words.cjs')));
-    const all = commands(command);
-    if (!/<</.test(command) && !all.some((words) => sendsText(program(words)))) return command;
-    const quote = (w) => (/^[\w@%+=:,./-]+$/.test(w) ? w : `'${String(w).replace(/'/g, "'\\''")}'`);
-    return all.map((words) => {
-      const w = program(words);
-      const flags = sendsText(w) ? TEXT_FLAGS[w[0]] : null;
-      if (!flags) return words.map(quote).join(' ');
-      const kept = [];
-      for (let i = 0; i < words.length; i++) {
-        if (textFlag(flags, words[i])) i++;
-        else if (!textJoined(flags, words[i])) kept.push(words[i]);
-      }
-      return kept.map(quote).join(' ');
-    }).join('; ');
-  } catch (_) {
-    return command;
-  }
-}
 
 function findUmbrellaNapHook(cwd) {
   let dir = path.resolve(cwd || process.cwd());
@@ -215,39 +140,6 @@ function agyRecordsToClaudeLines(records) {
   return agyRecordsToClaudeObjects(records).map((o) => JSON.stringify(o));
 }
 
-function agyUserPrompts(records, payload) {
-  let orcaMsg = /^─+ From: \S+ \(\S+\)/;
-  try { orcaMsg = require(localHook(path.join('lib', 'user-intent.cjs'))).ORCA_MESSAGE || orcaMsg; } catch (_) {}
-  const cleanPrompt = (raw) => {
-    const t = stripUserRequest(raw).replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '').trim();
-    if (!t || /^<(command-|local-command|system-reminder|task-notification)/.test(t) || orcaMsg.test(t)) return null;
-    return t.normalize('NFC').replace(/\r\n?/g, '\n');
-  };
-  const out = [];
-  for (const r of records) {
-    if (r?.type !== 'USER_INPUT' || typeof r.content !== 'string') continue;
-    const t = cleanPrompt(r.content);
-    if (t) out.push(t);
-  }
-  if (payload && typeof payload.lastUserInput === 'string' && payload.lastUserInput.trim()) {
-    const fallback = cleanPrompt(payload.lastUserInput);
-    if (fallback && (!out.length || !out.includes(fallback))) out.push(fallback);
-  }
-  return out;
-}
-
-function agyUserAskedSerial(records, isQuestion, payload) {
-  const prompts = agyUserPrompts(records, payload).slice(-10).map((t) =>
-    t.replace(/<pasted_content[^>]*>[\s\S]*?<\/pasted_content[^>]*>/g, ' ')
-  );
-  return prompts.some((t) => t.split(/[.!?;\n]+/).some((c) => {
-    const clause = c.trim().toLowerCase();
-    if (!/serial|tuần tự/.test(clause) || /serial\s+(number|no\b|port|key)/.test(clause)) return false;
-    if (isQuestion(clause) || /(^|\s)sao(\s|$)|\s(thế|vậy)$/.test(clause) ||
-      /(không|đừng|chứ)\s+(\S+\s+){0,3}(serial|tuần tự)/.test(clause)) return false;
-    return /^(serial|tuần tự)$/.test(clause) || /(chạy|làm|giao|dispatch|để)\s+(\S+\s+){0,3}(serial|tuần tự)/.test(clause);
-  }));
-}
 
 function capBytesByLine(text, maxBytes = 24000) {
   if (Buffer.byteLength(text, 'utf8') <= maxBytes) return text;
@@ -339,73 +231,6 @@ function readJsonLines(file, maxBytes = 512 * 1024, fromStart = false) {
   }
 }
 
-// Fast reader for tier-c-guard check 4 and automation detection: skips massive GENERIC tool-output
-// lines before JSON.parse so large transcripts stay fast and low-memory.
-function readChatRecords(file, maxBytes = 512 * 1024, fromStart = false) {
-  try {
-    if (!isJsonlTranscript(file)) return [];
-    const fd = fs.openSync(file, 'r');
-    try {
-      const size = fs.fstatSync(fd).size;
-      if (size === 0) return [];
-      const start = fromStart ? 0 : Math.max(0, size - maxBytes);
-      const len = fromStart ? Math.min(size, maxBytes) : size - start;
-      const buf = Buffer.alloc(len);
-      fs.readSync(fd, buf, 0, len, start);
-      const lines = buf.toString('utf8').split('\n');
-      if (!fromStart && start > 0) lines.shift();
-      if (fromStart && len < size) lines.pop();
-      const parsed = [];
-      for (const line of lines) {
-        if (!line.includes('"PLANNER_RESPONSE"') && !line.includes('"USER_INPUT"')) continue;
-        try {
-          const rec = JSON.parse(line);
-          if (rec && (rec.type === 'PLANNER_RESPONSE' || rec.type === 'USER_INPUT')) parsed.push(rec);
-        } catch (_) {}
-      }
-      return parsed;
-    } finally {
-      fs.closeSync(fd);
-    }
-  } catch (_) {
-    return [];
-  }
-}
-
-function sessionApprovedPlans(sessionId, sessionCwd, cwd, transcript) {
-  const { approvedPlans } = require(localHook(path.join('lib', 'approved-plan.cjs')));
-  const a = approvedPlans(sessionId, sessionCwd, transcript);
-  if (!cwd || samePath(cwd, sessionCwd)) return a;
-  const b = approvedPlans(sessionId, cwd, transcript);
-  return [...new Set([...a, ...b])];
-}
-
-// Mirrors `automationRun` in `core/hooks/tier-c-guard.cjs`: an Orca automation has no human to
-// show a draft to, so a session whose first USER_INPUT matches an Orca automation passes check 4.
-function agyAutomationRun(tf) {
-  let first = null;
-  try {
-    for (const rec of readChatRecords(tf, 512 * 1024, true)) {
-      if (rec.type !== 'USER_INPUT' || typeof rec.content !== 'string') continue;
-      const t = stripUserRequest(rec.content).replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '').trim();
-      if (t) { first = t; break; }
-    }
-  } catch (_) { return false; }
-  if (!first) return false;
-  try {
-    const raw = process.env.TIER_C_AUTOMATIONS
-      ? fs.readFileSync(process.env.TIER_C_AUTOMATIONS, 'utf8')
-      : spawnSync('orca', ['automations', 'list', '--json'], { encoding: 'utf8', timeout: 8000, stdio: ['ignore', 'pipe', 'ignore'] }).stdout;
-    const out = JSON.parse(raw);
-    const list = [out?.result?.automations, out?.result, out?.automations, out].find(Array.isArray) || [];
-    const plain = (t) => String(t).normalize('NFC').replace(/^```.*$/gm, ' ').replace(/^[ \t]*>[ \t]?/gm, '')
-      .replace(/[*_`~#]/g, '').replace(/\s+/g, ' ').trim();
-    const lead = plain(first).slice(0, 120);
-    return list.some((a) => a && a.prompt && lead && (plain(a.prompt).startsWith(lead) || lead.startsWith(plain(a.prompt).slice(0, 120))));
-  } catch (_) {
-    return true;
-  }
-}
 
 // A long Orca spec reaches agy as a pointer to the file Orca saved it in ("The full prompt was saved to
 // …\orca-antigravity-prompts\prompt-<id>.md"), and newer Orca starts a worker with one line telling it
@@ -459,7 +284,9 @@ function isDispatchedWorker(payload) {
   if (state.mode === 'direct') return false;
   const headRecords = readJsonLines(transcriptFile(payload), 64 * 1024, true);
   const firstUser = headRecords.find((r) => r.type === 'USER_INPUT' && typeof r.content === 'string');
-  const worker = (firstUser && hasWorkerPreamble(firstUser.content)) || ancestorHasWorkerPreamble();
+  // A fixture replay (BRIDGE_FIXTURE) may itself run inside an agy worker: its conversations are told
+  // by their own first input, never by the agy process above the replay.
+  const worker = (firstUser && hasWorkerPreamble(firstUser.content)) || (!process.env.BRIDGE_FIXTURE && ancestorHasWorkerPreamble());
   if (worker) {
     saveState(payload, { ...state, mode: 'worker' });
     return true;
@@ -562,27 +389,12 @@ function drainEphemeral(payload, state) {
   return { text: chunks.join('\n\n'), stateModified };
 }
 
-function runClaudeHook(scriptName, claudePayload, timeoutMs = 8000) {
-  try {
-    const scriptPath = localHook(scriptName);
-    if (!fs.existsSync(scriptPath)) return { status: 0, stdout: '', stderr: '' };
-    const res = spawnSync(process.execPath, [scriptPath], {
-      input: JSON.stringify(claudePayload),
-      encoding: 'utf8',
-      timeout: timeoutMs,
-      stdio: ['pipe', 'pipe', 'pipe'],
-    });
-    return {
-      status: res.status ?? 0,
-      stdout: (res.stdout || '').trim(),
-      stderr: (res.stderr || '').trim(),
-    };
-  } catch (_) {
-    return { status: 0, stdout: '', stderr: '' };
-  }
-}
 
 function handlePreInvocation(payload) {
+  // Agy's copies of the shared rules follow their source in this checkout (install.cjs syncAgyRules).
+  if (!process.env.BRIDGE_FIXTURE) {
+    try { require(path.join(__dirname, '..', 'install.cjs')).syncAgyRules(path.join(__dirname, '..'), HOME); } catch (_) { /* fail open */ }
+  }
   if (isDispatchedWorker(payload)) {
     // A worker gets only what its own tool calls queued (the heavy reminder, step 5c), none of the
     // session's workflow reminders.
@@ -689,6 +501,7 @@ function handlePreInvocation(payload) {
   }
 }
 
+
 // Tool args arrive as PascalCase (`AbsolutePath`) or snake_case (`absolute_path`), varying by call:
 // give every snake_case key its PascalCase twin so each guard reads one spelling.
 function normalizeArgs(args) {
@@ -731,277 +544,12 @@ function recordShape(payload) {
   } catch (_) { /* a record lost costs one later check, never a guard */ }
 }
 
-function handlePreToolUse(payload) {
-  recordShape(payload);
-  const toolCall = payload.toolCall || {};
-  const agyTool = toolCall.name || '';
-  const args = normalizeArgs(toolCall.args);
-  const claudeTool = TOOL_MAP[agyTool] || agyTool;
-  const cwd = args.Cwd || payload.cwd || (payload.workspacePaths && payload.workspacePaths[0]) || process.cwd();
-  const sessionCwd = payload.cwd || (payload.workspacePaths && payload.workspacePaths[0]) || cwd;
-  const filePath =
-    args.Path ||
-    args.AbsolutePath ||
-    args.TargetFile ||
-    args.SearchPath ||
-    args.SearchDirectory ||
-    '';
-  const command = args.CommandLine || '';
-  const worker = isDispatchedWorker(payload);
-  // agy on Windows runs its commands in PowerShell, where `\` separates folders: the file guards read it so.
-  const shellTool = claudeTool === 'Bash' && process.platform === 'win32' ? 'PowerShell' : claudeTool;
 
-  // 1. Privacy check (.env / credentials / private keys): the same verdict as Claude's
-  // secret-file-guard, which judges a call by what it prints, so text that only names a secret
-  // file (an `orca orchestration ask` body) is no read. That guard missing: its checker alone.
-  try {
-    let reason = '';
-    try {
-      // From this checkout (the bridge is linked from it), so bridge and guard always change together.
-      const local = path.join(__dirname, '..', 'core', 'hooks', 'secret-file-guard.cjs');
-      const { judge } = require(fs.existsSync(local) ? local : path.join(HOOKS_DIR, 'secret-file-guard.cjs'));
-      // The guard's own wording names Claude's approval comment, which no agy worker can use: only its verdict is kept.
-      const v = judge({ tool_name: shellTool, tool_input: { file_path: filePath, command }, cwd }, { userTexts: () => [] });
-      if (v.deny) {
-        const what = v.uninspectable ? v.reason || 'a command the guard cannot read' : v.paths.join(', ');
-        reason = v.fallback
-          ? `PRIVACY BLOCK: the privacy checker did not load, so every call naming a secret-looking path is denied (${what}).`
-          : `PRIVACY BLOCK: this call would print a secret file (${what}).`;
-      }
-    } catch (_) {
-      const { checkPrivacy } = require(localHook(path.join('lib', 'secret-paths.cjs')));
-      const priv = checkPrivacy({ toolName: shellTool, toolInput: { file_path: filePath, command }, options: { cwd } });
-      if (priv.blocked) reason = `PRIVACY BLOCK: ${priv.filePath} may contain secrets (API keys, passwords, tokens).`;
-    }
-    if (reason) {
-      process.stdout.write(
-        JSON.stringify({
-          decision: 'deny',
-          reason:
-            `${reason} ` +
-            'Get approval before touching it: dispatched, ask the coordinator; direct, ask the person. ' +
-            'Once approved, read it with a shell command. Otherwise continue without this file.',
-        })
-      );
-      return;
-    }
-  } catch (_) {}
-
-  // 1b. A command printing process command lines or a container's config, where a secret passed as
-  // a flag or env value sits (secret-file-guard `inspectionLeak`): held once per conversation.
-  if (claudeTool === 'Bash' && command && payload.conversationId) {
-    try {
-      const { inspectionLeak, inspectionNote } = require(localHook('secret-file-guard.cjs'));
-      const hit = inspectionLeak(command, cwd);
-      if (hit && require(localHook(path.join('lib', 'block-once.cjs'))).firstTime(payload.conversationId, 'secret-file-guard', command)) {
-        process.stdout.write(JSON.stringify({
-          decision: 'deny',
-          reason: `${inspectionNote(hit)} Said once: if the command is right as it is, run it again unchanged and it passes.`,
-        }));
-        return;
-      }
-    } catch (_) {}
-  }
-
-  // 2. Scout guard: for Bash use `scout-guard.cjs` (only recursive scans of heavy folders; single-file
-  // reads like `cat target/manifest.json` and non-recursive `ls dist/` pass); for Grep/Glob keep
-  // `lib/scout-paths.cjs`. Single-file `Read` is never scout-blocked.
-  if (claudeTool === 'Bash' && command) {
-    try {
-      const { blockedDirs, findScan } = require(localHook('scout-guard.cjs'));
-      const cmd = scoutCommand(shellTool === 'PowerShell' ? command.replace(/\\/g, '/') : command);
-      const hit = findScan(cmd, blockedDirs(path.join(CLAUDE_DIR, '.ckignore')), cwd);
-      if (hit) {
-        process.stdout.write(
-          JSON.stringify({
-            decision: 'deny',
-            reason:
-              `scout-guard: \`${hit.cmd}\` walks the whole \`${hit.dir}\` folder (build output or dependencies), which floods ` +
-              'the context. Name the file you need (`cat`, `cp`, `grep -n` on that file pass), or narrow the scan to a subfolder ' +
-              `outside it. A folder you must scan: take it out with a \`!${hit.dir}\` line in ~/.claude/.ckignore.`,
-          })
-        );
-        return;
-      }
-    } catch (_) {}
-  } else if (claudeTool === 'Grep' || claudeTool === 'Glob') {
-    try {
-      const { checkScoutBlock } = require(localHook(path.join('lib', 'scout-paths.cjs')));
-      const scout = checkScoutBlock({
-        toolName: shellTool,
-        toolInput: {
-          file_path: filePath,
-          path: filePath,
-          pattern: args.Query || args.Pattern || '',
-          command: '',
-        },
-        options: {
-          claudeDir: CLAUDE_DIR,
-          cwd,
-          projectConfigDirName: '.claude',
-          ckignorePath: path.join(CLAUDE_DIR, '.ckignore'),
-          checkBroadPatterns: true,
-        },
-      });
-      if (scout.blocked && !scout.isAllowedCommand) {
-        process.stdout.write(
-          JSON.stringify({
-            decision: 'deny',
-            reason: `SCOUT BLOCK: Access to "${scout.path || scout.pattern || filePath}" is blocked by .ckignore (${scout.reason || 'ignored directory'}). Narrow your search path.`,
-          })
-        );
-        return;
-      }
-    } catch (_) {}
-  }
-
-  // 2b. Missing-tool guard: a command calling a common tool this machine lacks, workers included.
-  if (claudeTool === 'Bash' && command) {
-    try {
-      const { judge } = require(localHook('missing-tool-guard.cjs'));
-      const reason = judge({ tool_name: shellTool, tool_input: { command }, session_id: payload.conversationId }, { harness: 'agy' });
-      if (reason) {
-        process.stdout.write(JSON.stringify({ decision: 'deny', reason }));
-        return;
-      }
-    } catch (_) {}
-  }
-
-  // 3. Push-after-PR guard
-  if (claudeTool === 'Bash' && /\bgit\b[^\n]*\bpush\b/.test(command)) {
-    const res = runClaudeHook(
-      'push-after-pr-guard.cjs',
-      {
-        tool_name: 'Bash',
-        tool_input: { command },
-        cwd,
-      },
-      15000
-    );
-    if (res.status === 2) {
-      process.stdout.write(
-        JSON.stringify({
-          decision: 'deny',
-          reason: res.stderr || 'push-after-pr-guard: branch already has a closed/merged PR/MR.',
-        })
-      );
-      return;
-    }
-  }
-
-  // 4. Lark chat/mail secret guard (both direct & worker): redirect raw reads to scratchpad + redact-secrets.
-  if (claudeTool === 'Bash' && /\blark-cli\b/.test(command)) {
-    const res = runClaudeHook('lark-chat-secret-guard.cjs', {
-      tool_input: { command },
-      session_id: payload.conversationId,
-    });
-    if (res.status === 2) {
-      process.stdout.write(
-        JSON.stringify({
-          decision: 'deny',
-          reason: res.stderr || 'lark-chat-secret-guard: write chat/mail read to scratchpad and read through redact-secrets.cjs.',
-        })
-      );
-      return;
-    }
-  }
-
-  // 5. A production write after another step in the same call (tier-c-guard), for workers too.
-  if (claudeTool === 'Bash') {
-    try {
-      const { chainedProdWrite } = require(localHook('tier-c-guard.cjs'));
-      const chained = chainedProdWrite(command);
-      if (chained) {
-        process.stdout.write(JSON.stringify({
-          decision: 'deny',
-          reason: `tier-c-guard: \`${chained.slice(0, 120)}\` writes to production after another step in the same call. ` +
-            'Run the earlier steps, read their output, then run the write alone in its own call.',
-        }));
-        return;
-      }
-    } catch (_) {}
-  }
-
-  // 5b. A docker write on another host over ssh (tier-c-guard `remoteDockerWrite`): a worker never
-  // writes production; a direct session is gated in step 7.
-  let remote = null;
-  if (claudeTool === 'Bash' && command) {
-    try { remote = require(localHook('tier-c-guard.cjs')).remoteDockerWrite(command, cwd); } catch (_) {}
-  }
-  if (remote && worker) {
-    let readInstead = '';
-    try { readInstead = require(localHook('tier-c-guard.cjs')).readHint(remote.hit); } catch (_) {}
-    process.stdout.write(JSON.stringify({
-      decision: 'deny',
-      reason: `tier-c-guard: \`ssh ${remote.host} … ${remote.hit}\` changes ${remote.host}: a production write, which a worker ` +
-        `never makes (its manifest); ask the coordinator.${readInstead}`,
-    }));
-    return;
-  }
-
-  // 5c. Heavy reminder (`heavy-reminder.cjs`): a build, a full test suite or a dependency install run
-  // without ~/.claude/scripts/heavy.cjs gets one reminder per conversation before agy's next step,
-  // workers included, since they run most builds.
-  if (claudeTool === 'Bash' && command) {
-    const res = runClaudeHook('heavy-reminder.cjs', {
-      hook_event_name: 'PreToolUse',
-      tool_name: 'Bash',
-      tool_input: { command },
-      cwd,
-      session_id: payload.conversationId,
-    });
-    try {
-      const ctx = res.stdout && JSON.parse(res.stdout).hookSpecificOutput?.additionalContext;
-      if (ctx) queueEphemeral(payload, ctx);
-    } catch (_) { /* no reminder */ }
-  }
-
-  // 5d. Tier-C guard check 4 (both direct & worker): block Lark message send whose draft never
-  // appeared in visible text (PLANNER_RESPONSE.content or USER_INPUT.content, never thinking),
-  // an approved plan (under sessionCwd or cwd), or an Orca automation run. Fail-open when no JSONL
-  // transcript exists yet (e.g. Orca chat `.db` without `transcript.jsonl`).
-  if (claudeTool === 'Bash' && command && /\blark-cli\b/.test(command)) {
-    try {
-      const { larkSendText, shownToUser, matchesPlan } = require(localHook('tier-c-guard.cjs'));
-      const larkText = larkSendText(command, cwd);
-      if (larkText !== null) {
-        const tf = transcriptFile(payload);
-        if (isJsonlTranscript(tf)) {
-          let shown = shownToUser(agyRecordsToClaudeObjects(readChatRecords(tf, 512 * 1024, false)), larkText);
-          if (!shown) {
-            const size = fs.statSync(tf).size;
-            if (size > 512 * 1024) {
-              shown = shownToUser(agyRecordsToClaudeObjects(readChatRecords(tf, size, true)), larkText);
-            }
-          }
-          if (!shown) {
-            shown = sessionApprovedPlans(payload.conversationId, sessionCwd, cwd).some((p) => matchesPlan(p, larkText));
-          }
-          if (!shown) {
-            shown = agyAutomationRun(tf);
-          }
-          if (!shown) {
-            process.stdout.write(
-              JSON.stringify({
-                decision: 'deny',
-                reason:
-                  'tier-c-guard: Lark message draft has never been shown to the user in visible text (AGENTS.md § 3). ' +
-                  'Show the full draft in your reply and ask before sending.',
-              })
-            );
-            return;
-          }
-        }
-      }
-    } catch (_) {}
-  }
-
-  if (worker) return;
-
-  // 6. Umbrella sub-repo context guard (`nap-context-repo-con.cjs`), including `read_file`:
-  // reading the sub-repo's own root AGENTS.md/CLAUDE.md marks it loaded (still runs behindNote);
-  // touching any other file injects the sub-repo's AGENTS.md content (capped at 24,000 bytes) into
-  // the next PreInvocation `systemMessage`, falling back per-repo to a `read_file` reminder on read error.
+// The umbrella's sub-repo rules for agy (step taken from alomix-workspace's project hook).
+function napContext(payload, call) {
+  const { claudeTool, args, cwd } = call;
+  const filePath = String(args.Path || args.AbsolutePath || args.TargetFile || args.SearchPath || args.SearchDirectory || '');
+  const command = String((call.input && call.input.command) || '');
   const expandedFile = filePath ? expandHome(filePath) : '';
   if (payload.conversationId && `${cwd}\n${expandedFile}\n${command}\n${args.Query || ''}\n${args.Pattern || ''}`.includes('repos')) {
     const nap = (expandedFile && path.isAbsolute(expandedFile) && findUmbrellaNapHook(path.dirname(expandedFile))) ||
@@ -1086,522 +634,355 @@ function handlePreToolUse(payload) {
       } catch (_) {}
     }
   }
+}
 
-  // 6b. Push-base reminder (direct): remind once when pushing a branch that lacks its remote base.
-  if (claudeTool === 'Bash' && /\bgit\b[^\n]*\bpush\b/.test(command)) {
-    const res = runClaudeHook('push-base-reminder.cjs', {
-      tool_name: 'Bash',
-      tool_input: { command },
-      cwd,
-      session_id: payload.conversationId,
-    });
-    if (res.status === 2) {
-      process.stdout.write(
-        JSON.stringify({
-          decision: 'deny',
-          reason: res.stderr || 'push-base-reminder: branch lacks its remote base.',
-        })
-      );
-      return;
+// ---------------------------------------------------------------------------------------------
+// The registry: which Claude hook runs on which event and tool. One source for both agents:
+// settings/claude-settings.shared.json, which the installer merges into ~/.claude/settings.json.
+// The bridge runs exactly those hooks, as Claude Code calls them, on agy's events.
+const REGISTRY_FILE = path.join(__dirname, '..', 'settings', 'claude-settings.shared.json');
+
+function registry() {
+  try { return JSON.parse(fs.readFileSync(REGISTRY_FILE, 'utf8')).hooks || {}; } catch (_) { return {}; }
+}
+
+const scriptOf = (command) => (String(command || '').match(/hooks[\\/]([\w.-]+\.cjs)/) || [])[1] || '';
+const matcherHits = (matcher, tool) => !matcher || matcher === '*' || new RegExp(`^(?:${matcher})$`).test(tool);
+
+// The hooks of `event` for a call of `claudeTool` (none: every hook of the event), each with the tool
+// name it is given. A shell command matches a hook registered for Bash or PowerShell; on Windows agy
+// runs PowerShell, so a hook registered for it reads the command as PowerShell.
+function hooksFor(event, claudeTool) {
+  const out = [];
+  const seen = new Set();
+  for (const group of registry()[event] || []) {
+    let tool = claudeTool;
+    if (claudeTool === 'Bash') {
+      if (process.platform === 'win32' && matcherHits(group.matcher, 'PowerShell')) tool = 'PowerShell';
+      else if (!matcherHits(group.matcher, 'Bash')) continue;
+    } else if (claudeTool && !matcherHits(group.matcher, claudeTool)) {
+      continue;
+    }
+    for (const h of group.hooks || []) {
+      const script = scriptOf(h.command);
+      if (!script || seen.has(script)) continue;
+      seen.add(script);
+      // Under agy's own cap for the bridge (hooks.json: 30 s, Stop 10 s), so a hook that hangs is cut and
+      // fails open before agy kills the bridge with every other hook's answer.
+      out.push({ script, tool, timeoutMs: Math.min((h.timeout || 10) * 1000, event === 'Stop' ? 8000 : 25000) });
     }
   }
+  return out;
+}
 
-  // 7. Tier-C guard: a tier-C Airflow step, or a docker write on another host, when the latest user
-  // message is a question.
-  if (claudeTool === 'Bash' && (TIER_C.test(stripHeredocs(command)) || remote)) {
+function runHook(script, input, timeoutMs) {
+  return new Promise((resolve) => {
+    const file = localHook(script);
+    if (!fs.existsSync(file)) return resolve(null);
+    let out = '';
+    let err = '';
+    let child;
     try {
-      const { isQuestion } = require(localHook(path.join('lib', 'user-intent.cjs')));
-      const tail = readJsonLines(transcriptFile(payload), 128 * 1024, false);
-      let lastUser = null;
-      for (let i = tail.length - 1; i >= 0; i--) {
-        if (tail[i].type === 'USER_INPUT' && typeof tail[i].content === 'string') {
-          lastUser = tail[i];
-          break;
-        }
-      }
-      const lastText = lastUser ? stripUserRequest(lastUser.content) : '';
-      if (lastText && isQuestion(lastText)) {
-        const quote = lastText.replace(/\s+/g, ' ').slice(0, 160);
-        const airflow = TIER_C.exec(stripHeredocs(command));
-        const matched = airflow ? airflow[0] : `ssh ${remote.host} … ${remote.hit}`;
-        process.stdout.write(
-          JSON.stringify({
-            decision: 'deny',
-            reason:
-              `tier-c-guard: "${matched}" is tier C, but the user's latest words ("${quote}") are a question, ` +
-              'not a go-ahead. Answer the question first, say in one line what you would run, and ask (AGENTS.md § 3).',
-          })
-        );
-        return;
-      }
-    } catch (_) {}
-  }
-
-  // 7b. Merge test-strategy reminder: before `gh pr merge` / `glab mr merge`, block once if an
-  // approved plan of this session (under sessionCwd or cwd) has a non-empty `## Test strategy` section.
-  if (claudeTool === 'Bash' && /\bmerge\b/.test(command)) {
-    const mergeCwds = samePath(cwd, sessionCwd) ? [sessionCwd] : [sessionCwd, cwd];
-    for (const checkCwd of mergeCwds) {
-      const res = runClaudeHook('merge-test-strategy.cjs', {
-        tool_name: 'Bash',
-        tool_input: { command },
-        cwd: checkCwd,
-        session_id: payload.conversationId,
-        transcript_path: transcriptFile(payload),
-      });
-      if (res.status === 2) {
-        process.stdout.write(
-          JSON.stringify({
-            decision: 'deny',
-            reason: res.stderr || 'merge-test-strategy: verify each Test strategy line before merging.',
-          })
-        );
-        return;
-      }
+      child = spawn(process.execPath, [file], { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, HARNESS_AGENT: 'agy' } });
+    } catch (_) {
+      return resolve(null);
     }
-  }
+    const timer = setTimeout(() => { try { child.kill(); } catch (_) {} }, timeoutMs);
+    child.stdout.on('data', (d) => { out += d; });
+    child.stderr.on('data', (d) => { err += d; });
+    child.on('error', () => { clearTimeout(timer); resolve(null); });
+    child.on('close', (code) => { clearTimeout(timer); resolve({ script, code, out: out.trim(), err: err.trim() }); });
+    child.stdin.on('error', () => {});
+    child.stdin.end(JSON.stringify(input));
+  });
+}
 
-  // 8. Watch guard
+// What a hook's output means, read the way Claude Code reads it: exit 2 blocks with stderr; a JSON
+// `permissionDecision` of deny or ask blocks (agy has no ask); a Stop hook's `decision: block` sends the
+// turn back; `additionalContext`, `systemMessage` or plain stdout is context for the model.
+function verdictOf(r) {
+  if (!r) return {};
+  let j = null;
+  try { j = r.out.startsWith('{') ? JSON.parse(r.out) : null; } catch (_) { j = null; }
+  const hso = (j && j.hookSpecificOutput) || {};
+  if (r.code === 2) return { block: r.err || r.out || `${r.script} blocked this call.` };
+  if (hso.permissionDecision === 'deny' || hso.permissionDecision === 'ask') {
+    return { block: hso.permissionDecisionReason || hso.additionalContext || `${r.script} blocked this call.` };
+  }
+  if (j && j.decision === 'block') return { block: j.reason || `${r.script} sent the turn back.` };
+  const context = hso.additionalContext || (j && j.systemMessage) || (!j && r.out) || '';
+  return context ? { context: String(context) } : {};
+}
+
+async function runEvent(event, claudeTool, input) {
+  const list = hooksFor(event, claudeTool);
+  const results = await Promise.all(list.map((h) => runHook(h.script, { ...input, tool_name: h.tool || input.tool_name }, h.timeoutMs)));
+  const blocks = [];
+  const contexts = [];
+  for (const r of results) {
+    const v = verdictOf(r);
+    if (v.block) blocks.push(v.block);
+    else if (v.context) contexts.push(v.context);
+  }
+  return { blocks, contexts };
+}
+
+const sessionCwd = (payload) => payload.cwd || (payload.workspacePaths && payload.workspacePaths[0]) || process.cwd();
+
+// A Claude-format copy of this conversation for the hooks: the user's messages and the model's visible
+// replies (agyRecordsToClaudeObjects), from the head (worker preamble, first request) and the tail.
+// Kept under a folder named like Claude's project folder (the session cwd's slug), which approved-plan.cjs
+// reads to find this session's plans. No JSONL transcript: agy's `lastUserInput` alone.
+function claudeTranscript(payload) {
+  try {
+    const tf = transcriptFile(payload);
+    const jsonl = isJsonlTranscript(tf);
+    const last = typeof payload.lastUserInput === 'string' && payload.lastUserInput.trim()
+      ? [{ type: 'USER_INPUT', content: payload.lastUserInput }] : [];
+    if (!jsonl && !last.length) return '';
+    // In file order: the whole file up to 2 MB; past that its head (first request, worker preamble) and
+    // its last 512 KB.
+    let records = [];
+    if (jsonl) {
+      const size = fs.statSync(tf).size;
+      records = size <= 2 * 1024 * 1024
+        ? readJsonLines(tf, size + 1, true)
+        : [...readJsonLines(tf, 64 * 1024, true), ...readJsonLines(tf, 512 * 1024, false)];
+    }
+    // agy may hand the latest prompt only in `lastUserInput`, before the transcript holds it.
+    const said = new Set(records.filter((r) => r.type === 'USER_INPUT').map((r) => stripUserRequest(r.content)));
+    for (const r of last) if (!said.has(stripUserRequest(r.content))) records.push(r);
+    const base = getStateDir(payload);
+    if (base !== os.tmpdir() && !fs.existsSync(base)) return '';
+    const id = String(payload.conversationId || 'default').replace(/[^A-Za-z0-9_-]/g, '_');
+    const dir = path.join(base, `claude-transcript-${id}`, sessionCwd(payload).replace(/[^A-Za-z0-9]/g, '-'));
+    fs.mkdirSync(dir, { recursive: true });
+    // Written whole (temp, rename): two tool calls at once, or a hook reading it, never see half a file.
+    const file = path.join(dir, 'transcript.jsonl');
+    const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`;
+    fs.writeFileSync(tmp, agyRecordsToClaudeLines(records).join('\n') + '\n');
+    // Windows refuses a rename over a file another hook holds open (EPERM, EBUSY): retried briefly; the
+    // temp file never stays.
+    for (let i = 0; i < 5; i++) {
+      try { fs.renameSync(tmp, file); return file; } catch (_) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50); }
+    }
+    try { fs.rmSync(tmp, { force: true }); } catch (_) {}
+    return fs.existsSync(file) ? file : '';
+  } catch (_) {}
+  return '';
+}
+
+function hookBase(payload, event, cwd) {
+  return {
+    hook_event_name: event,
+    session_id: payload.conversationId || '',
+    transcript_path: claudeTranscript(payload),
+    cwd: cwd || sessionCwd(payload),
+    permission_mode: 'default',
+  };
+}
+
+// agy's tool call as Claude Code's: the tool name and the input its hooks read.
+function claudeCall(payload) {
+  const toolCall = payload.toolCall || {};
+  const agyTool = toolCall.name || '';
+  const args = normalizeArgs(toolCall.args);
+  let claudeTool = TOOL_MAP[agyTool] || '';
+  const cwd = args.Cwd || sessionCwd(payload);
+  const rawPath = args.Path || args.AbsolutePath || args.TargetFile || args.SearchPath || args.SearchDirectory || '';
+  const filePath = rawPath ? path.resolve(cwd, expandHome(String(rawPath))) : '';
+  let input = {};
   if (claudeTool === 'Bash') {
-    // agy's run_command has no `run_in_background` flag: indefinite processes set `IsDaemon: true`,
-    // while terminating background jobs (such as watch.sh) set a short `WaitMsBeforeAsync` (e.g. 500 ms;
-    // synchronous/foreground calls use larger values such as 5000-10000 ms).
-    const rawWait = args.WaitMsBeforeAsync;
-    const waitMs =
-      typeof rawWait === 'number'
-        ? rawWait
-        : typeof rawWait === 'string' && rawWait.trim() !== ''
-        ? Number(rawWait)
-        : NaN;
-    const bg = Boolean(args.IsDaemon) || (Number.isFinite(waitMs) && waitMs >= 0 && waitMs <= 1000);
-    const res = runClaudeHook('watch-guard.cjs', {
-      tool_name: 'Bash',
-      // agy has no Bash timeout: a background watcher runs until watch.sh exits on its own.
-      tool_input: { command, run_in_background: bg, ...(bg ? { timeout: 7200000 } : {}) },
-      cwd,
-      session_id: payload.conversationId,
-    });
-    if (res.status === 2) {
-      const reason = (res.stderr || 'watch-guard: polling loops must go through ~/.claude/scripts/watch.sh.')
-        .replace(/\brun_in_background(?::\s*true)?\b/g, 'WaitMsBeforeAsync: 500 (background)');
-      process.stdout.write(JSON.stringify({ decision: 'deny', reason }));
-      return;
-    }
-  }
-
-  // 9. Main checkout guard (git writes into a main checkout: once; `git -c core.hooksPath=…`: always)
-  if (claudeTool === 'Bash' && /\bgit\b/.test(command)) {
-    const res = runClaudeHook('main-checkout-guard.cjs', {
-      tool_name: 'Bash',
-      tool_input: { command },
-      cwd,
-      session_id: payload.conversationId,
-    });
-    if (res.status === 2) {
-      process.stdout.write(JSON.stringify({ decision: 'deny', reason: res.stderr || 'main-checkout-guard: git write into a main checkout.' }));
-      return;
-    }
-  }
-
-  // 10. Full dispatch-split-guard (when dispatching or messaging Orca workers).
-  // Uses `workerStarts(command).cmd` + `inert(...)` (matching `dispatch-split-guard.cjs:66-70`) so
-  // quoted text, commit messages and heredocs naming `orca orchestration send` in backticks are never hit.
-  if (claudeTool === 'Bash' && command && /\borca\s+orchestration\s+(?:worker-start|task-create|send|reply|dispatch)\b/.test(command)) {
-    const notes = [];
-    const flushNotes = () => {
-      if (notes.length) queueEphemeral(payload, `dispatch-split-guard: ${notes.join(' Also: ')}`);
-    };
-    try {
-      const dsg = require(localHook('dispatch-split-guard.cjs'));
-      const inert = (t) => t.replace(/\\[\s\S]|'[^']*'|"(?:[^"\\]|\\.)*"/g,
-        (m) => (m[0] === '\\' ? '' : m[0] === "'" ? "''" : m.replace(/\\[\s\S]/g, '')));
-      const starts = dsg.workerStarts(command);
-      const cleanedCmd = starts.cmd || '';
-      const isWorkerCmd = TO_WORKER.test(cleanedCmd) ||
-        /`\s*(?:\w+=\S*\s+)*orca\s+orchestration\s+(?:worker-start|task-create|send|reply|dispatch)\b/.test(inert(cleanedCmd));
-      if (!isWorkerCmd) {
-        // Not a real dispatch command (e.g. git commit message or heredoc mentioning orca).
-      } else {
-        const { firstTime, again } = require(localHook(path.join('lib', 'block-once.cjs')));
-        const { lintSpec } = require(localHook(path.join('lib', 'artifact-lint.cjs')));
-        const { isQuestion } = require(localHook(path.join('lib', 'user-intent.cjs')));
-        const sid = payload.conversationId;
-        const once = (f) => { let v; return () => (v === undefined ? (v = f()) : v); };
-        const agyTail = once(() => readJsonLines(transcriptFile(payload), 512 * 1024, false));
-        const claudeLines = once(() => agyRecordsToClaudeLines(agyTail()));
-
-        // 10a. Production writes handed to a worker (hard block)
-        const text = dsg.workerText(command, cwd);
-        const writes = dsg.prodWrites(text);
-        if (writes.length && !dsg.prodWriteAllowed(command, claudeLines())) {
-          process.stdout.write(JSON.stringify({
-            decision: 'deny',
-            reason:
-              `dispatch-split-guard: this hands a worker a production write (\`${writes[0].slice(0, 160)}\`). ` +
-              'A worker only scouts, builds the command and runs it with `--dry-run`, then reports the output; the coordinator ' +
-              'runs it for real and reads it back (ntv-autopilot stages/build.md § 1). Mark each such line `--dry-run`, or say the ' +
-              'worker must not run it. The user asked for this worker to write: add a `# Prod-write: "<their sentence>"` line.',
-          }));
-          return;
-        }
-
-        const onlyHelp = starts.segs.length > 0 && starts.segs.every((seg) => /\s(--help|-h)\b/.test(seg));
-        const sends = ORCA_SEND.test(inert(cleanedCmd));
-
-        // 10b. Stale approval gate (block-once, reading approved plans under sessionCwd or cwd)
-        if ((starts.segs.length && !onlyHelp) || sends) {
-          let gap = '';
-          try { gap = dsg.gateGap(sessionApprovedPlans(sid, sessionCwd, cwd), claudeLines()); } catch (_) { gap = ''; }
-          if (gap && firstTime(sid, 'dispatch-split-guard-gate', command)) {
-            process.stdout.write(JSON.stringify({
-              decision: 'deny',
-              reason:
-                `dispatch-split-guard: ${gap}. New work for a worker runs only after the user answers a run ` +
-                'question ("Chạy … không?") naming it; a content answer, a pick or an agreed view is no run approval, and a ' +
-                'message that adds work sends the plan back to `draft` (ntv-autopilot stages/plan.md § Run). Answer the user ' +
-                `first, gather the change into the plan, ask the gate. Answering a worker's question needs no gate.${again(sid)}`,
-            }));
-            return;
-          }
-        }
-
-        // 10c. Advisory spec checks (readsInbox & lintSpec)
-        if (dsg.newSpecs(command, cwd).some((spec) => spec !== null && !dsg.readsInbox(spec))) {
-          notes.push(
-            'the spec never asks the worker to read its inbox mid-turn, so a correction may land only after its ' +
-            'turn (ntv-autopilot stages/build.md § 2, ntv-autopilot adapters/orca.md). If you need to steer it, `send` the line: "chạy `orca orchestration check --peek` ' +
-            'trước mỗi commit, trước lệnh dài và sau khoảng mỗi 10 lệnh; có tin mới của coordinator thì làm theo trước".'
-          );
-        }
-        const gaps = [...new Set(dsg.newSpecs(command, cwd, true).filter((s) => s !== null).flatMap(lintSpec))];
-        if (gaps.length) {
-          notes.push(
-            `the spec lacks ${gaps.join(', ')} (ntv-autopilot templates/spec.md, templates/review-brief.md for a ` +
-            'reviewer): send the worker each field now; a field that does not apply says so ("không áp dụng").'
-          );
-        }
-
-        if (starts.segs.length && !onlyHelp) {
-          // 10d. Unpinned Claude model (block-once)
-          const model = dsg.unpinnedClaudeModel(command, starts);
-          if (model && firstTime(sid, 'dispatch-split-guard-model', command)) {
-            process.stdout.write(JSON.stringify({
-              decision: 'deny',
-              reason:
-                `dispatch-split-guard: a claude worker takes a bare alias (\`--model opus\`, sonnet, ` +
-                `fable, haiku), not \`${model}\` (ntv-autopilot adapters/orca.md): an id outside Orca's catalog drops the worker's ` +
-                `\`Approve for me\` mode.${again(sid)}`,
-            }));
-            return;
-          }
-
-          // 10e. Unasked Claude worker (block-once, reading recent agy USER_INPUT prompts + payload.lastUserInput fallback)
-          const hasClaude = starts.segs.some((seg) => /--agent(?:\s+|=)['"]?claude\b/.test(seg) && !/\s--retry-of\b/.test(seg));
-          if (hasClaude && !HARNESS_CWD.test(String(cwd || '')) && !HARNESS_CALL.test(String(text || ''))) {
-            const asked = agyUserPrompts(agyTail(), payload).slice(-10).some((t) => CLAUDE_ASKED.test(t));
-            if (!asked && firstTime(sid, 'dispatch-split-guard-claude', command)) {
-              process.stdout.write(JSON.stringify({
-                decision: 'deny',
-                reason:
-                  'dispatch-split-guard: Claude (worker, subagent, kongming) works only when the user asked for it in this block, or on harness text ' +
-                  'Claude Code loads (rules, CLAUDE.md, skills, hook reminders; ntv-autopilot stages/build.md § 2, Chọn model): do it yourself, give it to the agent that section names ' +
-                  `after reading its quota, or ask the user. Read-only scouting is \`ntv-scout\`.${again(sid)}`,
-              }));
-              return;
-            }
-          }
-
-          // 10f. Missing --effort on antigravity worker (block-once)
-          const hasEffort = (s) => /--effort[ =]['"]?[^\s'"]/.test(s);
-          const missingEffort = starts.segs.some((seg) =>
-            /--agent[ =]['"]?antigravity\b/.test(seg) && !/--terminal\b/.test(seg) &&
-            !hasEffort(/\$\{?[@*]/.test(seg) ? cleanedCmd : seg)
-          );
-          if (missingEffort && firstTime(sid, 'dispatch-split-guard-effort', command)) {
-            process.stdout.write(JSON.stringify({
-              decision: 'deny',
-              reason:
-                'dispatch-split-guard: an antigravity worker needs a bare slug plus `--effort`, ' +
-                'its `agy models` row minus the `-low|-medium|-high|-xhigh` suffix (ntv-autopilot adapters/orca.md); without it agy ' +
-                `runs Medium. A model with one level gets exactly that level (\`agy models\`).${again(sid)}`,
-            }));
-            return;
-          }
-
-          // 10g. Advisory Track split verdict (skipped when all segments are --retry-of)
-          if (!starts.segs.every((seg) => /\s--retry-of\b/.test(seg))) {
-            const ctx = { serial: once(() => agyUserAskedSerial(agyTail(), isQuestion, payload)) };
-            const problem = dsg.verdict(claudeLines(), { command }, ctx, { advisory: true });
-            if (problem) notes.push(problem);
-          }
-
-          // Mark this session as having started workers (used by PreInvocation `orca-restart-nudge`)
-          const st = loadState(payload);
-          if (!st.startedWorkers) {
-            st.startedWorkers = true;
-            saveState(payload, st);
-          }
-        }
-      }
-    } catch (_) { /* fail-open */ }
-    flushNotes();
-  }
-
-  // 10b. Ask format guard (`ask-format-guard.cjs`) on `ask_question`
-  if (claudeTool === 'AskUserQuestion') {
-    try {
-      const { runOnQuestions } = require(localHook('ask-format-guard.cjs'));
-      const rawQs = Array.isArray(args.Questions) ? args.Questions : Array.isArray(args.questions) ? args.questions : [];
-      const normalized = { questions: rawQs.map((q) => ({ question: String(q?.question ?? q?.Question ?? '') })) };
-      const runOn = runOnQuestions(normalized);
-      if (runOn.length && require(localHook(path.join('lib', 'block-once.cjs'))).firstTime(payload.conversationId, 'ask-format-guard', runOn.join('\n'))) {
-        process.stdout.write(
-          JSON.stringify({
-            decision: 'deny',
-            reason:
-              'ask-format-guard: a question holds more than one line (several sentences, a list or a draft). Orca shows ' +
-              'at most 4 lines of it (2 in a short chat pane) and the rest scrolls inside the box. Keep the question to one ' +
-              'line that names what it decides (rules/communication-style.md § Format); put the context, the list and any draft in your reply, ' +
-              'then send the ask again.' +
-              (payload.conversationId ? ' Said once: the same ask sent again passes.' : ''),
-          })
-        );
-        return;
-      }
-    } catch (_) {}
-  }
-
-  // 11. Rules budget guard (supports Write + Append, single Edit, and multi-edit `args.Edits` / `ReplacementChunks`)
-  if ((claudeTool === 'Write' || claudeTool === 'Edit') && filePath) {
-    const resolved = path.resolve(cwd, expandHome(filePath));
-    const newContent = String(args.Content ?? args.CodeContent ?? '');
-    const isAppend = claudeTool === 'Write' && Boolean(args.Append);
-    const writeContent = isAppend && fs.existsSync(resolved) ? fs.readFileSync(resolved, 'utf8') + newContent : newContent;
-    const targetText = String(args.Target ?? args.TargetContent ?? '');
-    const replacementText = String(args.Replacement ?? args.ReplacementContent ?? '');
+    // agy has no run_in_background: a daemon, or a short WaitMsBeforeAsync (watch.sh at 500 ms), runs in
+    // the background; it has no Bash timeout either, so a background call runs until it exits.
+    // Only a number, or a numeric string, counts (null, '' or false never become 0).
+    const raw = args.WaitMsBeforeAsync;
+    const wait = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : NaN;
+    const bg = Boolean(args.IsDaemon) || (Number.isFinite(wait) && wait >= 0 && wait <= 1000);
+    // Always set, as Claude's Bash sets it: watch-guard reads a call with no flag as a possible Monitor.
+    input = { command: String(args.CommandLine || ''), run_in_background: bg, ...(bg ? { timeout: 7200000 } : {}) };
+  } else if (claudeTool === 'Read') {
+    input = { file_path: filePath };
+  } else if (claudeTool === 'Grep' || claudeTool === 'Glob') {
+    // agy's grep_search prints the matching lines: Claude's Grep in output_mode content.
+    input = { pattern: String(args.Query || args.Pattern || ''), path: filePath, ...(claudeTool === 'Grep' ? { output_mode: 'content' } : {}) };
+    // grep_search's Includes narrow the files it reads, as Grep's glob does.
+    const includes = Array.isArray(args.Includes) ? args.Includes.filter((x) => typeof x === 'string' && x) : [];
+    if (claudeTool === 'Grep' && includes.length) input.glob = includes.join(',');
+  } else if (claudeTool === 'Write') {
+    const content = String(args.Content ?? args.CodeContent ?? '');
+    const append = Boolean(args.Append) && filePath && fs.existsSync(filePath);
+    input = { file_path: filePath, content: append ? fs.readFileSync(filePath, 'utf8') + content : content };
+  } else if (claudeTool === 'Edit') {
+    const replaceAll = agyTool === 'edit_file' || Boolean(args.AllowMultiple);
     const rawEdits = Array.isArray(args.Edits) ? args.Edits : Array.isArray(args.ReplacementChunks) ? args.ReplacementChunks : null;
-    const normalizedEdits = rawEdits
-      ? rawEdits.map((e) => {
+    if (rawEdits) {
+      claudeTool = 'MultiEdit';
+      input = {
+        file_path: filePath,
+        edits: rawEdits.map((e) => {
           const ne = normalizeArgs(e);
           return {
             old_string: String(ne.Target ?? ne.TargetContent ?? ''),
             new_string: String(ne.Replacement ?? ne.ReplacementContent ?? ''),
             replace_all: agyTool === 'edit_file' ? true : Boolean(ne.AllowMultiple ?? args.AllowMultiple),
           };
-        })
-      : null;
-    if (samePath(resolved, AGY_AGENTS_MD)) {
-      let nextContent = '';
-      if (claudeTool === 'Write') {
-        nextContent = writeContent;
-      } else if (fs.existsSync(resolved)) {
-        let s = fs.readFileSync(resolved, 'utf8');
-        if (normalizedEdits) {
-          for (const e of normalizedEdits) {
-            if (!e.old_string) continue;
-            s = e.replace_all ? s.split(e.old_string).join(e.new_string) : s.replace(e.old_string, () => e.new_string);
-          }
-        } else if (targetText) {
-          const replaceAll = agyTool === 'edit_file' || Boolean(args.AllowMultiple);
-          s = replaceAll ? s.split(targetText).join(replacementText) : s.replace(targetText, () => replacementText);
-        }
-        nextContent = s;
-      }
-      if (Buffer.byteLength(nextContent, 'utf8') > 24000) {
-        process.stdout.write(
-          JSON.stringify({
-            decision: 'deny',
-            reason: `rules-budget: ~/.gemini/config/AGENTS.md would exceed the 24,000-byte Antigravity limit (${Buffer.byteLength(nextContent, 'utf8')} bytes). Cut before you add.`,
-          })
-        );
-        return;
-      }
+        }),
+      };
     } else {
-      const hookTool = normalizedEdits ? 'MultiEdit' : claudeTool;
-      const claudeInput =
-        claudeTool === 'Write'
-          ? { file_path: resolved, content: writeContent }
-          : normalizedEdits
-          ? { file_path: resolved, edits: normalizedEdits }
-          : {
-              file_path: resolved,
-              old_string: targetText,
-              new_string: replacementText,
-              replace_all: agyTool === 'edit_file' || Boolean(args.AllowMultiple),
-            };
-      const res = runClaudeHook('rules-budget.cjs', {
-        tool_name: hookTool,
-        tool_input: claudeInput,
-        cwd,
-        session_id: payload.conversationId,
-      });
-      try {
-        const ctx = res.stdout && JSON.parse(res.stdout).hookSpecificOutput?.additionalContext;
-        if (ctx) queueEphemeral(payload, ctx);
-      } catch (_) {}
+      input = {
+        file_path: filePath,
+        old_string: String(args.Target ?? args.TargetContent ?? ''),
+        new_string: String(args.Replacement ?? args.ReplacementContent ?? ''),
+        replace_all: replaceAll,
+      };
     }
+  } else if (claudeTool === 'AskUserQuestion') {
+    const raw = Array.isArray(args.Questions) ? args.Questions : Array.isArray(args.questions) ? args.questions : [];
+    input = {
+      questions: raw.map((q) => ({
+        question: String(q?.question ?? q?.Question ?? ''),
+        options: (Array.isArray(q?.options ?? q?.Options) ? (q.options ?? q.Options) : []).map((o) => ({
+          label: String(o?.label ?? o?.Label ?? o ?? ''),
+          description: String(o?.description ?? o?.Description ?? ''),
+        })),
+      })),
+    };
   }
+  return { agyTool, claudeTool, args, cwd, filePath, input };
 }
 
-function handlePostToolUse(payload) {
-  if (isDispatchedWorker(payload)) {
-    process.stdout.write('{}\n');
+// The text a write would leave in a file, for the AGENTS.md byte cap.
+function textAfter(call) {
+  const { claudeTool, input, filePath } = call;
+  if (claudeTool === 'Write') return input.content;
+  let s = '';
+  try { s = fs.readFileSync(filePath, 'utf8'); } catch (_) { return ''; }
+  const edits = claudeTool === 'MultiEdit' ? input.edits : [input];
+  for (const e of edits) {
+    if (!e.old_string) continue;
+    s = e.replace_all ? s.split(e.old_string).join(e.new_string) : s.replace(e.old_string, () => e.new_string);
+  }
+  return s;
+}
+
+const write = (obj) => process.stdout.write(JSON.stringify(obj));
+
+async function handlePreToolUse(payload) {
+  recordShape(payload);
+  const call = claudeCall(payload);
+  if (!call.claudeTool) return;
+
+  // agy loads ~/.gemini/config/AGENTS.md whole only under 24,000 bytes.
+  if ((call.claudeTool === 'Write' || call.claudeTool === 'Edit' || call.claudeTool === 'MultiEdit') &&
+    call.filePath && samePath(call.filePath, AGY_AGENTS_MD)) {
+    const bytes = Buffer.byteLength(textAfter(call), 'utf8');
+    if (bytes > 24000) {
+      write({ decision: 'deny', reason: `rules-budget: ~/.gemini/config/AGENTS.md would exceed the 24,000-byte agy limit (${bytes} bytes). Cut before you add.` });
+      return;
+    }
+  }
+
+  // agy's grep_search and find_by_name walk dependency and build folders Claude's Grep skips: the
+  // .ckignore folders are held here (lib/scout-paths).
+  if (call.claudeTool === 'Grep' || call.claudeTool === 'Glob') {
+    try {
+      const { checkScoutBlock } = require(localHook(path.join('lib', 'scout-paths.cjs')));
+      const scout = checkScoutBlock({
+        toolName: call.claudeTool,
+        toolInput: { file_path: call.filePath, path: call.filePath, pattern: call.input.pattern, command: '' },
+        options: { claudeDir: CLAUDE_DIR, cwd: call.cwd, projectConfigDirName: '.claude', ckignorePath: path.join(CLAUDE_DIR, '.ckignore'), checkBroadPatterns: true },
+      });
+      if (scout.blocked && !scout.isAllowedCommand) {
+        write({ decision: 'deny', reason: `SCOUT BLOCK: Access to "${scout.path || scout.pattern || call.filePath}" is blocked by .ckignore (${scout.reason || 'ignored directory'}). Narrow your search path.` });
+        return;
+      }
+    } catch (_) {}
+  }
+  // The Orca restart nudge (PreInvocation) starts watching once this session starts a worker.
+  if (call.claudeTool === 'Bash' && WORKER_START.test(call.input.command)) {
+    const state = loadState(payload);
+    if (!state.startedWorkers) saveState(payload, { ...state, startedWorkers: true });
+  }
+
+  const base = hookBase(payload, 'PreToolUse', call.cwd);
+  const { blocks, contexts } = await runEvent('PreToolUse', call.claudeTool, { ...base, tool_name: call.claudeTool, tool_input: call.input });
+  for (const c of contexts) queueEphemeral(payload, c);
+  if (blocks.length) {
+    // A hook names Claude's background flag; agy's is WaitMsBeforeAsync.
+    write({ decision: 'deny', reason: blocks.join('\n\n').replace(/\brun_in_background(?::\s*true)?\b/g, 'WaitMsBeforeAsync: 500 (background)') });
     return;
   }
-  const toolCall = payload.toolCall || {};
-  const args = normalizeArgs(toolCall.args);
-  const command = String(args.CommandLine || '');
+  // The umbrella's sub-repo rules: a project hook of alomix-workspace, which agy cannot run as Claude does.
+  if (!isDispatchedWorker(payload)) napContext(payload, call);
+}
+
+async function handlePostToolUse(payload) {
+  const call = claudeCall(payload);
   const errText = payload.error ? String(payload.error) : '';
-  let cachedStepOutput;
-  const getStepOutput = () => (cachedStepOutput === undefined ? (cachedStepOutput = readStepOutput(payload)) : cachedStepOutput);
-
-  if (toolCall.name === 'run_command') {
-    // A release, or a worker-show of a worker Orca released by itself: the hook reads the output.
-    if (/\borca\s+orchestration\s+worker-(release|show)\b/.test(command)) {
-      const stepOutput = getStepOutput();
-      const res = runClaudeHook(
-        'worktree-after-release.cjs',
-        {
-          tool_name: 'Bash',
-          tool_input: { command },
-          tool_response: { stdout: stepOutput, stderr: errText },
-        },
-        10000
-      );
-      if (res.stdout) {
-        try {
-          const parsed = JSON.parse(res.stdout);
-          const ctx = parsed?.hookSpecificOutput?.additionalContext;
-          if (ctx) queueEphemeral(payload, ctx);
-        } catch (_) {}
-      }
-    }
-
-    if ((WORKER_START.test(command) && !WORKER_START_HELP.test(command)) || ORCA_SEND.test(command)) {
-      const stepOutput = getStepOutput();
-      for (const hookName of ['worker-start-receipt.cjs']) {
-        const hookPayload = errText
-          ? {
-              hook_event_name: 'PostToolUseFailure',
-              session_id: payload.conversationId,
-              tool_name: 'Bash',
-              tool_input: { command },
-              error: errText + (stepOutput ? `\n${stepOutput}` : ''),
-              tool_response: { stdout: stepOutput, stderr: errText },
-            }
-          : {
-              hook_event_name: 'PostToolUse',
-              session_id: payload.conversationId,
-              tool_name: 'Bash',
-              tool_input: { command },
-              tool_response: { stdout: stepOutput, stderr: '' },
-            };
-        const res = runClaudeHook(hookName, hookPayload, 12000);
-        if (res.stdout) {
-          try {
-            const parsed = JSON.parse(res.stdout);
-            const ctx = parsed?.hookSpecificOutput?.additionalContext;
-            if (ctx) queueEphemeral(payload, ctx);
-          } catch (_) {}
-        }
-      }
-    } else {
-      // A fixture replay this session launched may have ended: its verdict is told on whatever command comes
-      // next (after a worker-start or send, worker-start-receipt above reads it). Only a finished verdict not
-      // yet told loads the hook.
-      try {
-        const result = path.join(os.homedir(), '.gemini', 'config', 'bridge-fixtures', 'last-run.json');
-        const r = JSON.parse(fs.readFileSync(result, 'utf8'));
-        if (r.state === 'done' && !r.reported) {
-          const lines = require(localHook('worker-start-receipt.cjs')).pendingReplayLines(result, payload.conversationId);
-          if (lines.length) queueEphemeral(payload, 'worker-start-receipt (fixture agy):\n' + lines.map((l) => `- ${l}`).join('\n'));
-        }
-      } catch (_) { /* no verdict */ }
-    }
+  if (call.claudeTool) {
+    const stdout = call.claudeTool === 'Bash' ? readStepOutput(payload) : String(payload.toolOutput || payload.output || '');
+    const event = errText ? 'PostToolUseFailure' : 'PostToolUse';
+    const input = {
+      ...hookBase(payload, event, call.cwd),
+      tool_name: call.claudeTool,
+      tool_input: call.input,
+      tool_response: { stdout, stderr: errText },
+    };
+    if (errText) input.error = errText + (stdout ? `\n${stdout}` : '');
+    const { contexts } = await runEvent(event, call.claudeTool, input);
+    for (const c of contexts) queueEphemeral(payload, c);
   }
-
+  // A fixture replay this session launched may have ended: its verdict is told on the next command.
+  if (call.claudeTool === 'Bash' && !(WORKER_START.test(call.input.command) || ORCA_SEND.test(call.input.command))) {
+    try {
+      const result = path.join(os.homedir(), '.gemini', 'config', 'bridge-fixtures', 'last-run.json');
+      const r = JSON.parse(fs.readFileSync(result, 'utf8'));
+      if (r.state === 'done' && !r.reported) {
+        const lines = require(localHook('worker-start-receipt.cjs')).pendingReplayLines(result, payload.conversationId);
+        if (lines.length) queueEphemeral(payload, 'worker-start-receipt (fixture agy):\n' + lines.map((l) => `- ${l}`).join('\n'));
+      }
+    } catch (_) { /* no verdict */ }
+  }
   process.stdout.write('{}\n');
 }
 
-function handleStop(payload) {
+async function handleStop(payload) {
+  // A worker reports to its coordinator through worker_done, never to the user: no report check.
   if (isDispatchedWorker(payload)) return;
-  if (payload.continuationActive === true) return;
   if (payload.terminationReason && payload.terminationReason !== 'NO_TOOL_CALL') return;
-
+  // The reply the turn ended with: the last visible answer after the last user message.
   const tail = readJsonLines(transcriptFile(payload), 256 * 1024, false);
-  let lastPlanner = null;
-  let lastUserStepIdx = -1;
+  let reply = '';
   for (let i = tail.length - 1; i >= 0; i--) {
-    if (tail[i].type === 'USER_INPUT') {
-      if (typeof tail[i].step_index === 'number') lastUserStepIdx = tail[i].step_index;
-      break;
-    }
-    if (!lastPlanner && tail[i].type === 'PLANNER_RESPONSE' && typeof tail[i].content === 'string' && tail[i].content.trim()) {
-      lastPlanner = tail[i];
-    }
+    if (tail[i].type === 'USER_INPUT') break;
+    if (tail[i].type === 'PLANNER_RESPONSE' && typeof tail[i].content === 'string' && tail[i].content.trim()) { reply = tail[i].content; break; }
   }
-  if (!lastPlanner) return;
-
+  // An agy runtime that sends no continuationActive: a turn is sent back at most once per user message,
+  // or a reply that still misses a field would be sent back on every turn end.
+  let userIdx = -1;
+  for (let i = tail.length - 1; i >= 0; i--) if (tail[i].type === 'USER_INPUT') { userIdx = typeof tail[i].step_index === 'number' ? tail[i].step_index : -1; break; }
   const state = loadState(payload);
-  if (state.lastTurnGuardStepIdx === lastPlanner.step_index) return;
-
-  const reply = lastPlanner.content.replace(/^Restate:[\s\S]*?^Scope:.*$/gm, ' ');
-  const notes = [];
-
-  try {
-    const { isEnglishReply, reportGap } = require(localHook('turn-guard.cjs'));
-    if (isEnglishReply(reply)) {
-      notes.push(
-        'the reply you just ended the turn with is in English. Send it again in Vietnamese, labels included (rules/communication-style.md § Language); technical terms and code stay as they are.'
-      );
-    }
-    const nudgedThisUserTurn = lastUserStepIdx >= 0 && state.lastReportNudgedUserIdx === lastUserStepIdx;
-    const gap = nudgedThisUserTurn ? [] : reportGap(reply);
-    if (gap.length) {
-      if (lastUserStepIdx >= 0) state.lastReportNudgedUserIdx = lastUserStepIdx;
-      notes.push(
-        `the report lacks ${gap.map((f) => `\`${f}:\``).join(' and ')}: add \`Ngoài phạm vi:\` (each known defect in another repo or needing someone else\'s call, which wins, one line each, asked in the block\'s last question; one in the repo or system the block changes is fixed now; ` +
-          'or "không" if none) and `CHƯA kiểm:` (each claim not checked, or "không").'
-      );
-    }
-  } catch (_) {}
-
-  if (notes.length > 0) {
-    state.lastTurnGuardStepIdx = lastPlanner.step_index;
-    saveState(payload, state);
-    process.stdout.write(
-      JSON.stringify({
-        decision: 'continue',
-        reason: `turn-guard: ${notes.join(' Also: ')}`,
-      })
-    );
+  const again = typeof payload.continuationActive !== 'boolean' && userIdx >= 0 && state.lastStopBlockUserIdx === userIdx;
+  // source_transcript_path: agy's own transcript, which session-end names for the kaizen summary.
+  const input = { ...hookBase(payload, 'Stop'), stop_hook_active: payload.continuationActive === true || again, last_assistant_message: reply, source_transcript_path: transcriptFile(payload) };
+  const { blocks } = await runEvent('Stop', '', input);
+  if (blocks.length) {
+    if (userIdx >= 0) saveState(payload, { ...state, lastStopBlockUserIdx: userIdx });
+    write({ decision: 'continue', reason: blocks.join(' Also: ') });
   }
 }
 
 let rawInput = '';
-process.stdin.on('data', (chunk) => {
-  rawInput += chunk;
-});
-process.stdin.on('end', () => {
+process.stdin.on('data', (chunk) => { rawInput += chunk; });
+process.stdin.on('end', async () => {
   try {
     const payload = JSON.parse(rawInput || '{}');
-    switch (EVENT) {
-      case 'PreInvocation':
-        handlePreInvocation(payload);
-        break;
-      case 'PreToolUse':
-        handlePreToolUse(payload);
-        break;
-      case 'PostToolUse':
-        handlePostToolUse(payload);
-        break;
-      case 'Stop':
-        handleStop(payload);
-        break;
-      default:
-        break;
-    }
+    if (EVENT === 'PreInvocation') handlePreInvocation(payload);
+    else if (EVENT === 'PreToolUse') await handlePreToolUse(payload);
+    else if (EVENT === 'PostToolUse') await handlePostToolUse(payload);
+    else if (EVENT === 'Stop') await handleStop(payload);
   } catch (_) {
-    // fail-open
+    // fail open
   }
 });

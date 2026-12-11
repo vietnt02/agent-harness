@@ -102,7 +102,7 @@ if [ $once -eq 0 ] || [ -n "$deadline" ]; then
   limit=$(( 10#${h:-0} * 3600 + 10#${m:-0} * 60 + 10#${s:-0} ))
   [ $limit -gt 0 ] || die "--deadline must be longer than 0s"
   [ $once -eq 1 ] || [ $limit -le 300 ] || [[ $why =~ [^[:space:]] ]] \
-    || die "--deadline over 5m needs --why-wait: a run more than 5 min away is triggered by hand, not waited on"
+    || die "--deadline over 5m needs --why-wait: a run more than 5 min away is triggered by hand, not waited on; with no right to trigger it, give the user that step and its link now"
 fi
 
 hash_cmd() {

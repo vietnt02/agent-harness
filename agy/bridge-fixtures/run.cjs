@@ -110,7 +110,19 @@ function conversation(mode, worker, hasBrain = true) {
 }
 
 function payload(mode, convo, toolCall, extra = {}) {
-  return { ...fillVars(TEMPLATES[mode], convo.vars), toolCall, ...extra };
+  // agy sends its latest prompt as `lastUserInput`; the captured template holds the prompt of the run it
+  // was captured from, so it follows this conversation's last USER_INPUT instead.
+  const p = { ...fillVars(TEMPLATES[mode], convo.vars), toolCall, ...extra };
+  if ('lastUserInput' in p && !('lastUserInput' in extra)) {
+    let last = '';
+    try {
+      for (const line of fs.readFileSync(convo.transcript, 'utf8').split('\n')) {
+        try { const r = JSON.parse(line); if (r.type === 'USER_INPUT' && typeof r.content === 'string') last = r.content; } catch (_) { /* partial */ }
+      }
+    } catch (_) { /* no transcript */ }
+    if (last) p.lastUserInput = last;
+  }
+  return p;
 }
 
 function bridgeFull(p, tmp, event = 'PreToolUse', extraEnv = {}) {
@@ -648,19 +660,20 @@ if (NAP && fs.existsSync(NAP)) {
     id: 'toolu_a1', name: 'write_file',
     args: { Path: agentsPath, Content: 'y'.repeat(5000), Append: true },
   }), tmp, 'PreToolUse', envHome);
-  const notePath = path.join(fakeHome, '.claude', 'session-notes', 'demo', 'note.md');
-  fs.mkdirSync(path.dirname(notePath), { recursive: true });
-  fs.writeFileSync(notePath, '---\nstatus: open\n---\n\n## Mục tiêu\nA\n\n## Quyết định\nB\n');
+  // A plan edited through edit_file's Edits (MultiEdit): its lint comes back at the next PreInvocation.
+  const planPath = path.join(fakeHome, '.claude', 'plans', 'demo', 'p.md');
+  fs.mkdirSync(path.dirname(planPath), { recursive: true });
+  fs.writeFileSync(planPath, '---\nstatus: draft\n---\n\n## Goal\nA\n\n## Prerequisites\nB\n');
   const noteEdit = bridgeFull(payload('cli', convo, {
     id: 'toolu_e2', name: 'edit_file',
-    args: { Path: notePath, Edits: [{ Target: 'A', Replacement: 'A1' }, { Target: '## Quyết định\nB', Replacement: '## Quyết định\nB\n\n## Extra Section\nfoo' }] },
+    args: { Path: planPath, Edits: [{ Target: 'A', Replacement: 'A1' }, { Target: '## Prerequisites\nB', Replacement: '## Prerequisites\n- a login' }] },
   }), tmp, 'PreToolUse', envHome);
   const pre = bridgeFull(payload('cli', convo, undefined), tmp, 'PreInvocation', envHome);
   const { text, hasDeprecated } = readSystemMessages(pre);
   const ok = denyRes.decision === 'deny' && /rules-budget/.test(denyRes.reason) &&
     appendDeny.decision === 'deny' && /rules-budget/.test(appendDeny.reason) &&
-    noteEdit.decision === 'allow' && !hasDeprecated && /rules-budget/.test(text) && /Extra Section/.test(text);
-  report(ok, 'rules-budget (F9): enforces 24KB cap on edit_file Edits and write_file Append, checks session-note via MultiEdit',
+    noteEdit.decision === 'allow' && !hasDeprecated && /rules-budget/.test(text) && /Prerequisites line/.test(text);
+  report(ok, 'rules-budget (F9): enforces 24KB cap on edit_file Edits and write_file Append, lints a plan via MultiEdit',
     ok ? '' : `denyRes=${denyRes.decision}, appendDeny=${appendDeny.decision}, noteEdit=${noteEdit.decision}, text=${text.slice(0, 120)}`);
 }
 
@@ -839,10 +852,30 @@ if (NAP && fs.existsSync(NAP)) {
   }
 }
 
+// session-end on Agy: once every plan of the conversation is done, Stop sends the turn back for kaizen,
+// naming agy's own transcript.
+{
+  const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
+  const fakeHome = fs.mkdtempSync(path.join(root, 'home-'));
+  const convo = conversation('cli', false);
+  fs.appendFileSync(convo.transcript, JSON.stringify({ type: 'PLANNER_RESPONSE', step_index: 7, content: '# Xong\n\nĐã xong.' }) + '\n');
+  const plans = path.join(fakeHome, '.claude', 'plans', 'demo');
+  fs.mkdirSync(plans, { recursive: true });
+  fs.writeFileSync(path.join(plans, 'p.md'), `---\nstatus: done\nsession: ${convo.cid}\n---\n`);
+  const env = { HOME: fakeHome, USERPROFILE: fakeHome };
+  const first = bridgeFull(payload('cli', convo, undefined, { terminationReason: 'NO_TOOL_CALL', continuationActive: false }), tmp, 'Stop', env);
+  const again = bridgeFull(payload('cli', convo, undefined, { terminationReason: 'NO_TOOL_CALL', continuationActive: false }), tmp, 'Stop', env);
+  const ok = first.decision === 'continue' && /session-end/.test(first.reason) && /transcript/.test(first.reason) && again.decision !== 'continue';
+  report(ok, 'session-end (agy): a done plan sends the turn back once for the kaizen summary',
+    ok ? '' : `first=${first.decision}: ${first.reason.slice(0, 120)}, again=${again.decision}`);
+}
+
 // Part B.4: ask-format-guard on ask_question.
 {
   const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
   const convo = conversation('cli', false);
+  // agy shows the text it writes before an ask: the reply above the asks carries what decides them.
+  fs.appendFileSync(convo.transcript, JSON.stringify({ type: 'PLANNER_RESPONSE', step_index: 5, content: 'Hai phương án: A giữ nguyên, B đổi lịch.' }) + '\n');
   const multi = { name: 'ask_question', args: { questions: [{ question: 'Câu một là bối cảnh dài. Câu hai hỏi chọn gì?', options: ['A', 'B'] }] } };
   const single = { name: 'ask_question', args: { questions: [{ question: 'Chọn phương án nào?', options: ['A', 'B'] }] } };
   const first = bridgeFull(payload('cli', convo, multi), tmp);

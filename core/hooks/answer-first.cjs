@@ -9,8 +9,7 @@
  *   under this session's approved plan it is answered and the run goes on, halting only when it disputes
  *   what the plan decided or asks to stop, ntv-autopilot stages/plan.md § Run): answer it now in
  *   one line, and again where communication-style.md § Format
- *   puts the answer: the turn's last text, after the last tool call, or just before the
- *   AskUserQuestion when the turn asks. A chat client may fold the line written now, before more
+ *   puts the answer: the turn's last text, after the last tool call. A chat client may fold the line written now, before more
  *   tool calls, out of sight, so that line alone reads as ignored.
  * - Anything else (an instruction, a notice): the first tool call after it gets the message back so
  *   it is acted on and acknowledged.
@@ -73,8 +72,8 @@ process.stdin.on('end', () => {
       const quote = pending.prompt.replace(/\s+/g, ' ').slice(0, 200);
       notes.push(isQuestion(pending.prompt)
         ? `answer-first: the user asked mid-turn ("${quote}") and no reply text followed. ` +
-          'Answer it now in one line, and again in the turn\'s last text: after your last tool call, or just before ' +
-          'the AskUserQuestion if this turn asks (communication-style.md). The first line may be folded out of sight. ' +
+          'Answer it now in one line, and again in the turn\'s last text, after your last tool call ' +
+          '(communication-style.md). The first line may be folded out of sight. ' +
           (approvedPlan(sessionId, cwd, transcript)
             ? 'This session runs an approved plan: answer, then go on with it; halt after the step under way only if ' +
               'the message disputes what the plan decided or asks to stop (ntv-autopilot stages/plan.md § Run).'
