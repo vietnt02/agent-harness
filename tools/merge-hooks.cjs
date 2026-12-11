@@ -6,10 +6,15 @@ const { getNodeBin } = require('./node-bin.cjs');
 
 // Written whole (temp file, then rename): a session reading its settings while the installer runs
 // never sees a half-written file.
+// On Windows a rename over a file another process holds open fails (EPERM): retried briefly, then the
+// file is written in place as before, and the temp file never stays.
 function writeWhole(file, text) {
   const tmp = `${file}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, text, 'utf8');
-  fs.renameSync(tmp, file);
+  for (let i = 0; i < 5; i++) {
+    try { fs.renameSync(tmp, file); return; } catch (_) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100); }
+  }
+  try { fs.writeFileSync(file, text, 'utf8'); } finally { try { fs.unlinkSync(tmp); } catch (_) {} }
 }
 
 function splitShellTokens(cmd) {
