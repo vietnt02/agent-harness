@@ -214,12 +214,12 @@ test('dispatch-split-guard: a worker spec missing a template field is noted, cod
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('agy bridge: every turn-guard export it destructures exists', () => {
+test('agy bridge: it runs the shared registry, and every hook the registry names ships in core/hooks', () => {
   const bridge = fs.readFileSync(path.join(REPO, 'agy', 'claude-hook-bridge.cjs'), 'utf8');
-  const m = bridge.match(/const \{([^}]+)\} = require\((?:path\.join\(HOOKS_DIR,\s*|localHook\()'turn-guard\.cjs'\)\)/);
-  assert.ok(m, 'the bridge reads turn-guard');
-  const exported = require('../core/hooks/turn-guard.cjs');
-  assert.deepEqual(m[1].split(',').map((s) => s.trim()).filter((n) => typeof exported[n] !== 'function'), []);
+  assert.match(bridge, /settings', 'claude-settings\.shared\.json'/, 'the bridge reads the registry Claude Code is installed from');
+  const hooks = require('../settings/claude-settings.shared.json').hooks;
+  const scripts = Object.values(hooks).flat().flatMap((g) => g.hooks).map((h) => (h.command.match(/hooks\/([\w.-]+\.cjs)/) || [])[1]);
+  assert.deepEqual(scripts.filter((s) => !s || !fs.existsSync(path.join(REPO, 'core', 'hooks', s))), []);
 });
 
 test('agy bridge Stop: continuationActive skips Stop checks; old runtime nudges reportGap once per user turn; a dispatched worker never', () => {
