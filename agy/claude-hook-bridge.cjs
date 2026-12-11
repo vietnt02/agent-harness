@@ -20,6 +20,7 @@
  *        a secret passed as a flag or env value; held once per conversation)
  *     2. `scout-guard` for Bash (only recursive scans of heavy directories; single-file reads pass) and
  *        `lib/scout-paths` for Grep/Glob (.ckignore heavy directories and broad globs)
+ *     2b. `missing-tool-guard` (a command calling a common tool this machine lacks; the same command again passes)
  *     3. `push-after-pr-guard` (blocks git push onto a branch with a MERGED/CLOSED PR/MR)
  *     4. `lark-chat-secret-guard` (blocks raw Lark chat/mail reads once unless redirected or piped to redact-secrets)
  *     5. `tier-c-guard` chain check (a production write after another step in the same call)
@@ -849,6 +850,18 @@ function handlePreToolUse(payload) {
             reason: `SCOUT BLOCK: Access to "${scout.path || scout.pattern || filePath}" is blocked by .ckignore (${scout.reason || 'ignored directory'}). Narrow your search path.`,
           })
         );
+        return;
+      }
+    } catch (_) {}
+  }
+
+  // 2b. Missing-tool guard: a command calling a common tool this machine lacks, workers included.
+  if (claudeTool === 'Bash' && command) {
+    try {
+      const { judge } = require(localHook('missing-tool-guard.cjs'));
+      const reason = judge({ tool_name: shellTool, tool_input: { command }, session_id: payload.conversationId }, { harness: 'agy' });
+      if (reason) {
+        process.stdout.write(JSON.stringify({ decision: 'deny', reason }));
         return;
       }
     } catch (_) {}

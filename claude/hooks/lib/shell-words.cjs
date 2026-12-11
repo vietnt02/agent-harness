@@ -144,6 +144,8 @@ function parse(cmd, scope, out, id) {
       // `2>&1`, `>&2`, `<&3`, `&>file`: a redirection inside this command, not a separator.
       word = (word || '') + c;
     } else if (/[;&|()\n]/.test(c)) {
+      // `||` hands over to the next command of its scope when this one fails (`.or`).
+      if (c === '|' && cmd[i + 1] === '|') { endWord(); words.or = true; }
       // A lone `|` (or `|&`) pipes this command's output into the next one of its scope (`pipedInto`).
       if (c === '|' && cmd[i + 1] !== '|' && cmd[i - 1] !== '|') { endWord(); words.pipe = true; }
       endCmd();
