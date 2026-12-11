@@ -62,16 +62,6 @@ test('rules-budget after Bash: a rule file over budget gets no nudge; CI holds t
       tool_input: { file_path: path.join(home, '.claude', 'CLAUDE.md'), content: 'x'.repeat(30000) } }, home);
     assert.equal(rule.status, 0, rule.stderr);
     assert.equal(rule.stdout.trim(), '', 'a rule file is not this hook\'s business');
-    // What it still guards: a session note's sections (rules/agent-harness/session-notes.md).
-    const note = path.join(home, '.claude', 'session-notes', 'slug', 'n.md');
-    fs.mkdirSync(path.dirname(note), { recursive: true });
-    const write = (content) => hook('rules-budget.cjs', { hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path: note, content } }, home);
-    const head = '---\nsession: s\nstatus: open\nscope: x\n---\n\n';
-    const ok = write(`${head}## Đang làm\n\n- a\n\n## Resume\n\n- b\n`);
-    assert.equal(ok.status, 0, ok.stderr);
-    const stray = write(`${head}## Đang làm\n\n- a\n\n## Lịch sử\n\n- b\n`);
-    assert.equal(stray.status, 0, 'a cap is a reminder, the write runs');
-    assert.match(context(stray), /## Lịch sử/);
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
 
@@ -872,127 +862,31 @@ test('ask-format-guard: a question longer than one line (sentences, a list, a dr
     'an aside that runs sentences is context and counts');
   assert.deepEqual(runOnQuestions({ questions: [{ question: 'II. Kế hoạch thu tiền tháng này là số nào?' }] }), [], 'a roman-numeral label is no sentence');
   assert.deepEqual(runOnQuestions({}), []);
-  const call = { hook_event_name: 'PreToolUse', tool_name: 'AskUserQuestion', session_id: sid('ask-format'), tool_input: { questions: [{ question: oneLine }, { question: runOn }] } };
+  const call = { hook_event_name: 'PreToolUse', tool_name: 'AskUserQuestion', session_id: sid('ask-format'), tool_input: { questions: [{ question: 'Gửi báo cáo tuần cho nhóm kho không?' }, { question: runOn }] } };
   const held = hook('ask-format-guard.cjs', call);
   assert.equal(held.status, 2);
-  assert.match(held.stderr, /options' descriptions/);
+  assert.match(held.stderr, /go in the text of your reply/);
   assert.equal(hook('ask-format-guard.cjs', call).status, 0, 'the same ask sent again passes');
-  assert.equal(hook('ask-format-guard.cjs', { ...call, tool_input: { questions: [{ question: oneLine }] } }).status, 0);
+  // A one-line pick passes (an ask naming a plan is the plan-gate case, tested below).
+  assert.equal(hook('ask-format-guard.cjs', { ...call, tool_input: { questions: [{ question: 'Nhãn A hay B?' }] } }).status, 0);
   assert.equal(hook('ask-format-guard.cjs', { ...call, tool_name: 'Bash' }).status, 0);
 });
 
-test('ask-format-guard: an ask with no text of the reply since the last tool result or user message is held once', () => {
-  const { hasContext } = require('../core/hooks/ask-format-guard.cjs');
-  const typed = { type: 'user', message: { content: 'chốt plan nhé' } };
-  const text = { type: 'assistant', message: { content: [{ type: 'text', text: '# Bối cảnh\nĐã kiểm xong.' }] } };
-  const think = { type: 'assistant', message: { content: [{ type: 'thinking', thinking: 'Phiếu đã khớp schema, tôi sẽ hỏi bước duyệt' }] } };
-  const edit = { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'e1', name: 'Edit', input: {} }] } };
-  const ask1 = { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'q1', name: 'AskUserQuestion', input: {} }] } };
-  const held = { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'q1', is_error: true, content: 'PreToolUse:AskUserQuestion hook error' }] } };
-  const meta = { type: 'user', isMeta: true, message: { content: [{ type: 'text', text: '<system-reminder>x</system-reminder>' }] } };
-  const other = { type: 'attachment' };
-  assert.equal(hasContext([typed, think, text, other]), true, 'text before the ask, thinking before it');
-  assert.equal(hasContext([typed, text, edit]), true, 'a parallel call of the same reply does not hide its text');
-  assert.equal(hasContext([typed, think]), false, 'only thinking since the user wrote');
-  assert.equal(hasContext([typed, think, think, edit, edit]), false, 'the report sat in thinking, then edits, then the ask');
-  assert.equal(hasContext([typed, text, ask1, held, think]), false, 'the ask sent again after a hook held it');
-  assert.equal(hasContext([typed, text, ask1, held, meta, think]), false, 'a system reminder is no message of the user');
-  assert.equal(hasContext([typed, text, ask1, held, text]), true, 'context written again before the second ask');
-  assert.equal(hasContext([think]), true, 'a tail that cannot tell fails open');
-  // A call of the same reply runs before the ask streams in: text, Edit, its result, then the ask.
-  const reply = (blocks) => ({ type: 'assistant', message: { id: 'm1', content: blocks } });
-  const textM = reply([{ type: 'text', text: 'Script parse sai, đã sửa.' }]);
-  const editM = reply([{ type: 'tool_use', id: 'e2', name: 'Edit', input: {} }]);
-  const editResult = { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'e2', content: 'ok' }] } };
-  const askM = reply([{ type: 'tool_use', id: 'q2', name: 'AskUserQuestion', input: {} }]);
-  assert.equal(hasContext([typed, textM, editM, editResult, askM], 'q2'), true, 'the result of a call of the same reply is no boundary');
-  assert.equal(hasContext([typed, text, edit, editResult, askM], 'q2'), false, 'a result of an earlier reply still is');
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'afg-'));
-  const transcript = path.join(tmp, 't.jsonl');
-  fs.writeFileSync(transcript, [typed, text, ask1, held, think].map((r) => JSON.stringify(r)).join('\n') + '\n');
-  const call = { hook_event_name: 'PreToolUse', tool_name: 'AskUserQuestion', session_id: sid('ask-context'), transcript_path: transcript,
-    tool_input: { questions: [{ question: 'Chạy plan ~/.claude/plans/x/261126-a.md bằng autopilot chứ?' }] } };
-  const first = hook('ask-format-guard.cjs', call);
-  assert.equal(first.status, 2);
-  assert.match(first.stderr, /first option's description/);
-  assert.doesNotMatch(first.stderr, /end this turn/, 'one step only: no second way out');
-  assert.equal(hook('ask-format-guard.cjs', call).status, 0, 'the same ask sent again passes');
-  const described = { ...call, session_id: sid('ask-context-described'), tool_input: { questions: [{ question: 'Chạy plan ~/.claude/plans/x/261126-a.md bằng autopilot chứ?',
-    options: [{ label: 'Chạy', description: 'Claude làm hết A–D không hỏi lại, kể cả merge MR vào main của repo khách hàng và xoá 6 file kaizen trên Desktop; báo cáo một lần khi xong.' },
-      { label: 'Chưa', description: 'Plan giữ draft.' }] }] } };
-  assert.equal(hook('ask-format-guard.cjs', described).status, 0, 'an ask whose option description carries the context passes at once');
-  const resent = { ...call, tool_input: { questions: [{ question: call.tool_input.questions[0].question, options: [{ label: 'Chạy', description: 'Chạy hết A–D.' }] }] } };
-  assert.equal(hook('ask-format-guard.cjs', resent).status, 0, 'the held ask sent again with its options changed passes');
-  const thin = { ...described, session_id: sid('ask-context-thin'), tool_input: { questions: [{ question: 'Chạy plan chứ?', options: [{ label: 'Chạy', description: 'Chạy ngay.' }, { label: 'Chưa' }] }] } };
-  assert.equal(hook('ask-format-guard.cjs', thin).status, 2, 'a short description carries no context');
-  fs.writeFileSync(transcript, [typed, text].map((r) => JSON.stringify(r)).join('\n') + '\n');
-  assert.equal(hook('ask-format-guard.cjs', { ...call, session_id: sid('ask-context-2') }).status, 0, 'an ask after text passes');
-  fs.rmSync(tmp, { recursive: true, force: true });
-});
 
-test('ask-format-guard: thinking is no context, even a block whose signature marks it narration', () => {
-  const { hasContext } = require('../core/hooks/ask-format-guard.cjs');
-  const typed = { type: 'user', message: { content: 'chốt plan nhé' } };
-  // The signature header as Claude Code 2.1.332 transcripts carry it (field 2 > field 1 > field 8 names the
-  // block kind), then a nonce; the encrypted body is left out. Orca folds both kinds into "Thought for Ns".
-  const sig = (kind) => {
-    const inner = Buffer.concat([Buffer.from([0x08, 0x14, 0x18, 0x02, 0x38, 0x01, 0x42, kind.length]), Buffer.from(kind)]);
-    const body = Buffer.concat([Buffer.from([0x0a, inner.length]), inner, Buffer.from([0x12, 0x0c]), Buffer.alloc(12, 0x5a)]);
-    return Buffer.concat([Buffer.from([0x08, 0x04, 0x12, body.length]), body]).toString('base64');
-  };
-  const block = (kind) => ({ type: 'assistant', message: { content: [{ type: 'thinking', thinking: 'Claude đang chờ CI.', signature: sig(kind) }] } });
-  assert.equal(hasContext([typed, block('narration')]), false, 'narration shows folded, so the ask has nothing above it');
-  assert.equal(hasContext([typed, block('thinking')]), false);
+test('ask-format-guard: an ask naming a plan file is held once (the gate is text); the first ask that passes is reminded once', () => {
+  const s = sid('ask-plan');
+  const gate = { session_id: s, tool_name: 'AskUserQuestion',
+    tool_input: { questions: [{ question: 'Chạy plan ~/.claude/plans/slug/261212-x.md?', options: [{ label: 'Chạy' }] }] } };
+  const held = hook('ask-format-guard.cjs', gate);
+  assert.equal(held.status, 2);
+  assert.match(held.stderr, /closing text of the turn/);
+  assert.equal(hook('ask-format-guard.cjs', gate).status, 0, 'said once: the same ask again passes');
+  const pick = { session_id: sid('ask-pick'), tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: 'Nhãn A hay B?' }] } };
+  const first = hook('ask-format-guard.cjs', pick);
+  assert.equal(first.status, 0);
+  assert.match(first.stdout, /only picks between options already shown/);
+  assert.equal(hook('ask-format-guard.cjs', pick).stdout.trim(), '', 'reminded once a session');
 });
-
-test('ask-format-guard: a transcript that lags behind the ask is read again before holding it', { timeout: 60000 }, async () => {
-  const { spawn } = require('child_process');
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'afg-lag-'));
-  const transcript = path.join(tmp, 't.jsonl');
-  const line = (r) => `${JSON.stringify(r)}\n`;
-  const result = { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'b1', content: 'ok' }] } };
-  const reply = (blocks) => ({ type: 'assistant', message: { id: 'm9', content: blocks } });
-  const run = (session, env) => new Promise((resolve) => {
-    const c = spawn(process.execPath, [path.join(HOOKS, 'ask-format-guard.cjs')], { env: { ...process.env, ...env } });
-    let err = '';
-    c.stderr.on('data', (d) => { err += d; });
-    c.on('close', (code) => resolve({ status: code, stderr: err }));
-    c.stdin.end(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'AskUserQuestion', session_id: session, transcript_path: transcript,
-      tool_use_id: 'q9', tool_input: { questions: [{ question: 'Chạy plan này chứ?' }] } }));
-  });
-  try {
-    // The ask's own record never shows within the wait: the tail cannot tell, so the ask passes.
-    fs.writeFileSync(transcript, line(result));
-    assert.equal((await run(sid('afg-lag-a'), { ASK_GUARD_WAIT_MS: '300', ASK_GUARD_POLL_MS: '50' })).status, 0);
-    // A wait set to 0 is no wait (a test or a machine that wants none): the same pass, at once.
-    const timed = async (ms) => { const t0 = Date.now(); const r = await run(sid(`afg-lag-0-${ms}`), { ASK_GUARD_WAIT_MS: ms, ASK_GUARD_POLL_MS: '50' }); return { ...r, ms: Date.now() - t0 }; };
-    const none = await timed('0');
-    const some = await timed('1500');
-    assert.equal(none.status, 0);
-    assert.ok(some.ms - none.ms > 1000, `0 waited ${none.ms} ms, 1500 waited ${some.ms} ms`);
-    // Empty or not a number: the default wait (1000 ms), not none.
-    for (const bad of ['', 'soon']) {
-      const d = await timed(bad);
-      assert.ok(d.ms - none.ms > 600, `"${bad}" waited ${d.ms} ms, 0 waited ${none.ms} ms`);
-    }
-    // Text and the ask land during the wait: read again, they pass.
-    fs.writeFileSync(transcript, line(result));
-    const late = run(sid('afg-lag-b'), { ASK_GUARD_WAIT_MS: '3000', ASK_GUARD_POLL_MS: '50' });
-    setTimeout(() => fs.appendFileSync(transcript, line(reply([{ type: 'text', text: '# Bối cảnh ở đây.' }])) +
-      line(reply([{ type: 'tool_use', id: 'q9', name: 'AskUserQuestion', input: {} }]))), 200);
-    assert.equal((await late).status, 0, 'text that landed during the wait was missed');
-    // The ask lands with no text before it: still held.
-    fs.writeFileSync(transcript, line(result));
-    const bare = run(sid('afg-lag-c'), { ASK_GUARD_WAIT_MS: '3000', ASK_GUARD_POLL_MS: '50' });
-    setTimeout(() => fs.appendFileSync(transcript, line(reply([{ type: 'tool_use', id: 'q9', name: 'AskUserQuestion', input: {} }]))), 200);
-    const held = await bare;
-    assert.equal(held.status, 2);
-    assert.match(held.stderr, /option's description/);
-  } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
-  }
-});
-
 test('worker-stall: the checkout of a new worktree is no change; a file the worker writes later is', () => {
   const w = require('../core/scripts/worker-stall.cjs');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-born-'));

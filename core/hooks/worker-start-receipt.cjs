@@ -20,8 +20,10 @@
  * After `orca orchestration send --to dispatch:<ctx>` to a worker not yet finished: the receipt only
  * says the message reached the mailbox. Whether a chat worker mid-turn gets it at once depends on
  * the Orca version (knowledge/orca.md: since 1.4.249 a send interrupts the turn of an agy chat
- * worker; earlier it waited Queued for the next `check --peek`). The worker's chat pane shows which:
- * `worker-read --source transcript` does not show the new turn. A worker that does not act on an
+ * worker; earlier it waited Queued for the next `check --peek`). The worker's chat pane shows which;
+ * `worker-stall.cjs` reads an agy worker, whose transcript `worker-read --source transcript` cannot read.
+ * A send that starts a follow-up dispatch of a finished worker gets that dispatch's stall watch, as a
+ * worker-start does. A worker that does not act on an
  * urgent message is the coordinator's own `worker-stop` plus a new dispatch on the same worktree,
  * never an ask to the user. A send to a worker whose terminal is released does not fail: Orca reopens
  * it as a new dispatch on the same worktree (`delivery=reopened`, its id in `dispatchId=`) launched
@@ -287,6 +289,16 @@ function activeWorkers(env) {
 // dispatchId=<ctx>` on one line (concise view), or `"delivery":"reopened"` then `"dispatchId"` in one
 // object (`--json`). Orca hands a terminal to its newest follow-up, so the addressed dispatch itself may
 // show no released terminal: the output is what tells.
+// Dispatch ids a send's output names besides those it addressed and those Orca reopened: a follow-up
+// started on a finished worker's terminal, which needs its own stall watch.
+// Only lines of a send receipt (they carry `delivery`): a `worker-list` chained after the send names other dispatches.
+function followUpsIn(output, targets = []) {
+  const text = String(output || '').split('\n').filter((l) => /\bdelivery\b/.test(l)).join('\n');
+  const ids = [...text.matchAll(/\bdispatchId=(ctx_[0-9a-f]+)/g), ...text.matchAll(/"dispatchId"\s*:\s*"(ctx_[0-9a-f]+)"/g)].map((m) => m[1]);
+  const skip = new Set([...targets, ...reopenedIn(text)]);
+  return [...new Set(ids)].filter((id) => !skip.has(id));
+}
+
 function reopenedIn(output) {
   const text = String(output || '');
   return [...new Set([...text.matchAll(/\bdelivery=reopened\b[^\n]*?\bdispatchId=(ctx_[0-9a-f]+)/g),
@@ -355,9 +367,8 @@ function sendLines(command, output = '', show = showState, list = activeWorkers)
         'chạy lại task (`--retry-of`) hoặc giao worker mới.'];
     }
     return [`${d} (state=${st.state}): \`ok:true\` chỉ là tin đã vào hộp thư. Worker Chat đang trong lượt nhận tin ngay hay ở lần ` +
-      '`orca orchestration check --peek` kế tiếp tuỳ bản Orca (`~/.claude/knowledge/orca.md`); khung chat của worker cho thấy lượt mới, ' +
-      '`worker-read --source transcript` thì không. ' +
-      `Gấp mà worker không làm theo tin trong vài phút (khung chat không có lượt mới, \`orca orchestration worker-read${at} --dispatch ${d} --source transcript\` không thấy \`check --peek\`) → ` +
+      '`orca orchestration check --peek` kế tiếp tuỳ bản Orca (`~/.claude/knowledge/orca.md`); khung chat của worker cho thấy lượt mới. ' +
+      `Gấp mà worker không làm theo tin trong vài phút (khung chat không có lượt mới, \`orca orchestration worker-read${at} --dispatch ${d} --source auto\` không thấy \`check --peek\`) → ` +
       `tự ${stopCmd(d, env)}, rồi giao worker mới bằng \`--spec-file\` gồm spec cũ, nội dung ` +
       `tin và câu kiểm hộp thư, cùng \`--worktree path:\` cũ${at ? ` và \`--on ${env}\`` : ''}; không nhờ user bấm Steer.`];
   })];
@@ -398,12 +409,13 @@ function watchLines(ids, launch = '') {
     const w = `node ~/.claude/scripts/worker-stall.cjs --dispatch ${d}${Array.isArray(launch) ? launch[i] || '' : launch}`;
     return `Theo dõi treo cho ${d}: \`~/.claude/scripts/watch.sh --once --check "${w}" --ok done --wait running\`, rồi ` +
       'cùng lệnh bỏ `--once`, thêm `--deadline <thời lượng tới giờ đã hẹn user + biên, vd 2h30m> --every 120 --checkpoint 3000 --why-wait ' +
-      '"worker đang làm, coordinator không làm thay"`, chạy background với `timeout: 3300000` (mặc định 30 phút ngắn hơn checkpoint 50 phút). `stale` là tín hiệu để đọc `worker-read` ' +
-      'hai lần cách vài phút, không phải để dừng hay chạy lại worker (ntv-autopilot stages/build.md § 3).';
+      '"worker đang làm, coordinator không làm thay"`, chạy background với `timeout: 3300000` (mặc định 30 phút ngắn hơn checkpoint 50 phút). `stale` là tín hiệu để đọc lại ' +
+      'lệnh `worker-stall.cjs` trên hai lần cách vài phút, không phải để dừng hay chạy lại worker (ntv-autopilot stages/build.md § 3). ' +
+      `Nhận \`worker_done\` của ${d} thì TaskStop bộ theo dõi này trước mọi việc khác: nó tự thoát sau đó cũng đánh thức thêm một lượt rỗng.`;
   });
 }
 
-module.exports = { pairedEnv, stopCmd, dispatches, DISPATCH, HELP, SEND, sendTargets, sendLines, receipts, agyConfigLines, agyVersionLines, pendingReplayLines, watchLines, launchArgs, launchesFor, segments, acpHomes, codexDocCap, codexDocLines };
+module.exports = { pairedEnv, stopCmd, dispatches, DISPATCH, HELP, SEND, sendTargets, sendLines, followUpsIn, receipts, agyConfigLines, agyVersionLines, pendingReplayLines, watchLines, launchArgs, launchesFor, segments, acpHomes, codexDocCap, codexDocLines };
 if (require.main !== module) return;
 
 let raw = '';
@@ -422,6 +434,11 @@ process.stdin.on('end', () => {
     const replayContext = replay.length ? 'worker-start-receipt (fixture agy):\n' + replay.map((l) => `- ${l}`).join('\n') : '';
     if (event !== 'PostToolUseFailure' && !dispatches(command)) {
       const sent = sendLines(command, output);
+      // A follow-up the send started on a finished worker: its stall watch, ready to run.
+      if (SEND.test(command)) {
+        const on = pairedEnv(command);
+        sent.push(...watchLines(followUpsIn(output, sendTargets(command)), on && on !== 'local' ? ` --environment ${on}` : ''));
+      }
       const parts = [sent.length ? 'worker-start-receipt (send):\n' + sent.map((l) => `- ${l}`).join('\n') : '', replayContext].filter(Boolean);
       if (parts.length) {
         process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: parts.join('\n') } }));

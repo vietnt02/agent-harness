@@ -9,7 +9,7 @@
  *   steps. The model never sees the permission mode itself.
  * - Stop: a final reply written in English (2026-10-12, two reports after a compaction)
  *   is sent back to be rewritten in Vietnamese (communication-style.md § Language).
- * - Stop: a report turn (`**Claude đã làm:**`, or agy's `**Antigravity đã làm:**` through the bridge) missing the report fields `Ngoài phạm vi:` or
+ * - Stop: a report turn (`**Đã làm:**`, with or without an agent's name before it, Agy through its bridge) missing the report fields `Ngoài phạm vi:` or
  *   `CHƯA kiểm:` (ntv-autopilot templates/report.md) is sent back once to add them. It reads fixed
  *   labels, never prose: the earlier checks that guessed a leftover, a guess or a handed-over step
  *   from Vietnamese wording sent back advice and plans, and were the most patched code here.
@@ -22,7 +22,7 @@ const { approvedPlan } = require('./lib/approved-plan.cjs');
 const BYPASS_NOTE =
   'turn-guard: bypass permissions is on. Inside a block the user assigned (an instruction naming the change, ' +
   'or a yes to your ask) they expect the finished chain (CLAUDE.md § Mutation gate, Standing permission, ' +
-  '"làm đến end"): settle open questions before starting (in one AskUserQuestion, communication-style.md), then run to the end. Steps that bring an ' +
+  '"làm đến end"): settle open questions before starting (in the closing text, communication-style.md), then run to the end. Steps that bring an ' +
   'approved change to its target need no new ask; never wait on a schedule or controller to do a step you ' +
   'can do now. Tier C outside what was approved is asked the moment you know it, never after waiting. ' +
   'A message that names no change (a fact, a question, an opinion), or arrives after the block closed, ' +
@@ -43,13 +43,13 @@ function isEnglishReply(text) {
 }
 
 
-// A report turn (the reply hands work back under `**Claude đã làm:**`, or `**Antigravity đã làm:**` for agy) carries the report fields of
+// A report turn (the reply hands work back under `**Đã làm:**`; a name before it, as older replies wrote, counts too) carries the report fields of
 // ntv-autopilot templates/report.md: `Ngoài phạm vi:` (each known defect left elsewhere, one line, or
 // "không") and `CHƯA kiểm:` (each claim not checked, or "không"). Returns the labels missing, [] when
 // the reply is no report or carries both. Read from fixed labels at a line start, never from prose:
 // guessing "a problem left" from Vietnamese wording sent back advice and plans as leftovers.
-// agy's house style says `**Antigravity đã làm:**` (rules/communication-style.md rendered by install.cjs); the bridge runs this check for it.
-const REPORT = /\*\*(?:Claude|Antigravity) đã làm:?\*\*:?/;
+// The label names no agent (communication-style.md § Who acts); the bridge runs this check for Agy.
+const REPORT = /\*\*(?:[^*\n]{1,20} )?[Đđ]ã làm:?\*\*:?/;
 const FIELDS = ['Ngoài phạm vi', 'CHƯA kiểm'];
 function reportGap(text) {
   // Code blocks and inline code cite a label, they do not use it (a reply explaining this hook).

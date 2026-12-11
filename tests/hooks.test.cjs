@@ -941,43 +941,6 @@ test('user-intent: userTexts skips entries no human typed (task notifications, o
 });
 
 
-test('session-notes: once every note of the session is done, the kaizen summary is ordered once', () => {
-  const notes = require('../core/hooks/session-notes.cjs');
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'note-close-'));
-  const marks = path.join(tmp, 'marks');
-  const file = path.join(tmp, 'n.md');
-  const second = path.join(tmp, 'm.md');
-  const body = (status, eol = '\n') => ['---', 'session: s1', `status: ${status}`, 'scope: x', '---', ''].join(eol);
-  try {
-    fs.writeFileSync(file, body('open'));
-    assert.deepEqual(notes.closedNote([{ file }], 's1', marks), []);
-    // Closed however it was written: CRLF and a quoted value read as done.
-    fs.writeFileSync(file, body('"done"', '\r\n'));
-    fs.writeFileSync(second, body('open'));
-    assert.deepEqual(notes.closedNote([{ file }, { file: second }], 's1', marks), [], 'one note still open');
-    fs.writeFileSync(second, body('done # wrapped up'));
-    assert.deepEqual(notes.closedNote([{ file }, { file: second }], 's1', marks), [file, second].sort());
-    assert.deepEqual(notes.closedNote([{ file }, { file: second }], 's1', marks), [], 'only once per session');
-    assert.deepEqual(notes.closedNote([{ file }], 's2', marks), [file], 'another session has its own mark');
-    // The order points at this session's own transcript; its wording is the skill's (ntv-kaizen), not tested here.
-    assert.match(notes.kaizenReminder([file], '/p/s1.jsonl'), /\/p\/s1\.jsonl/);
-    // A note this session wrote without its id on the session: line is named; its own note, a done
-    // one, a file with no front matter or one outside the notes folder is not.
-    const write = (f) => ({ tool_name: 'Write', tool_input: { file_path: f } });
-    const other = path.join(tmp, 'other.md');
-    fs.writeFileSync(other, body('open').replace('s1', 'current'));
-    assert.equal(notes.strayNote(write(other), [{ file }], tmp), other);
-    assert.equal(notes.strayNote(write(file), [{ file }], tmp), '');
-    fs.writeFileSync(other, body('done'));
-    assert.equal(notes.strayNote(write(other), [{ file }], tmp), '');
-    fs.writeFileSync(other, '# just a heading\n');
-    assert.equal(notes.strayNote(write(other), [{ file }], tmp), '');
-    assert.equal(notes.strayNote(write(path.join(os.tmpdir(), 'elsewhere.md')), [{ file }], tmp), '');
-  } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
-  }
-});
-
 test('main-checkout-guard: a repo in the session scratchpad is a fixture, made or not yet; other repos stay gated', () => {
   const root = fs.realpathSync(os.tmpdir());
   const base = path.join(root, `claude-${process.pid}`);
@@ -1360,24 +1323,6 @@ test('secret-file-guard: loading a dotenv then echoing an exit code or an unrela
     assert.deepEqual(printedSecrets('. ./.env; echo $ANY', isSecret, path.join(tmp, 'missing')), ['./.env'], 'an unreadable file counts every variable');
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
-  }
-});
-
-test('session-notes: a write that drops another session id from the session: line is told to put it back', () => {
-  const { droppedIds } = require('../core/hooks/session-notes.cjs');
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'notes-'));
-  const file = path.join(root, 'slug', 'n.md');
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const note = (ids) => `---\nsession: ${ids}\nstatus: open\nscope: x\n---\n\n## Đang làm\n\n- a\n`;
-  try {
-    fs.writeFileSync(file, note('bbb'));
-    const data = { tool_name: 'Edit', tool_input: { file_path: file }, tool_response: { originalFile: note('aaa, bbb') } };
-    assert.deepEqual(droppedIds(data, root), ['aaa']);
-    fs.writeFileSync(file, note('aaa, bbb'));
-    assert.deepEqual(droppedIds(data, root), [], 'appending keeps every id');
-    assert.deepEqual(droppedIds({ ...data, tool_response: {} }, root), [], 'no earlier file: nothing to compare');
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
   }
 });
 
@@ -2196,25 +2141,6 @@ test('redact-secrets: credential values become [redacted], their labels and ordi
   for (const v of ['Abc123!', 'Zx81kLmQ', 'abc123def']) assert.ok(!nested.includes(v), v);
 });
 
-test('session-note-cap: `## Đang có hiệu lực` is capped whole, so closed blocks\' lines are ordered out', () => {
-  const { overCaps, newOverCaps, SECTION_CAPS } = require('../core/hooks/lib/session-note-cap.cjs');
-  const cap = SECTION_CAPS['Đang có hiệu lực'];
-  const note = (n) => `---\nsession: s\nstatus: open\nscope: x\n---\n\n## Đang làm\n\n- a\n\n## Đang có hiệu lực\n\n${
-    Array.from({ length: n }, (_, i) => `- Bạn 20/11: quyết định số ${i} của một khối đã xong, chép lại nguyên văn cho đủ dài.`).join('\n')}\n\n## Đã xong\n\n## Resume\n`;
-  const short = note(5);
-  const long = note(Math.ceil(cap / 60) + 5);
-  assert.deepEqual(overCaps(short), [], 'a few live lines pass');
-  const over = overCaps(long).filter((v) => !v.line);
-  assert.equal(over.length, 1);
-  assert.equal(over[0].section, 'Đang có hiệu lực');
-  assert.ok(over[0].n > cap, `${over[0].n} chars over the cap ${cap}`);
-  assert.equal(newOverCaps(short, long).length, 1, 'an edit that grows it past the cap is told');
-  // problem() reads only the strings it is given; the path just has to sit under the notes folder.
-  const file = path.join(os.homedir(), '.claude', 'session-notes', 'slug', 'note.md');
-  assert.match(rulesBudget.problem(file, short, long), /Đang có hiệu lực/, 'the edit is told, naming the section');
-  assert.equal(rulesBudget.problem(file, short, note(6)), null);
-});
-
 test('bridge fixtures: a Windows path goes into a payload template as a value, never as JSON text', () => {
   const { fillVars } = require('../agy/bridge-fixtures/fill-vars.cjs');
   const vars = { '{ACP}': 'C:\\Users\\me\\AppData\\Roaming\\orca\\antigravity-chat', '{CID}': 'c1' };
@@ -2309,48 +2235,127 @@ test('merge-test-strategy: blocks gh/glab merge once with approved Test strategy
   }
 });
 
-test('session-notes: closing the last open note appends dirty repo files when cwd is a dirty git repo, and nothing extra when clean', () => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'sn-dirty-'));
-  const dirtyRepo = path.join(home, 'dirty');
-  const cleanRepo = path.join(home, 'clean');
-  const plainDir = path.join(home, 'plain');
-  const runDone = (cwd, sid) => {
-    const slug = cwd.replace(/[^A-Za-z0-9]/g, '-');
-    const noteDir = path.join(home, '.claude', 'session-notes', slug);
-    fs.mkdirSync(noteDir, { recursive: true });
-    fs.writeFileSync(path.join(noteDir, 'n.md'), `---\nsession: ${sid}\nstatus: done\nscope: x\n---\n`);
-    return spawnSync(process.execPath, [path.join(HOOKS_DIR, 'session-notes.cjs')], {
-      input: JSON.stringify({ hook_event_name: 'PostToolUse', session_id: sid, cwd, tool_name: 'Edit', tool_input: { file_path: path.join(noteDir, 'n.md') } }),
-      encoding: 'utf8',
-      env: { ...process.env, HOME: home, USERPROFILE: home },
-    });
-  };
+
+test('session-end: once every plan of the session is done, the turn is sent back once for the kaizen summary', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'se-'));
+  const plans = path.join(home, '.claude', 'plans', 'slug');
+  fs.mkdirSync(plans, { recursive: true });
+  const sid = `se-${process.pid}-${Date.now()}`;
+  const plan = (name, status, extra = '') => fs.writeFileSync(path.join(plans, name), `---\nstatus: ${status}\nsession: ${sid}\ncwd: ${home}\n---\n\n# x\n${extra}`);
+  const stop = (extra = {}) => spawnSync(process.execPath, [path.join(HOOKS_DIR, 'session-end.cjs')], {
+    input: JSON.stringify({ hook_event_name: 'Stop', session_id: sid, cwd: home, transcript_path: '/p/claude.jsonl', ...extra }),
+    encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home, TMPDIR: home, TEMP: home, TMP: home } });
   try {
-    for (const r of [dirtyRepo, cleanRepo]) {
-      fs.mkdirSync(r, { recursive: true });
+    assert.equal(stop().status, 0, 'no plan: nothing to sum up');
+    plan('a.md', 'approved');
+    assert.equal(stop().status, 0, 'a plan still running');
+    plan('a.md', 'done');
+    const first = stop({ source_transcript_path: '/agy/transcript_full.jsonl' });
+    assert.equal(first.status, 2);
+    assert.match(first.stderr, /session-end: Every plan of this session is now `status: done` \(a\.md\)/);
+    assert.match(first.stderr, /\/agy\/transcript_full\.jsonl/, 'Agy\'s own transcript, passed by its bridge');
+    assert.equal(stop().status, 0, 'once per plan set');
+    plan('b.md', 'approved');
+    assert.equal(stop().status, 0, 'a new plan open');
+    plan('b.md', 'done');
+    const again = stop();
+    assert.equal(again.status, 2, 'a new plan set closing reminds again');
+    assert.match(again.stderr, /\/p\/claude\.jsonl/);
+    plan('c.md', 'done');
+    assert.equal(stop({ stop_hook_active: true }).status, 0, 'a turn already sent back passes');
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});
+
+test('session-end: the repos a done plan names that hold uncommitted files are listed; a clean one is not', () => {
+  const se = require('../core/hooks/session-end.cjs');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'se-dirty-'));
+  const dirty = path.join(home, 'dirty');
+  const clean = path.join(home, 'clean');
+  try {
+    for (const r of [dirty, clean]) {
       execFileSync('git', ['init', '-q', r]);
       execFileSync('git', ['-C', r, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'init', '--allow-empty']);
     }
-    fs.mkdirSync(plainDir, { recursive: true });
-    fs.writeFileSync(path.join(dirtyRepo, 'scratch-dump.ndjson'), '{}\n');
+    fs.writeFileSync(path.join(dirty, 'scratch-dump.ndjson'), '{}\n');
+    const text = `---\nstatus: done\ncwd: ${clean}\n---\n\n## Files and repos\n\n- \`${dirty}\` (repo): a.js\n\n## Done when\n`;
+    const dirs = se.planDirs(text);
+    assert.deepEqual(dirs.map((d) => path.resolve(d)).sort(), [clean, dirty].map((d) => path.resolve(d)).sort());
+    const out = se.dirtyRepos(dirs).join('\n');
+    assert.match(out, /còn file chưa commit:/);
+    assert.ok(out.includes('scratch-dump.ndjson'), out);
+    assert.doesNotMatch(out, new RegExp(path.basename(clean) + '[^\\n]*còn file'));
+    assert.match(se.reminder([{ file: 'p.md' }], '', [out]), /Ngoài phạm vi:/);
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});
 
-    const dirtyRes = runDone(dirtyRepo, `sn-d-${process.pid}-${Date.now()}`);
-    assert.equal(dirtyRes.status, 0, dirtyRes.stderr);
-    const dirtyCtx = JSON.parse(dirtyRes.stdout).hookSpecificOutput.additionalContext;
-    assert.match(dirtyCtx, /còn file chưa commit:/);
-    assert.ok(dirtyCtx.includes('scratch-dump.ndjson'), dirtyCtx);
-    assert.match(dirtyCtx, /Ngoài phạm vi:/);
+test('session-end: after a compaction or resume, the session\'s open plans are named to read again', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'se-start-'));
+  const plans = path.join(home, '.claude', 'plans', 'slug');
+  fs.mkdirSync(plans, { recursive: true });
+  const sid = `ses-${process.pid}-${Date.now()}`;
+  fs.writeFileSync(path.join(plans, 'open.md'), `---\nstatus: approved\nsession: ${sid}\n---\n`);
+  fs.writeFileSync(path.join(plans, 'old.md'), `---\nstatus: done\nsession: ${sid}\n---\n`);
+  const start = () => spawnSync(process.execPath, [path.join(HOOKS_DIR, 'session-end.cjs')], {
+    input: JSON.stringify({ hook_event_name: 'SessionStart', source: 'compact', session_id: sid }),
+    encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home } });
+  try {
+    const r = start();
+    assert.equal(r.status, 0);
+    assert.match(r.stdout, /open\.md/);
+    assert.doesNotMatch(r.stdout, /old\.md/, 'a done plan is not named');
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});
 
-    const cleanRes = runDone(cleanRepo, `sn-c-${process.pid}-${Date.now()}`);
-    assert.equal(cleanRes.status, 0, cleanRes.stderr);
-    const cleanCtx = JSON.parse(cleanRes.stdout).hookSpecificOutput.additionalContext;
-    assert.doesNotMatch(cleanCtx, /còn file chưa commit/);
+test('plan lint: Prerequisites and Done when lines carry their fields; done needs a result on every Done when line', () => {
+  const lint = require('../core/hooks/lib/artifact-lint.cjs');
+  const rb = require('../core/hooks/rules-budget.cjs');
+  const head = '---\nstatus: approved\nsession: s\n---\n';
+  const plan = (done, pre) => `${head}## Done when\n${done}\n## Prerequisites\n${pre}\n`;
+  const okDone = '- a · tầng: trang · ai kiểm: Claude (ảnh) → đạt: ảnh 1\n- b · tầng: số · ai kiểm: bạn (xem link)\n  → bạn ok: "ok"';
+  const okPre = '- login · kiểm: whoami → ok · sẵn: có';
+  assert.deepEqual(lint.lintPlan(plan(okDone, okPre)).filter((x) => /line/.test(x)), [], 'every field present, a wrapped line included');
+  assert.ok(lint.lintPlan(plan('- a · ai kiểm: Claude', okPre)).some((x) => /tầng: ai kiểm: on 1 Done when line/.test(x)));
+  assert.ok(lint.lintPlan(plan(okDone, '- login · kiểm: whoami')).some((x) => /kiểm: sẵn: on 1 Prerequisites line/.test(x)));
+  assert.deepEqual(lint.doneGap(plan(okDone, okPre)), []);
+  assert.equal(lint.doneGap(plan('- b · tầng: số · ai kiểm: bạn (xem)', okPre)).length, 1);
+  const file = path.join(os.homedir(), '.claude', 'plans', 'slug', 'p.md');
+  const open = plan('- b · tầng: số · ai kiểm: bạn (xem)', okPre);
+  assert.match(rb.doneProblem(file, open, open.replace('status: approved', 'status: done')), /cannot be done yet/);
+  assert.equal(rb.doneProblem(file, plan(okDone, okPre), plan(okDone, okPre).replace('status: approved', 'status: done')), null);
+  assert.equal(rb.doneProblem(file, open.replace('status: approved', 'status: done'), open.replace('status: approved', 'status: done')), null, 'already done: not judged again');
+});
 
-    const plainRes = runDone(plainDir, `sn-p-${process.pid}-${Date.now()}`);
-    assert.equal(plainRes.status, 0, plainRes.stderr);
-    const plainCtx = JSON.parse(plainRes.stdout).hookSpecificOutput.additionalContext;
-    assert.doesNotMatch(plainCtx, /còn file chưa commit/);
-  } finally {
-    fs.rmSync(home, { recursive: true, force: true });
-  }
+test('rules-budget gateAnswered: a plan approved in words after a closing text naming it counts; one never shown does not', () => {
+  const rb = require('../core/hooks/rules-budget.cjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-'));
+  const t = path.join(dir, 't.jsonl');
+  const rec = (type, content) => JSON.stringify({ type, message: { content } });
+  try {
+    fs.writeFileSync(t, [rec('user', 'làm đi'), rec('assistant', [{ type: 'text', text: '# Plan\n\nPlan: ~/.claude/plans/x/261212-a.md. Gõ "chạy".' }]), rec('user', 'chạy')].join('\n') + '\n');
+    assert.equal(rb.gateAnswered(t, '261212-a.md', 'chạy'), true);
+    assert.equal(rb.gateAnswered(t, '261212-b.md', 'chạy'), false, 'a gate naming another plan');
+    fs.writeFileSync(t, [rec('user', 'chạy'), rec('assistant', [{ type: 'text', text: 'Plan 261212-a.md đã viết.' }])].join('\n') + '\n');
+    assert.equal(rb.gateAnswered(t, '261212-a.md', 'chạy'), false, 'words before the gate approve nothing');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('worker-start-receipt followUpsIn: a follow-up dispatch a send starts gets its watch; ids of other output lines do not', () => {
+  const r = require('../core/hooks/worker-start-receipt.cjs');
+  assert.deepEqual(r.followUpsIn('ok delivery=queued dispatchId=ctx_aa11 taskId=t', ['ctx_bb22']), ['ctx_aa11']);
+  assert.deepEqual(r.followUpsIn('ok delivery=queued dispatchId=ctx_bb22', ['ctx_bb22']), [], 'the addressed worker itself');
+  assert.deepEqual(r.followUpsIn('delivery=reopened dispatchId=ctx_cc33', []), [], 'a reopened one is told to stop, not watched');
+  assert.deepEqual(r.followUpsIn('ok delivery=queued\nctx_dd44 running dispatchId=ctx_dd44', []), [], 'a worker-list chained after the send');
+  assert.match(r.watchLines(['ctx_aa11'], ' --environment mac')[0], /--dispatch ctx_aa11 --environment mac/);
+});
+
+test('ask-format-guard: a Windows plan path in the ask is a plan gate too', () => {
+  const { PLAN_PATH } = require('../core/hooks/ask-format-guard.cjs');
+  assert.ok(PLAN_PATH.test(JSON.stringify({ q: 'C:\\Users\\v\\.claude\\plans\\demo\\plan.md?' })));
+  assert.ok(PLAN_PATH.test(JSON.stringify({ q: '~/.claude/plans/demo/plan.md?' })));
+  assert.ok(!PLAN_PATH.test(JSON.stringify({ q: 'Nhãn A hay B?' })));
+});
+
+test('session-end: an empty session id names no plan', () => {
+  const se = require('../core/hooks/session-end.cjs');
+  assert.deepEqual(se.sessionPlans(''), []);
 });

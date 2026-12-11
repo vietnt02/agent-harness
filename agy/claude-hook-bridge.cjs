@@ -17,7 +17,7 @@
  *   output read from the transcript; a fixture replay's verdict is told on the next command.
  * - Stop (not a worker, which reports through worker_done): the registry's Stop hooks; a block sends the turn back once (continuationActive is
  *   stop_hook_active).
- * - PreInvocation: queued context, the secret-mention reminder on a new user message, the sub-repo
+ * - PreInvocation: Agy's copies of the shared rules refreshed from their source, queued context, the secret-mention reminder on a new user message, the sub-repo
  *   reset after a compaction, and the Orca restart nudge once this session started a worker.
  * Fails open on any unexpected error.
  */
@@ -391,6 +391,10 @@ function drainEphemeral(payload, state) {
 
 
 function handlePreInvocation(payload) {
+  // Agy's copies of the shared rules follow their source in this checkout (install.cjs syncAgyRules).
+  if (!process.env.BRIDGE_FIXTURE) {
+    try { require(path.join(__dirname, '..', 'install.cjs')).syncAgyRules(path.join(__dirname, '..'), HOME); } catch (_) { /* fail open */ }
+  }
   if (isDispatchedWorker(payload)) {
     // A worker gets only what its own tool calls queued (the heavy reminder, step 5c), none of the
     // session's workflow reminders.
@@ -757,8 +761,13 @@ function claudeTranscript(payload) {
     const file = path.join(dir, 'transcript.jsonl');
     const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`;
     fs.writeFileSync(tmp, agyRecordsToClaudeLines(records).join('\n') + '\n');
-    fs.renameSync(tmp, file);
-    return file;
+    // Windows refuses a rename over a file another hook holds open (EPERM, EBUSY): retried briefly; the
+    // temp file never stays.
+    for (let i = 0; i < 5; i++) {
+      try { fs.renameSync(tmp, file); return file; } catch (_) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50); }
+    }
+    try { fs.rmSync(tmp, { force: true }); } catch (_) {}
+    return fs.existsSync(file) ? file : '';
   } catch (_) {}
   return '';
 }
@@ -797,6 +806,9 @@ function claudeCall(payload) {
   } else if (claudeTool === 'Grep' || claudeTool === 'Glob') {
     // agy's grep_search prints the matching lines: Claude's Grep in output_mode content.
     input = { pattern: String(args.Query || args.Pattern || ''), path: filePath, ...(claudeTool === 'Grep' ? { output_mode: 'content' } : {}) };
+    // grep_search's Includes narrow the files it reads, as Grep's glob does.
+    const includes = Array.isArray(args.Includes) ? args.Includes.filter((x) => typeof x === 'string' && x) : [];
+    if (claudeTool === 'Grep' && includes.length) input.glob = includes.join(',');
   } else if (claudeTool === 'Write') {
     const content = String(args.Content ?? args.CodeContent ?? '');
     const append = Boolean(args.Append) && filePath && fs.existsSync(filePath);
@@ -952,7 +964,8 @@ async function handleStop(payload) {
   for (let i = tail.length - 1; i >= 0; i--) if (tail[i].type === 'USER_INPUT') { userIdx = typeof tail[i].step_index === 'number' ? tail[i].step_index : -1; break; }
   const state = loadState(payload);
   const again = typeof payload.continuationActive !== 'boolean' && userIdx >= 0 && state.lastStopBlockUserIdx === userIdx;
-  const input = { ...hookBase(payload, 'Stop'), stop_hook_active: payload.continuationActive === true || again, last_assistant_message: reply };
+  // source_transcript_path: agy's own transcript, which session-end names for the kaizen summary.
+  const input = { ...hookBase(payload, 'Stop'), stop_hook_active: payload.continuationActive === true || again, last_assistant_message: reply, source_transcript_path: transcriptFile(payload) };
   const { blocks } = await runEvent('Stop', '', input);
   if (blocks.length) {
     if (userIdx >= 0) saveState(payload, { ...state, lastStopBlockUserIdx: userIdx });

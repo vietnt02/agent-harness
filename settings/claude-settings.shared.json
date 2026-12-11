@@ -2,15 +2,6 @@
   "hooks": {
     "PostToolUse": [
       {
-        "matcher": "Bash|Edit|Write|MultiEdit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "\"{NODE}\" \"{HOME}/.claude/hooks/session-notes.cjs\""
-          }
-        ]
-      },
-      {
         "matcher": "Bash",
         "hooks": [
           {
@@ -158,23 +149,16 @@
         ]
       }
     ],
-    "SessionStart": [
-      {
-        "matcher": "*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "\"{NODE}\" \"{HOME}/.claude/hooks/session-notes.cjs\""
-          }
-        ]
-      }
-    ],
     "Stop": [
       {
         "hooks": [
           {
             "type": "command",
             "command": "\"{NODE}\" \"{HOME}/.claude/hooks/turn-guard.cjs\""
+          },
+          {
+            "type": "command",
+            "command": "\"{NODE}\" \"{HOME}/.claude/hooks/session-end.cjs\""
           }
         ]
       },
@@ -202,11 +186,18 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"{NODE}\" \"{HOME}/.claude/hooks/session-notes.cjs\""
-          },
+            "command": "\"{NODE}\" \"{HOME}/.claude/hooks/orca-restart-nudge.cjs\""
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "compact|resume",
+        "hooks": [
           {
             "type": "command",
-            "command": "\"{NODE}\" \"{HOME}/.claude/hooks/orca-restart-nudge.cjs\""
+            "command": "\"{NODE}\" \"{HOME}/.claude/hooks/session-end.cjs\""
           }
         ]
       }
