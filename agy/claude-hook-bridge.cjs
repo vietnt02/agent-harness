@@ -11,7 +11,7 @@
  * decision: block, additionalContext) into agy's answer. No guard logic lives here.
  * - PreToolUse: every registry hook matching the tool; a block denies the call, context is said at the
  *   next PreInvocation. agy-only: the 24,000-byte cap of ~/.gemini/config/AGENTS.md, and the umbrella's
- *   sub-repo rules (alomix-workspace's project hook `nap-context-repo-con`, whose AGENTS.md content is
+ *   sub-repo rules (the umbrella workspace's project hook `nap-context-repo-con`, whose AGENTS.md content is
  *   injected, since agy cannot run a Claude project hook).
  * - PostToolUse: the registry's PostToolUse (PostToolUseFailure on an error) hooks, with the command's
  *   output read from the transcript; a fixture replay's verdict is told on the next command.
@@ -545,7 +545,7 @@ function recordShape(payload) {
 }
 
 
-// The umbrella's sub-repo rules for agy (step taken from alomix-workspace's project hook).
+// The umbrella's sub-repo rules for agy (step taken from the umbrella workspace's project hook).
 function napContext(payload, call) {
   const { claudeTool, args, cwd } = call;
   const filePath = String(args.Path || args.AbsolutePath || args.TargetFile || args.SearchPath || args.SearchDirectory || '');
@@ -913,7 +913,7 @@ async function handlePreToolUse(payload) {
     write({ decision: 'deny', reason: blocks.join('\n\n').replace(/\brun_in_background(?::\s*true)?\b/g, 'WaitMsBeforeAsync: 500 (background)') });
     return;
   }
-  // The umbrella's sub-repo rules: a project hook of alomix-workspace, which agy cannot run as Claude does.
+  // The umbrella's sub-repo rules: a project hook of the umbrella workspace, which agy cannot run as Claude does.
   if (!isDispatchedWorker(payload)) napContext(payload, call);
 }
 
