@@ -469,57 +469,82 @@ if (NAP && fs.existsSync(NAP)) {
   }
 }
 
-// Part A.2: PostToolUse reads real command output from transcript_full.jsonl and passes payload.error as PostToolUseFailure.
+// Part A.2: PostToolUse reads the command output from transcript_full.jsonl as agy writes it: a step's tool
+// calls on one PLANNER_RESPONSE, then their results as the next GENERIC records in call order (their
+// step_index past the call's), and passes payload.error as PostToolUseFailure.
+const agyStep = (transcript, step, calls, results) => {
+  const lines = [{ step_index: step, source: 'MODEL', type: 'PLANNER_RESPONSE', status: 'DONE', content: '', tool_calls: calls }];
+  results.forEach((content, i) => lines.push({ step_index: step + 1 + i, source: 'MODEL', type: 'GENERIC', status: 'DONE', content }));
+  fs.appendFileSync(transcript, lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
+};
+const ran = (out, code = 1) => `Created At: 2026-12-10T14:00:00+07:00\nCompleted At: 2026-12-10T14:00:01+07:00\nCommand exited with code ${code}.\n\nCommand output:\n${out}\n`;
+const RELEASE = 'orca orchestration worker-release --dispatch ctx_aabbccddeeff';
+const RUNNING = 'Dispatch ctx_aabbccddeeff is running; only a settled worker can release';
 {
   const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
   const fakeHome = fs.mkdtempSync(path.join(root, 'home-'));
   const convo = conversation('cli', false);
-  fs.appendFileSync(convo.transcript, JSON.stringify({
-    step_index: 7, source: 'MODEL', type: 'GENERIC', status: 'DONE',
-    content: 'Created At: 2026-12-10T14:00:00+07:00\nCompleted At: 2026-12-10T14:00:01+07:00\nCommand exited with code 1.\n\nCommand output:\nDispatch ctx_aabbccddeeff is running; only a settled worker can release\n',
-  }) + '\n');
+  agyStep(convo.transcript, 7, [{ name: 'write_file', args: { TargetFile: path.join(ws, 'note.md'), Content: 'x' } },
+    { name: 'run_command', args: { CommandLine: RELEASE, Cwd: ws } }], ['Created file.', ran(RUNNING)]);
   const post = bridgeFull(payload('cli', convo,
-    { id: 'toolu_07', name: 'run_command', args: { CommandLine: 'orca orchestration worker-release --dispatch ctx_aabbccddeeff', Cwd: ws } },
+    { id: 'toolu_07', name: 'run_command', args: { CommandLine: RELEASE, Cwd: ws } },
     { stepIdx: 7 }), tmp, 'PostToolUse', { HOME: fakeHome, USERPROFILE: fakeHome });
   const pre = bridgeFull(payload('cli', convo, undefined), tmp, 'PreInvocation', { HOME: fakeHome, USERPROFILE: fakeHome });
   const { text, hasDeprecated } = readSystemMessages(pre);
   const ok = post.decision === 'allow' && !hasDeprecated && /worktree-after-release/.test(text) && /chưa release/.test(text);
-  report(ok, 'PostToolUse: worktree-after-release reads step output from transcript_full.jsonl',
+  report(ok, 'PostToolUse: worktree-after-release reads the output of the second call of a step from transcript_full.jsonl',
     ok ? '' : `hasDeprecated=${hasDeprecated}, text=${text.slice(0, 160)}`);
 }
 {
   const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
   const fakeHome = fs.mkdtempSync(path.join(root, 'home-'));
   const convo = conversation('cli', false);
-  fs.appendFileSync(convo.transcript, JSON.stringify({
-    step_index: 9, source: 'MODEL', type: 'GENERIC', status: 'DONE',
-    content: 'Created At: 2026-12-10T14:00:00+07:00\nCompleted At: 2026-12-10T14:00:01+07:00\nCommand exited with code 1.\n\nCommand output:\n{"ok":false,"error":{"code":"selector_not_found","message":"worktree not registered"}}\n',
-  }) + '\n');
+  const START = 'orca orchestration worker-start --agent claude --model opus --spec "x"';
+  agyStep(convo.transcript, 9, [{ name: 'run_command', args: { CommandLine: START, Cwd: ws } }],
+    [ran('{"ok":false,"error":{"code":"selector_not_found","message":"worktree not registered"}}')]);
   const post = bridgeFull(payload('cli', convo,
-    { id: 'toolu_09', name: 'run_command', args: { CommandLine: 'orca orchestration worker-start --agent claude --model opus --spec "x"', Cwd: ws } },
+    { id: 'toolu_09', name: 'run_command', args: { CommandLine: START, Cwd: ws } },
     { stepIdx: 9, error: 'Command exited with code 1' }), tmp, 'PostToolUse', { HOME: fakeHome, USERPROFILE: fakeHome });
   const pre = bridgeFull(payload('cli', convo, undefined), tmp, 'PreInvocation', { HOME: fakeHome, USERPROFILE: fakeHome });
   const { text, hasDeprecated } = readSystemMessages(pre);
   const ok = post.decision === 'allow' && !hasDeprecated && /worker-start-receipt/.test(text) && /selector_not_found/.test(text);
-  report(ok, 'PostToolUse: worker-start-receipt gets PostToolUseFailure with payload.error + transcript output',
+  report(ok, 'PostToolUse: worker-start-receipt gets PostToolUseFailure with payload.error + transcript output (stepIdx of the call)',
     ok ? '' : `hasDeprecated=${hasDeprecated}, text=${text.slice(0, 160)}`);
 }
-// F5: PostToolUse with stepIdx missing from transcript must NOT fall back to an older GENERIC step output.
+// agy runs PostToolUse before it writes the result: the result lands ~400 ms later and is still read.
 {
   const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
   const fakeHome = fs.mkdtempSync(path.join(root, 'home-'));
   const convo = conversation('cli', false);
-  fs.appendFileSync(convo.transcript, JSON.stringify({
-    step_index: 5, source: 'MODEL', type: 'GENERIC', status: 'DONE',
-    content: 'Created At: 2026-12-10T14:00:00+07:00\nCompleted At: 2026-12-10T14:00:01+07:00\nCommand exited with code 1.\n\nCommand output:\nDispatch ctx_aabbccddeeff is running; only a settled worker can release\n',
-  }) + '\n');
+  const START = 'orca orchestration worker-start --agent claude --model opus --spec "late"';
+  agyStep(convo.transcript, 11, [{ name: 'run_command', args: { CommandLine: START, Cwd: ws } }], []);
+  const late = JSON.stringify({ step_index: 12, source: 'MODEL', type: 'GENERIC', status: 'DONE',
+    content: ran('{"ok":false,"error":{"code":"selector_not_found","message":"written late"}}') }) + '\n';
+  const writer = require('child_process').spawn(process.execPath,
+    ['-e', 'setTimeout(() => require("fs").appendFileSync(process.argv[1], process.argv[2]), 400)', convo.transcript, late], { stdio: 'ignore' });
   const post = bridgeFull(payload('cli', convo,
-    { id: 'toolu_09', name: 'run_command', args: { CommandLine: 'orca orchestration worker-release --dispatch ctx_aabbccddeeff', Cwd: ws } },
+    { id: 'toolu_11', name: 'run_command', args: { CommandLine: START, Cwd: ws } },
+    { stepIdx: 11, error: 'Command exited with code 1' }), tmp, 'PostToolUse', { HOME: fakeHome, USERPROFILE: fakeHome });
+  try { writer.kill(); } catch (_) { /* already done */ }
+  const pre = bridgeFull(payload('cli', convo, undefined), tmp, 'PreInvocation', { HOME: fakeHome, USERPROFILE: fakeHome });
+  const { text } = readSystemMessages(pre);
+  const ok = post.decision === 'allow' && /written late/.test(text);
+  report(ok, 'PostToolUse: a result agy writes after the hook started is read on a later try', ok ? '' : `text=${text.slice(0, 160)}`);
+}
+// F5: the same command run again, its result not written yet: the older step's output is never read.
+{
+  const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
+  const fakeHome = fs.mkdtempSync(path.join(root, 'home-'));
+  const convo = conversation('cli', false);
+  agyStep(convo.transcript, 3, [{ name: 'run_command', args: { CommandLine: RELEASE, Cwd: ws } }], [ran(RUNNING)]);
+  agyStep(convo.transcript, 9, [{ name: 'run_command', args: { CommandLine: RELEASE, Cwd: ws } }], []);
+  const post = bridgeFull(payload('cli', convo,
+    { id: 'toolu_09', name: 'run_command', args: { CommandLine: RELEASE, Cwd: ws } },
     { stepIdx: 9 }), tmp, 'PostToolUse', { HOME: fakeHome, USERPROFILE: fakeHome });
   const pre = bridgeFull(payload('cli', convo, undefined), tmp, 'PreInvocation', { HOME: fakeHome, USERPROFILE: fakeHome });
   const { text } = readSystemMessages(pre);
   const ok = post.decision === 'allow' && !/chưa release/.test(text);
-  report(ok, 'PostToolUse (F5): missing stepIdx does not read stale GENERIC output from an earlier step',
+  report(ok, 'PostToolUse (F5): a rerun whose result is not written yet does not read the older step output',
     ok ? '' : `text=${text.slice(0, 160)}`);
 }
 
