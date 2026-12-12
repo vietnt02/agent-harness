@@ -378,3 +378,78 @@ test('pstack map: every row has a status; a playbook or skill the plugin adds, o
     assert.match(cli.stderr, /no pstack@cursor-plugins in .*empty-config/);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+test('fieldValue: a label alone on its line takes the bullet or indented block under it; a blank, a heading or another label is empty', () => {
+  assert.equal(lint.fieldValue('Lệnh test của repo: node --test', 'Lệnh test của repo'), 'node --test');
+  assert.equal(lint.fieldValue('Lệnh test của repo:\n- Chỉ chạy lại test mới\n- `python -m unittest a`\n\nDocs: x', 'Lệnh test của repo'),
+    '- Chỉ chạy lại test mới\n- `python -m unittest a`');
+  assert.equal(lint.fieldValue('**Lệnh test của repo:**\r\n\r\n    uv run pytest tests/a.py\r\n', 'Lệnh test của repo'), 'uv run pytest tests/a.py', 'bold label, CRLF, blank line, indented block');
+  assert.equal(lint.fieldValue('Lệnh test của repo:\n\n## Nghiệm thu\n- a', 'Lệnh test của repo'), '', 'a heading after it: empty');
+  assert.equal(lint.fieldValue('Lệnh test của repo:\nDocs của repo phải đọc: README.md', 'Lệnh test của repo'), '', 'another label after it: empty');
+  assert.equal(lint.fieldValue('Lệnh test của repo:\nchữ thường không thụt lề', 'Lệnh test của repo'), '', 'plain prose under it is no value');
+  assert.deepEqual(lint.lintSpec('Lệnh test của repo:\n- node --test\nDocs của repo phải đọc: README.md\nMâu thuẫn:\n- không'), []);
+});
+
+test('turn-guard: link targets and URIs of any scheme are no English prose; a link keeps its label', () => {
+  const { isEnglishReply } = require('../core/hooks/turn-guard.cjs');
+  const p = (n) => `file:///Users/someone/Library/CloudStorage/OneDrive-Personal/Workspace/Projects/studio/Instagram/_thu/benchmark-veo-vs-omni/clip-${n}/render-final.mp4`;
+  const links = [1, 2, 3, 4, 5, 6].map((n) => `- [clip-${n}](${p(n)})`).join('\n');
+  assert.equal(isEnglishReply(`Thư mục chứa toàn bộ data tạo 6 video nằm tại đây:\n${links}`), false, 'Vietnamese reply with long file links');
+  assert.equal(isEnglishReply(`Thư mục chứa data:\n${[1, 2, 3].map(p).join('\n')}`), false, 'bare file URIs');
+  const english = 'I finished updating the configuration files and verified that every test in the repository passes cleanly without any errors or warnings, so the branch is ready.';
+  assert.equal(isEnglishReply(`${english}\n${links}`), true, 'English reply with file links');
+  assert.equal(isEnglishReply(english), true);
+});
+
+test('agy bridge: its transcript copy holds each tool call and result, so a read_file and an answered ask_question count', () => {
+  const { agyRecordsToClaudeObjects } = require('../agy/claude-hook-bridge.cjs');
+  const { latestHuman } = require('../core/hooks/tier-c-guard.cjs');
+  const skill = '/Users/someone/.claude/plugins/cache/cursor-plugins/pstack/0.15.51/skills/principle-fix-root-causes/SKILL.md';
+  const win = 'C:\\Users\\someone\\.claude\\plugins\\cache\\cursor-plugins\\pstack\\0.15.51\\skills\\poteto-mode\\playbooks\\bug-fix.md';
+  // Shapes from agy's transcript_full.jsonl: one PLANNER_RESPONSE with k tool calls, then k GENERIC results in call order.
+  const recs = [
+    { type: 'USER_INPUT', step_index: 0, content: '<USER_REQUEST>sửa lỗi a.py</USER_REQUEST>' },
+    { type: 'PLANNER_RESPONSE', step_index: 1, content: '', tool_calls: [
+      { name: 'read_file', args: { Path: `"${skill}"` } },
+      { name: 'read_file', args: { Path: win } },
+      { name: 'run_command', args: { CommandLine: 'git status --short', WaitMsBeforeAsync: 8000 } }] },
+    { type: 'GENERIC', step_index: 2, content: 'Showing lines 1-10 of 10' },
+    { type: 'GENERIC', step_index: 3, content: 'Showing lines 1-20 of 20' },
+    { type: 'GENERIC', step_index: 4, content: 'Command exited with code 0.\n\nCommand output:\n M a.py\n' },
+    { type: 'PLANNER_RESPONSE', step_index: 5, content: 'Plan đã sẵn.', tool_calls: [{ name: 'ask_question', args: { questions: [{ question: 'Chạy?', options: ['Chạy', 'Dừng'] }] } }] },
+    { type: 'GENERIC', step_index: 6, content: 'A1: Chạy' },
+  ];
+  const objs = agyRecordsToClaudeObjects(recs, '/work');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'art-agyt-'));
+  try {
+    const t = path.join(home, 't.jsonl');
+    fs.writeFileSync(t, objs.map((o) => JSON.stringify(o)).join('\n') + '\n');
+    assert.deepEqual(lint.unreadMethod(['principle-fix-root-causes', 'bug-fix', 'principle-attack-the-premise'], t), ['principle-attack-the-premise'],
+      'read_file (quoted path, Windows path) counts as a Read; an unread one still shows');
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+  const bash = objs.flatMap((o) => (Array.isArray(o.message.content) ? o.message.content : [])).find((b) => b.type === 'tool_use' && b.name === 'Bash');
+  assert.equal(bash.input.command, 'git status --short');
+  const result = objs.find((o) => o.message.content?.[0]?.tool_use_id === bash.id);
+  assert.match(result.message.content[0].content, /M a\.py/, 'its result is paired with its call');
+  const h = latestHuman(objs);
+  assert.equal(h.prompt, 'sửa lỗi a.py');
+  assert.equal(h.askAnswered, true, 'an answered ask_question after the prompt counts, as on Claude');
+  assert.equal(latestHuman(agyRecordsToClaudeObjects(recs.slice(0, 6), '/work')).askAnswered, false, 'an ask not answered yet does not');
+});
+
+test('agy bridge: a command output is the GENERIC record in its call position after the step that ran it, never an older step', () => {
+  const { stepResult } = require('../agy/claude-hook-bridge.cjs');
+  const cmd = 'orca orchestration worker-start --task-title "w2" --agent antigravity --spec-file "s.md"';
+  const step = (i, calls) => ({ type: 'PLANNER_RESPONSE', step_index: i, content: '', tool_calls: calls });
+  const gen = (i, content) => ({ type: 'GENERIC', step_index: i, content });
+  const run = { name: 'run_command', args: { CommandLine: cmd, WaitMsBeforeAsync: 8000 } };
+  const recs = [step(143, [{ name: 'write_file', args: { TargetFile: 's.md', Content: 'x' } }, run]), gen(144, 'Created file.'),
+    gen(145, 'Command exited with code 0.\n\nCommand output:\nWorker ctx_fe53aaad7718 [ready] for task_1\n')];
+  assert.match(stepResult(recs, cmd, 143), /ctx_fe53aaad7718/, 'agy sends the step of the call');
+  assert.match(stepResult(recs, cmd, 145), /ctx_fe53aaad7718/, 'agy sends the step of the result');
+  assert.match(stepResult(recs, cmd, undefined), /ctx_fe53aaad7718/, 'no step sent');
+  assert.equal(stepResult(recs.slice(0, 2), cmd, 143), null, 'its result not written yet');
+  const again = [...recs, step(150, [run])];
+  assert.equal(stepResult(again, cmd, 150), null, 'the same command run again: the older output is no answer');
+  assert.equal(stepResult(recs, 'git status', 143), null, 'another command');
+});

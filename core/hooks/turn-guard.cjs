@@ -31,12 +31,15 @@ const BYPASS_NOTE =
 const VI_LETTERS = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/gi;
 
 // True when the visible prose of `text` is long enough to judge and carries almost no
-// Vietnamese letters. Code, inline code and URLs are ignored: they are English anyway.
+// Vietnamese letters. Code, inline code, link targets and URIs of any scheme (`file:///…`) are ignored:
+// a long path is no English prose; a link keeps its label.
 function isEnglishReply(text) {
   const prose = String(text || '')
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/`[^`]*`/g, ' ')
-    .replace(/https?:\/\/\S+/g, ' ');
+    .replace(/\[([^\]\n]*)\]\([^)\n]*\)/g, '$1')
+    .replace(/<[a-z][a-z0-9+.-]*:[^>\s]*>/gi, ' ')
+    .replace(/\b[a-z][a-z0-9+.-]*:\/\/\S+/gi, ' ');
   const letters = (prose.match(/\p{L}/gu) || []).length;
   if (letters < 120) return false;
   return (prose.match(VI_LETTERS) || []).length / letters < 0.02;

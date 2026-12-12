@@ -120,24 +120,44 @@ function isJsonlTranscript(file) {
   return Boolean(file && !file.endsWith('.db') && fs.existsSync(file));
 }
 
-// Convert agy JSONL records into Claude-format records so shared hook checkers (`shownToUser`,
-// `prodWriteAllowed`, `gateGap`, `verdict`) read them directly without touching `thinking`.
-function agyRecordsToClaudeObjects(records) {
+// What Claude Code writes in the tool result of an answered AskUserQuestion; agy writes only `A1: …`.
+const ASK_ANSWERED = 'User has answered your questions: ';
+
+// Convert agy JSONL records into Claude-format records, so the shared hooks read agy's session as a
+// Claude transcript: the user's words, the replies, each tool call as `tool_use` and its result as
+// `tool_result` (what was read, run or answered). agy writes a step's k tool calls on one
+// PLANNER_RESPONSE, then their results as the next k GENERIC records, in call order. `thinking` is never copied.
+function agyRecordsToClaudeObjects(records, cwd = process.cwd()) {
   const out = [];
+  let pending = [];
   for (const r of records) {
     if (r?.type === 'USER_INPUT' && typeof r.content === 'string') {
+      pending = [];
       const rec = { type: 'user', message: { content: stripUserRequest(r.content) } };
       if (r.created_at || r.timestamp) rec.timestamp = r.created_at || r.timestamp;
       out.push(rec);
-    } else if (r?.type === 'PLANNER_RESPONSE' && typeof r.content === 'string') {
-      out.push({ type: 'assistant', message: { content: [{ type: 'text', text: r.content }] } });
+    } else if (r?.type === 'PLANNER_RESPONSE') {
+      const calls = Array.isArray(r.tool_calls) ? r.tool_calls.filter((t) => t && typeof t.name === 'string') : [];
+      const content = [];
+      if (typeof r.content === 'string' && (r.content || !calls.length)) content.push({ type: 'text', text: r.content });
+      pending = calls.map((t, i) => {
+        const call = mapToolCall(t, cwd, false);
+        const id = `agy_${r.step_index ?? out.length}_${i}`;
+        content.push({ type: 'tool_use', id, name: call.claudeTool || call.agyTool, input: call.claudeTool ? call.input : call.args });
+        return { id, ask: call.claudeTool === 'AskUserQuestion' };
+      });
+      if (content.length) out.push({ type: 'assistant', message: { content } });
+    } else if (r?.type === 'GENERIC' && pending.length && typeof r.content === 'string') {
+      const { id, ask } = pending.shift();
+      const text = ask ? ASK_ANSWERED + r.content : r.content;
+      out.push({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: text }] } });
     }
   }
   return out;
 }
 
-function agyRecordsToClaudeLines(records) {
-  return agyRecordsToClaudeObjects(records).map((o) => JSON.stringify(o));
+function agyRecordsToClaudeLines(records, cwd) {
+  return agyRecordsToClaudeObjects(records, cwd).map((o) => JSON.stringify(o));
 }
 
 
@@ -159,31 +179,41 @@ function capBytesByLine(text, maxBytes = 24000) {
   return `${kept.join('\n')}\n[truncated at 24,000 bytes]`;
 }
 
-function readStepOutput(payload) {
+// The GENERIC record holding the result of `command`: the latest PLANNER_RESPONSE whose tool calls run
+// it (at or before `stepIdx` when agy sends one), then the GENERIC record in that call's position after
+// it. Its result written or not yet, never an older step's: that step's result is no answer for this run.
+function stepResult(records, command, stepIdx) {
+  for (let i = records.length - 1; i >= 0; i--) {
+    const r = records[i];
+    if (r.type !== 'PLANNER_RESPONSE' || !Array.isArray(r.tool_calls)) continue;
+    if (typeof stepIdx === 'number' && typeof r.step_index === 'number' && r.step_index > stepIdx) continue;
+    const pos = r.tool_calls.findIndex((t) => t?.name === 'run_command' && String(normalizeArgs(t.args).CommandLine || '') === command);
+    if (pos < 0) continue;
+    let seen = 0;
+    for (let j = i + 1; j < records.length; j++) {
+      if (records[j].type === 'PLANNER_RESPONSE' || records[j].type === 'USER_INPUT') break;
+      if (records[j].type !== 'GENERIC') continue;
+      if (seen++ === pos) return typeof records[j].content === 'string' ? records[j].content : null;
+    }
+    return null;
+  }
+  return null;
+}
+
+// A command's output, read from agy's transcript (agy's PostToolUse payload carries none). agy may run
+// the hook before it writes the result: read again for up to ~1 s.
+function readStepOutput(payload, command) {
   try {
     const tf = transcriptFile(payload);
     if (isJsonlTranscript(tf)) {
-      const tail = readJsonLines(tf, 512 * 1024, false);
-      let rec = null;
-      if (typeof payload.stepIdx === 'number') {
-        for (let i = tail.length - 1; i >= 0; i--) {
-          if (tail[i].type === 'GENERIC' && tail[i].step_index === payload.stepIdx && typeof tail[i].content === 'string') {
-            rec = tail[i];
-            break;
-          }
+      for (let attempt = 0; attempt < 6; attempt++) {
+        if (attempt) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
+        const content = stepResult(readJsonLines(tf, 512 * 1024, false), command, payload.stepIdx);
+        if (content !== null) {
+          const marker = 'Command output:\n';
+          const idx = content.indexOf(marker);
+          return idx >= 0 ? content.slice(idx + marker.length) : content;
         }
-      } else {
-        for (let i = tail.length - 1; i >= 0; i--) {
-          if (tail[i].type === 'GENERIC' && typeof tail[i].content === 'string' && tail[i].content.includes('Command exited')) {
-            rec = tail[i];
-            break;
-          }
-        }
-      }
-      if (rec) {
-        const marker = 'Command output:\n';
-        const idx = rec.content.indexOf(marker);
-        return idx >= 0 ? rec.content.slice(idx + marker.length) : rec.content;
       }
     }
   } catch (_) {}
@@ -760,7 +790,7 @@ function claudeTranscript(payload) {
     // Written whole (temp, rename): two tool calls at once, or a hook reading it, never see half a file.
     const file = path.join(dir, 'transcript.jsonl');
     const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`;
-    fs.writeFileSync(tmp, agyRecordsToClaudeLines(records).join('\n') + '\n');
+    fs.writeFileSync(tmp, agyRecordsToClaudeLines(records, sessionCwd(payload)).join('\n') + '\n');
     // Windows refuses a rename over a file another hook holds open (EPERM, EBUSY): retried briefly; the
     // temp file never stays.
     for (let i = 0; i < 5; i++) {
@@ -784,12 +814,18 @@ function hookBase(payload, event, cwd) {
 
 // agy's tool call as Claude Code's: the tool name and the input its hooks read.
 function claudeCall(payload) {
-  const toolCall = payload.toolCall || {};
+  return mapToolCall(payload.toolCall || {}, sessionCwd(payload), true);
+}
+
+// One agy tool call (`{ name, args }`) as Claude's tool name and input, for a call being made (`live`)
+// and for one read back from agy's transcript. Only a live append reads the file it writes to.
+function mapToolCall(toolCall, defaultCwd, live) {
   const agyTool = toolCall.name || '';
   const args = normalizeArgs(toolCall.args);
   let claudeTool = TOOL_MAP[agyTool] || '';
-  const cwd = args.Cwd || sessionCwd(payload);
-  const rawPath = args.Path || args.AbsolutePath || args.TargetFile || args.SearchPath || args.SearchDirectory || '';
+  const cwd = args.Cwd || defaultCwd;
+  // A transcript may keep a path inside its own quotes (`"\"/Users/…/SKILL.md\""`).
+  const rawPath = String(args.Path || args.AbsolutePath || args.TargetFile || args.SearchPath || args.SearchDirectory || '').replace(/^"([\s\S]*)"$/, '$1');
   const filePath = rawPath ? path.resolve(cwd, expandHome(String(rawPath))) : '';
   let input = {};
   if (claudeTool === 'Bash') {
@@ -811,7 +847,7 @@ function claudeCall(payload) {
     if (claudeTool === 'Grep' && includes.length) input.glob = includes.join(',');
   } else if (claudeTool === 'Write') {
     const content = String(args.Content ?? args.CodeContent ?? '');
-    const append = Boolean(args.Append) && filePath && fs.existsSync(filePath);
+    const append = live && Boolean(args.Append) && filePath && fs.existsSync(filePath);
     input = { file_path: filePath, content: append ? fs.readFileSync(filePath, 'utf8') + content : content };
   } else if (claudeTool === 'Edit') {
     const replaceAll = agyTool === 'edit_file' || Boolean(args.AllowMultiple);
@@ -921,7 +957,7 @@ async function handlePostToolUse(payload) {
   const call = claudeCall(payload);
   const errText = payload.error ? String(payload.error) : '';
   if (call.claudeTool) {
-    const stdout = call.claudeTool === 'Bash' ? readStepOutput(payload) : String(payload.toolOutput || payload.output || '');
+    const stdout = call.claudeTool === 'Bash' ? readStepOutput(payload, call.input.command) : String(payload.toolOutput || payload.output || '');
     const event = errText ? 'PostToolUseFailure' : 'PostToolUse';
     const input = {
       ...hookBase(payload, event, call.cwd),
@@ -972,6 +1008,10 @@ async function handleStop(payload) {
     write({ decision: 'continue', reason: blocks.join(' Also: ') });
   }
 }
+
+// Required by a test: the transcript translation and the step reader, no stdin read.
+module.exports = { agyRecordsToClaudeObjects, stepResult };
+if (require.main !== module) return;
 
 let rawInput = '';
 process.stdin.on('data', (chunk) => { rawInput += chunk; });
