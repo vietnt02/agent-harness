@@ -8,7 +8,7 @@ when it applies a file. A row at 2 means that stage is redesigned, not given ano
 | `turn-guard` (report fields) | 3 |
 | report `Ngoài phạm vi:` (known defect left) | 2 |
 | plan `## Method` (`Vấn đề:`, premise, root in another component) | 1 |
-| spec `Lệnh test của repo:` | 1 |
+| spec `Lệnh test của repo:` (and a value on the lines under the label) | 2 |
 | spec `Mâu thuẫn:` (repo docs against the design) | 1 |
 | `ntv-kaizen` step 2 (what counts as an incident) | 1 |
 | `watch-guard` (Monitor read as a foreground poll) | 1 |
@@ -35,3 +35,6 @@ when it applies a file. A row at 2 means that stage is redesigned, not given ano
 | agy bridge (fixtures run inside an agy worker) | 1 |
 | build § 1 (who builds a single track) | 1 |
 | `tier-c-guard` (a force push passed under a plan that did not name it) | 1 |
+| `turn-guard` (language: a link target counted as English prose) | 1 |
+| agy bridge (transcript copy dropped tool calls and results) | 3 |
+| agy bridge (command output looked up by step index) | 2 |
