@@ -35,3 +35,7 @@ when it applies a file. A row at 2 means that stage is redesigned, not given ano
 | agy bridge (fixtures run inside an agy worker) | 1 |
 | build § 1 (who builds a single track) | 1 |
 | `tier-c-guard` (a force push passed under a plan that did not name it) | 1 |
+| `turn-guard` (language: a link target counted as English prose) | 1 |
+| agy bridge (transcript copy dropped tool calls and results) | 3 |
+| agy bridge (command output looked up by step index) | 2 |
+| `artifact-lint` `fieldValue` (a value on the lines under the label) | 1 |
