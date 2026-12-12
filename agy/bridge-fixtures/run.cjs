@@ -511,6 +511,26 @@ const RUNNING = 'Dispatch ctx_aabbccddeeff is running; only a settled worker can
   report(ok, 'PostToolUse: worker-start-receipt gets PostToolUseFailure with payload.error + transcript output (stepIdx of the call)',
     ok ? '' : `hasDeprecated=${hasDeprecated}, text=${text.slice(0, 160)}`);
 }
+// agy runs PostToolUse before it writes the result: the result lands ~400 ms later and is still read.
+{
+  const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
+  const fakeHome = fs.mkdtempSync(path.join(root, 'home-'));
+  const convo = conversation('cli', false);
+  const START = 'orca orchestration worker-start --agent claude --model opus --spec "late"';
+  agyStep(convo.transcript, 11, [{ name: 'run_command', args: { CommandLine: START, Cwd: ws } }], []);
+  const late = JSON.stringify({ step_index: 12, source: 'MODEL', type: 'GENERIC', status: 'DONE',
+    content: ran('{"ok":false,"error":{"code":"selector_not_found","message":"written late"}}') }) + '\n';
+  const writer = require('child_process').spawn(process.execPath,
+    ['-e', 'setTimeout(() => require("fs").appendFileSync(process.argv[1], process.argv[2]), 400)', convo.transcript, late], { stdio: 'ignore' });
+  const post = bridgeFull(payload('cli', convo,
+    { id: 'toolu_11', name: 'run_command', args: { CommandLine: START, Cwd: ws } },
+    { stepIdx: 11, error: 'Command exited with code 1' }), tmp, 'PostToolUse', { HOME: fakeHome, USERPROFILE: fakeHome });
+  try { writer.kill(); } catch (_) { /* already done */ }
+  const pre = bridgeFull(payload('cli', convo, undefined), tmp, 'PreInvocation', { HOME: fakeHome, USERPROFILE: fakeHome });
+  const { text } = readSystemMessages(pre);
+  const ok = post.decision === 'allow' && /written late/.test(text);
+  report(ok, 'PostToolUse: a result agy writes after the hook started is read on a later try', ok ? '' : `text=${text.slice(0, 160)}`);
+}
 // F5: the same command run again, its result not written yet: the older step's output is never read.
 {
   const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
