@@ -17,9 +17,10 @@ const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const bodyOf = (text) => String(text || '').replace(/\r\n/g, '\n').replace(/^---\n[\s\S]*?\n---\n?/, '');
 
 // The value after `<label>:` at a line start (bullet and bold allowed), or null when the label is absent.
-// A label alone on its line takes the block under it: the bullet, indented or fenced lines that follow
-// (blank lines before them skipped), up to a blank line, a heading or another label.
-const LABEL_LINE = /^[ \t]*(?:[-*][ \t]+)?(?:\*\*)?[^\s:`*][^:`*]{0,40}(?:\*\*)?:(?:\*\*)?[ \t]*$/;
+// A label alone on its line takes the block under it: the bullet, numbered, indented or fenced lines that
+// follow (blank lines before them skipped), up to a blank line or any other line (a heading, a label,
+// prose); a fenced block is taken whole.
+const BLOCK_START = /^(?:[ \t]*[-*+][ \t]+\S|[ \t]*\d+[.)][ \t]+\S|[ \t]+\S|[ \t]*```)/;
 function fieldValue(text, label) {
   const lines = String(text || '').split(/\r?\n/);
   const re = new RegExp(String.raw`^[ \t]*(?:[-*][ \t]+)?(?:\*\*)?${esc(label)}(?:\*\*)?:(?:\*\*)?[ \t]*(.*)$`);
@@ -29,11 +30,13 @@ function fieldValue(text, label) {
   if (same) return same;
   let i = at + 1;
   while (i < lines.length && !lines[i].trim()) i++;
+  if (i >= lines.length || !BLOCK_START.test(lines[i])) return '';
   const block = [];
+  let fence = false;
   for (; i < lines.length; i++) {
     const l = lines[i];
-    if (!l.trim() || /^#{1,6}[ \t]/.test(l) || LABEL_LINE.test(l)) break;
-    if (!block.length && !/^(?:[ \t]*[-*+][ \t]+\S|[ \t]*\d+[.)][ \t]+\S|[ \t]+\S|[ \t]*```)/.test(l)) break;
+    if (!fence && !BLOCK_START.test(l)) break;
+    if (/^[ \t]*```/.test(l)) fence = !fence;
     block.push(l.trim());
   }
   return block.join('\n');

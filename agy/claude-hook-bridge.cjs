@@ -120,8 +120,16 @@ function isJsonlTranscript(file) {
   return Boolean(file && !file.endsWith('.db') && fs.existsSync(file));
 }
 
-// What Claude Code writes in the tool result of an answered AskUserQuestion; agy writes only `A1: …`.
-const ASK_ANSWERED = 'User has answered your questions: ';
+// An answered ask_question as Claude Code writes an answered AskUserQuestion
+// (`User has answered your questions: "<question>"="<answer>", …`), which the hooks parse; agy writes
+// one `A<n>: <answer>` line per question.
+const TRANSCRIPT_GAP = { type: 'GAP' };
+function askResult(questions, content) {
+  const esc = (s) => String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  const pairs = [...String(content).matchAll(/^A(\d+):[ \t]*(.*)$/gm)]
+    .map((m) => `"${esc(questions[Number(m[1]) - 1]?.question || '')}"="${esc(m[2].trim())}"`);
+  return `User has answered your questions: ${pairs.join(', ')}. You can now continue with the user's answers in mind.`;
+}
 
 // Convert agy JSONL records into Claude-format records, so the shared hooks read agy's session as a
 // Claude transcript: the user's words, the replies, each tool call as `tool_use` and its result as
@@ -131,6 +139,8 @@ function agyRecordsToClaudeObjects(records, cwd = process.cwd()) {
   const out = [];
   let pending = [];
   for (const r of records) {
+    // Records left out between the head and the tail of a long transcript: no result pairs across it.
+    if (r === TRANSCRIPT_GAP) { pending = []; continue; }
     if (r?.type === 'USER_INPUT' && typeof r.content === 'string') {
       pending = [];
       const rec = { type: 'user', message: { content: stripUserRequest(r.content) } };
@@ -144,12 +154,12 @@ function agyRecordsToClaudeObjects(records, cwd = process.cwd()) {
         const call = mapToolCall(t, cwd, false);
         const id = `agy_${r.step_index ?? out.length}_${i}`;
         content.push({ type: 'tool_use', id, name: call.claudeTool || call.agyTool, input: call.claudeTool ? call.input : call.args });
-        return { id, ask: call.claudeTool === 'AskUserQuestion' };
+        return { id, questions: call.claudeTool === 'AskUserQuestion' ? call.input.questions : null };
       });
       if (content.length) out.push({ type: 'assistant', message: { content } });
     } else if (r?.type === 'GENERIC' && pending.length && typeof r.content === 'string') {
-      const { id, ask } = pending.shift();
-      const text = ask ? ASK_ANSWERED + r.content : r.content;
+      const { id, questions } = pending.shift();
+      const text = questions ? askResult(questions, r.content) : r.content;
       out.push({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: text }] } });
     }
   }
@@ -208,7 +218,7 @@ function readStepOutput(payload, command) {
     if (isJsonlTranscript(tf)) {
       for (let attempt = 0; attempt < 6; attempt++) {
         if (attempt) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
-        const content = stepResult(readJsonLines(tf, 512 * 1024, false), command, payload.stepIdx);
+        const content = stepResult(readJsonLines(tf, 2 * 1024 * 1024, false), command, payload.stepIdx);
         if (content !== null) {
           const marker = 'Command output:\n';
           const idx = content.indexOf(marker);
@@ -777,7 +787,7 @@ function claudeTranscript(payload) {
       const size = fs.statSync(tf).size;
       records = size <= 2 * 1024 * 1024
         ? readJsonLines(tf, size + 1, true)
-        : [...readJsonLines(tf, 64 * 1024, true), ...readJsonLines(tf, 512 * 1024, false)];
+        : [...readJsonLines(tf, 64 * 1024, true), TRANSCRIPT_GAP, ...readJsonLines(tf, 512 * 1024, false)];
     }
     // agy may hand the latest prompt only in `lastUserInput`, before the transcript holds it.
     const said = new Set(records.filter((r) => r.type === 'USER_INPUT').map((r) => stripUserRequest(r.content)));
@@ -1010,7 +1020,7 @@ async function handleStop(payload) {
 }
 
 // Required by a test: the transcript translation and the step reader, no stdin read.
-module.exports = { agyRecordsToClaudeObjects, stepResult };
+module.exports = { agyRecordsToClaudeObjects, stepResult, TRANSCRIPT_GAP };
 if (require.main !== module) return;
 
 let rawInput = '';

@@ -453,3 +453,38 @@ test('agy bridge: a command output is the GENERIC record in its call position af
   assert.equal(stepResult(again, cmd, 150), null, 'the same command run again: the older output is no answer');
   assert.equal(stepResult(recs, 'git status', 143), null, 'another command');
 });
+
+test('agy bridge: an answered ask_question reads as Claude writes it, so the gate quote and the secret approval count; nothing pairs across a gap', () => {
+  const { agyRecordsToClaudeObjects } = require('../agy/claude-hook-bridge.cjs');
+  const { gateAnswered } = require('../core/hooks/rules-budget.cjs');
+  const { askAnswers } = require('../core/hooks/secret-file-guard.cjs');
+  const plan = '261213-x.md';
+  const recs = [
+    { type: 'USER_INPUT', step_index: 0, content: 'lên plan đi' },
+    { type: 'PLANNER_RESPONSE', step_index: 1, content: '', tool_calls: [{ name: 'ask_question', args: { questions: [
+      { question: `Duyệt plan ${plan}?`, options: ['(Recommended) Chạy autopilot', 'Dừng'] },
+      { question: 'In "file" .env ra?', options: ['Có', 'Không'] }] } }] },
+    { type: 'GENERIC', step_index: 2, content: 'Created At: 2026-12-11T17:31:06+07:00\nCompleted At: 2026-12-11T17:31:53+07:00\nA1: (Recommended) Chạy autopilot\nA2: Có' },
+  ];
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'art-agyask-'));
+  try {
+    const t = path.join(home, 't.jsonl');
+    fs.writeFileSync(t, agyRecordsToClaudeObjects(recs, '/w').map((o) => JSON.stringify(o)).join('\n') + '\n');
+    assert.equal(gateAnswered(t, plan, '(Recommended) Chạy autopilot'), true, 'the approved: quote is the answer to the ask naming the plan');
+    assert.equal(gateAnswered(t, plan, 'Dừng'), false, 'an option not picked is no answer');
+    assert.deepEqual(askAnswers(t), ['(Recommended) Chạy autopilot', 'Có'], 'answers only, never the question text');
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+  // A long transcript is read as its head and tail: a call cut off in the head never takes a result from the tail.
+  const { TRANSCRIPT_GAP } = require('../agy/claude-hook-bridge.cjs');
+  const call = { type: 'PLANNER_RESPONSE', step_index: 5, content: '', tool_calls: [{ name: 'run_command', args: { CommandLine: 'git log' } }] };
+  const result = { type: 'GENERIC', step_index: 900, content: 'Command exited with code 0.' };
+  const results = (r) => agyRecordsToClaudeObjects(r, '/w').filter((o) => o.message.content?.[0]?.type === 'tool_result').length;
+  assert.equal(results([call, result]), 1);
+  assert.equal(results([call, TRANSCRIPT_GAP, result]), 0, 'no result pairs across the cut');
+});
+
+test('fieldValue: a bullet ending in a colon starts the block; a fenced block is taken whole', () => {
+  assert.equal(lint.fieldValue('Lệnh test của repo:\n- Chạy test:\n  - node --test\n\nDocs: x', 'Lệnh test của repo'), '- Chạy test:\n- node --test');
+  assert.equal(lint.fieldValue('Lệnh test của repo:\n```sh\n# chạy trong worktree\n\nKEY: 1 node --test\n```\nDocs của repo phải đọc: README.md', 'Lệnh test của repo'),
+    '```sh\n# chạy trong worktree\n\nKEY: 1 node --test\n```');
+});
