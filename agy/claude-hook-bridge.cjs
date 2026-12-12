@@ -13,8 +13,8 @@
  *   next PreInvocation. agy-only: the 24,000-byte cap of ~/.gemini/config/AGENTS.md, and the umbrella's
  *   sub-repo rules (the umbrella workspace's project hook `nap-context-repo-con`, whose AGENTS.md content is
  *   injected, since agy cannot run a Claude project hook).
- * - PostToolUse: the registry's PostToolUse (PostToolUseFailure on an error) hooks, with the command's
- *   output read from the transcript; a fixture replay's verdict is told on the next command.
+ * - PostToolUse: the registry's PostToolUse (PostToolUseFailure on an error) hooks, with the tool's
+ *   output from the payload's `result`; a fixture replay's verdict is told on the next command.
  * - Stop (not a worker, which reports through worker_done): the registry's Stop hooks; a block sends the turn back once (continuationActive is
  *   stop_hook_active).
  * - PreInvocation: Agy's copies of the shared rules refreshed from their source, queued context, the secret-mention reminder on a new user message, the sub-repo
@@ -189,45 +189,14 @@ function capBytesByLine(text, maxBytes = 24000) {
   return `${kept.join('\n')}\n[truncated at 24,000 bytes]`;
 }
 
-// The GENERIC record holding the result of `command`: the latest PLANNER_RESPONSE whose tool calls run
-// it (at or before `stepIdx` when agy sends one), then the GENERIC record in that call's position after
-// it. Its result written or not yet, never an older step's: that step's result is no answer for this run.
-function stepResult(records, command, stepIdx) {
-  for (let i = records.length - 1; i >= 0; i--) {
-    const r = records[i];
-    if (r.type !== 'PLANNER_RESPONSE' || !Array.isArray(r.tool_calls)) continue;
-    if (typeof stepIdx === 'number' && typeof r.step_index === 'number' && r.step_index > stepIdx) continue;
-    const pos = r.tool_calls.findIndex((t) => t?.name === 'run_command' && String(normalizeArgs(t.args).CommandLine || '') === command);
-    if (pos < 0) continue;
-    let seen = 0;
-    for (let j = i + 1; j < records.length; j++) {
-      if (records[j].type === 'PLANNER_RESPONSE' || records[j].type === 'USER_INPUT') break;
-      if (records[j].type !== 'GENERIC') continue;
-      if (seen++ === pos) return typeof records[j].content === 'string' ? records[j].content : null;
-    }
-    return null;
-  }
-  return null;
-}
-
-// A command's output, read from agy's transcript (agy's PostToolUse payload carries none). agy may run
-// the hook before it writes the result: read again for up to ~1 s.
-function readStepOutput(payload, command) {
-  try {
-    const tf = transcriptFile(payload);
-    if (isJsonlTranscript(tf)) {
-      for (let attempt = 0; attempt < 6; attempt++) {
-        if (attempt) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
-        const content = stepResult(readJsonLines(tf, 2 * 1024 * 1024, false), command, payload.stepIdx);
-        if (content !== null) {
-          const marker = 'Command output:\n';
-          const idx = content.indexOf(marker);
-          return idx >= 0 ? content.slice(idx + marker.length) : content;
-        }
-      }
-    }
-  } catch (_) {}
-  return String(payload.toolOutput || payload.output || '');
+// A tool's output: agy's PostToolUse payload carries it in `result` (`Command exited with code N.\n\n
+// Command output:\n…` for run_command). agy writes the result to its transcript only after the hook
+// returns, so the transcript never holds it at this point.
+function toolOutput(payload) {
+  const result = String(payload.result ?? '');
+  const marker = 'Command output:\n';
+  const idx = result.indexOf(marker);
+  return idx >= 0 ? result.slice(idx + marker.length) : result;
 }
 
 function readOrcaRuntimeId() {
@@ -967,7 +936,7 @@ async function handlePostToolUse(payload) {
   const call = claudeCall(payload);
   const errText = payload.error ? String(payload.error) : '';
   if (call.claudeTool) {
-    const stdout = call.claudeTool === 'Bash' ? readStepOutput(payload, call.input.command) : String(payload.toolOutput || payload.output || '');
+    const stdout = toolOutput(payload);
     const event = errText ? 'PostToolUseFailure' : 'PostToolUse';
     const input = {
       ...hookBase(payload, event, call.cwd),
@@ -1020,7 +989,7 @@ async function handleStop(payload) {
 }
 
 // Required by a test: the transcript translation and the step reader, no stdin read.
-module.exports = { agyRecordsToClaudeObjects, stepResult, TRANSCRIPT_GAP };
+module.exports = { agyRecordsToClaudeObjects, TRANSCRIPT_GAP };
 if (require.main !== module) return;
 
 let rawInput = '';
