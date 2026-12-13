@@ -437,23 +437,6 @@ test('agy bridge: its transcript copy holds each tool call and result, so a read
   assert.equal(latestHuman(agyRecordsToClaudeObjects(recs.slice(0, 6), '/work')).askAnswered, false, 'an ask not answered yet does not');
 });
 
-test('agy bridge: a command output is the GENERIC record in its call position after the step that ran it, never an older step', () => {
-  const { stepResult } = require('../agy/claude-hook-bridge.cjs');
-  const cmd = 'orca orchestration worker-start --task-title "w2" --agent antigravity --spec-file "s.md"';
-  const step = (i, calls) => ({ type: 'PLANNER_RESPONSE', step_index: i, content: '', tool_calls: calls });
-  const gen = (i, content) => ({ type: 'GENERIC', step_index: i, content });
-  const run = { name: 'run_command', args: { CommandLine: cmd, WaitMsBeforeAsync: 8000 } };
-  const recs = [step(143, [{ name: 'write_file', args: { TargetFile: 's.md', Content: 'x' } }, run]), gen(144, 'Created file.'),
-    gen(145, 'Command exited with code 0.\n\nCommand output:\nWorker ctx_fe53aaad7718 [ready] for task_1\n')];
-  assert.match(stepResult(recs, cmd, 143), /ctx_fe53aaad7718/, 'agy sends the step of the call');
-  assert.match(stepResult(recs, cmd, 145), /ctx_fe53aaad7718/, 'agy sends the step of the result');
-  assert.match(stepResult(recs, cmd, undefined), /ctx_fe53aaad7718/, 'no step sent');
-  assert.equal(stepResult(recs.slice(0, 2), cmd, 143), null, 'its result not written yet');
-  const again = [...recs, step(150, [run])];
-  assert.equal(stepResult(again, cmd, 150), null, 'the same command run again: the older output is no answer');
-  assert.equal(stepResult(recs, 'git status', 143), null, 'another command');
-});
-
 test('agy bridge: an answered ask_question reads as Claude writes it, so the gate quote and the secret approval count; nothing pairs across a gap', () => {
   const { agyRecordsToClaudeObjects } = require('../agy/claude-hook-bridge.cjs');
   const { gateAnswered } = require('../core/hooks/rules-budget.cjs');

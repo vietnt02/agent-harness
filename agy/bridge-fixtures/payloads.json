@@ -1,5 +1,5 @@
 {
-  "_source": "PreToolUse payloads captured: agy CLI 1.5.24 (cli, 2026-12-04; 1.5.5 on 2026-11-11 lacked rootConversationId, which 1.5.24 sets equal to conversationId in a top-level conversation) and Orca chat runtime agy 1.4.1/1.4.3 (chat)",
+  "_source": "PreToolUse payloads captured: agy CLI 1.5.24 (cli, 2026-12-04; 1.5.5 on 2026-11-11 lacked rootConversationId, which 1.5.24 sets equal to conversationId in a top-level conversation) and Orca chat runtime agy 1.4.1/1.4.3 (chat); PostToolUse payload captured: agy CLI 1.5.30 (cliPost, 2026-12-13): `result` holds the tool output, and the transcript gets the result only after the hook returns",
   "cli": {
     "artifactDirectoryPath": "{CLI_BRAIN}",
     "conversationId": "{CID}",
@@ -41,5 +41,30 @@
     ],
     "transcriptPath": "{ACP}/conversations/{CID}.db",
     "artifactDirectoryPath": "{GH}/artifacts"
+  },
+  "cliPost": {
+    "artifactDirectoryPath": "{CLI_BRAIN}",
+    "conversationId": "{CID}",
+    "cwd": "{WS}",
+    "error": "",
+    "hookEventName": "PostToolUse",
+    "lastUserInput": "chạy lệnh",
+    "modelName": "gemini-4-hydrogen-high",
+    "result": "Command exited with code 0.\n\nCommand output:\n",
+    "rootConversationId": "{CID}",
+    "stepIdx": 2,
+    "toolCall": {
+      "args": {
+        "CommandLine": "git status --short",
+        "WaitMsBeforeAsync": 10000,
+        "toolSummary": "Run command"
+      },
+      "id": "toolu_01",
+      "name": "run_command"
+    },
+    "transcriptPath": "{CLI_BRAIN}/.system_generated/logs/transcript_full.jsonl",
+    "workspacePaths": [
+      "{WS}"
+    ]
   }
 }
