@@ -988,7 +988,7 @@ async function handleStop(payload) {
   }
 }
 
-// Required by a test: the transcript translation and the step reader, no stdin read.
+// Required by a test: the transcript translation, no stdin read.
 module.exports = { agyRecordsToClaudeObjects, TRANSCRIPT_GAP };
 if (require.main !== module) return;
 
