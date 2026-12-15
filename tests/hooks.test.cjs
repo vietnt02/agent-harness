@@ -1860,6 +1860,30 @@ test('watch-guard via agy bridge: short WaitMsBeforeAsync runs watch.sh in backg
   }
 });
 
+test('push-after-pr-guard: a remote through an SSH alias of github.com is GitHub; one of gitlab.com is not', () => {
+  const { isGitHub, sshHostname } = pushAfterPrGuard;
+  const hosts = { 'github-work': 'github.com', 'gitlab-work': 'gitlab.com' };
+  const resolve = (h) => hosts[h] || h;
+  for (const url of ['git@github-work:o/r.git', 'ssh://git@github-work/o/r.git', 'git@github.com:o/r.git', 'https://github.com/o/r.git']) {
+    assert.equal(isGitHub(url, resolve), true, url);
+  }
+  for (const url of ['git@gitlab-work:g/r.git', 'git@gitlab.com:g/r.git', 'https://gitlab.com/g/r.git', 'https://github-work.example/o/r.git']) {
+    assert.equal(isGitHub(url, resolve), false, url);
+  }
+  // `ssh -G` reads the alias from a config file, with no connection.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'papg-ssh-'));
+  try {
+    const cfg = path.join(dir, 'config');
+    fs.writeFileSync(cfg, 'Host github-work\n  HostName github.com\nHost gitlab-work\n  HostName gitlab.com\n');
+    let ssh = true;
+    try { execFileSync('ssh', ['-V'], { stdio: 'ignore' }); } catch (_) { ssh = false; }
+    if (ssh) {
+      assert.equal(sshHostname('github-work', cfg), 'github.com');
+      assert.equal(sshHostname('gitlab-work', cfg), 'gitlab.com');
+    }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('push-after-pr-guard: a bare push goes to the branch push remote, then remote.pushDefault, then its remote', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'papg-remote-'));
   const git = (...a) => execFileSync('git', ['-C', tmp, ...a], { encoding: 'utf8' });
@@ -2214,10 +2238,23 @@ test('merge-test-strategy: blocks gh/glab merge once with approved Test strategy
     assert.match(first.stderr, /merge-test-strategy: plan đã duyệt của phiên ghi Test strategy dưới đây/);
     assert.ok(first.stderr.includes('- check 15'));
     assert.ok(!first.stderr.includes('- check 16'), 'caps section lines at 15');
-    assert.match(first.stderr, /Said once:/);
+    assert.match(first.stderr, /Said once for `glab mr merge 1 --yes`/);
 
     const second = run('glab mr merge 1 --yes');
     assert.equal(second.status, 0, second.stderr);
+
+    // The same merge split out of a longer command (as tier-c-guard asks), or with other reads around it,
+    // is the same merge: said once. Another PR is a new reminder.
+    const R = 'R=o/r; gh pr view 49 -R $R --json state && gh pr merge 49 -R $R --merge';
+    assert.equal(run(R).status, 2);
+    assert.equal(run('gh pr merge 49 -R $R --merge').status, 0, 'split out: passes');
+    assert.equal(run('gh pr checks 49 -R $R; gh pr merge 49 -R $R --merge && gh pr view 49 -R $R').status, 0, 'other reads around it: passes');
+    assert.equal(run('gh pr merge 49 --squash --delete-branch -R $R').status, 0, 'its own flags changed: the same PR, passes');
+    assert.equal(run('gh pr merge -m 51 -R $R').status, 2, 'gh -m is --merge, no value: PR 51 is told');
+    assert.equal(run('gh pr merge -s -d 51 -R $R').status, 0, 'the same PR 51 with other flags passes');
+    assert.equal(run('glab mr merge -m "msg" 7 --yes').status, 2);
+    assert.equal(run('glab mr merge 7 -s --squash-message x').status, 0, 'glab -m takes a value: the MR is still 7');
+    assert.equal(run('gh pr merge 50 -R $R --merge').status, 2, 'another PR: told');
 
     const ghToken = run('GH_TOKEN=$(gh auth token --user x) gh pr merge 1');
     assert.equal(ghToken.status, 2, ghToken.stderr);
@@ -2238,13 +2275,15 @@ test('merge-test-strategy: blocks gh/glab merge once with approved Test strategy
 
 test('session-end: once every plan of the session is done, the turn is sent back once for the kaizen summary', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'se-'));
+  const tmp = path.join(home, 'tmp');
+  fs.mkdirSync(tmp);
   const plans = path.join(home, '.claude', 'plans', 'slug');
   fs.mkdirSync(plans, { recursive: true });
   const sid = `se-${process.pid}-${Date.now()}`;
   const plan = (name, status, extra = '') => fs.writeFileSync(path.join(plans, name), `---\nstatus: ${status}\nsession: ${sid}\ncwd: ${home}\n---\n\n# x\n${extra}`);
   const stop = (extra = {}) => spawnSync(process.execPath, [path.join(HOOKS_DIR, 'session-end.cjs')], {
     input: JSON.stringify({ hook_event_name: 'Stop', session_id: sid, cwd: home, transcript_path: '/p/claude.jsonl', ...extra }),
-    encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home, TMPDIR: home, TEMP: home, TMP: home } });
+    encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home, TMPDIR: tmp, TEMP: tmp, TMP: tmp } });
   try {
     assert.equal(stop().status, 0, 'no plan: nothing to sum up');
     plan('a.md', 'approved');
@@ -2255,6 +2294,9 @@ test('session-end: once every plan of the session is done, the turn is sent back
     assert.match(first.stderr, /session-end: Every plan of this session is now `status: done` \(a\.md\)/);
     assert.match(first.stderr, /\/agy\/transcript_full\.jsonl/, 'Agy\'s own transcript, passed by its bridge');
     assert.equal(stop().status, 0, 'once per plan set');
+    // A reboot empties the temp dir; the session resumes and its plans are still done: not told again.
+    for (const f of fs.readdirSync(tmp)) fs.rmSync(path.join(tmp, f), { recursive: true, force: true });
+    assert.equal(stop().status, 0, 'the mark outlives the temp dir');
     plan('b.md', 'approved');
     assert.equal(stop().status, 0, 'a new plan open');
     plan('b.md', 'done');
