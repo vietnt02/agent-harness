@@ -159,7 +159,7 @@ function agyLastStep(workspace, dir = AGY_CONVERSATIONS) {
   try { ({ DatabaseSync } = require('node:sqlite')); } catch (_) { return null; }
   const mtime = (p, emptyCounts = true) => { try { const st = fs.statSync(p); return emptyCounts || st.size > 0 ? st.mtimeMs : 0; } catch (_) { return 0; } };
   let born = 0;
-  try { born = fs.statSync(workspace).birthtimeMs || 0; } catch (_) { /* no birth time: scan all */ }
+  try { born = deps.born !== undefined ? deps.born : fs.statSync(workspace).birthtimeMs || 0; } catch (_) { /* no birth time: scan all */ }
   let files = [];
   try { files = fs.readdirSync(dir).filter((f) => f.endsWith('.db')); } catch (_) { return null; }
   const dbs = files.map((f) => path.join(dir, f)).map((p) => ({ p, m: Math.max(mtime(p), mtime(`${p}-wal`, false)) })).sort((a, b) => b.m - a.m);
@@ -296,7 +296,7 @@ function status(o, deps = {}) {
   // The checkout writes every file of a new worktree at its birth: those times are no worker's edit,
   // so only files written after CHECKOUT_MS past it count; a worktree younger than --idle-min runs.
   let born = 0;
-  try { born = fs.statSync(workspace).birthtimeMs || 0; } catch (_) { /* no birth time: every file counts */ }
+  try { born = deps.born !== undefined ? deps.born : fs.statSync(workspace).birthtimeMs || 0; } catch (_) { /* no birth time: every file counts */ }
   const recent = changedSince(workspace, born ? Math.max(cutoff, born + CHECKOUT_MS) : cutoff);
   if (recent) return `running changed=${recent}${step} state=${state}`;
   const said = terminal ? 0 : (deps.lastMessage || lastMessage)(o.dispatch);

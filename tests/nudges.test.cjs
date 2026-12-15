@@ -1145,3 +1145,24 @@ test('worker-start-receipt: the stall watch is one command, watch-worker.cjs, wh
   assert.equal(bad.status, 5, 'no dispatch: refused');
   assert.match(fs.readFileSync(script, 'utf8'), /'--once'[\s\S]*'--deadline'[\s\S]*'--every', '120', '--checkpoint', '3000'/, 'the once check, then the loop');
 });
+
+test('worker-stall: a worker just dispatched into an old shared worktree runs until --idle-min has passed since the watch first saw it', () => {
+  const w = require('../core/scripts/worker-stall.cjs');
+  const o = { dispatch: 'ctx_fresh', idle: 10, errors: 3 };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-ws-'));
+  const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-seen-'));
+  try {
+    // A `--worktree current` dispatch: the repo folder was born long ago and a read-only worker writes nothing.
+    const old = Date.now() - 3 * 3600000;
+    fs.writeFileSync(path.join(dir, 'a.txt'), 'x');
+    fs.utimesSync(path.join(dir, 'a.txt'), new Date(old), new Date(old));
+    const now = Date.now();
+    const deps = { show: () => ({ state: 'ready', workspace: `id::${dir}` }), newErrors: () => 0, waitingAsk: () => 0,
+      lastMessage: () => 0, heldBy: () => '', born: old, stateDir, now };
+    assert.match(w.status(o, deps), /^running new-dispatch=0m state=ready$/);
+    assert.match(w.status(o, { ...deps, now: now + 11 * 60000 }), /^stale idle>10m/, 'quiet past --idle-min since first seen is stale');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(stateDir, { recursive: true, force: true });
+  }
+});
