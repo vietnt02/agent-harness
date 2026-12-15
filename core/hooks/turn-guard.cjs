@@ -3,8 +3,8 @@
  * turn-guard.cjs - checks the model cannot do for itself.
  * - UserPromptSubmit: when the session runs with bypass permissions (`permission_mode`
  *   is "bypassPermissions", verified 2026-10-12 against a live `claude -p` run), remind
- *   that inside a block the user assigned they want the finished chain (CLAUDE.md § Mutation gate,
- *   Standing permission, "làm đến end"), and that a message naming no change opens no block: read
+ *   that inside an approved plan they want the finished chain (CLAUDE.md § Mutation gate,
+ *   Standing permission), and that an order opens a plan and its gate, a fact nothing: read
  *   as "run to the end" alone, the reminder turned a fact the user reported into a chain of tier-C
  *   steps. The model never sees the permission mode itself.
  * - Stop: a final reply written in English (2026-10-12, two reports after a compaction)
@@ -36,18 +36,21 @@ function justClosed(sessionId, cwd, transcript) {
   const fresh = done.filter((p) => !(seen[p.file] >= p.mtimeMs));
   if (!fresh.length) return false;
   for (const p of fresh) seen[p.file] = p.mtimeMs;
-  try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file, JSON.stringify(seen)); } catch (_) { /* judge again next time */ }
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    const tmp = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(seen));
+    fs.renameSync(tmp, file);
+  } catch (_) { /* judge again next time */ }
   return true;
 }
 
 const BYPASS_NOTE =
-  'turn-guard: bypass permissions is on. Inside a block the user assigned (an instruction naming the change, ' +
-  'or a yes to your ask) they expect the finished chain (CLAUDE.md § Mutation gate, Standing permission, ' +
-  '"làm đến end"): settle open questions before starting (in the closing text, communication-style.md), then run to the end. Steps that bring an ' +
+  'turn-guard: bypass permissions is on. Inside an approved plan (`status: approved`) the user expects the ' +
+  'finished chain (CLAUDE.md § Mutation gate, Standing permission): run it to the end; steps that bring an ' +
   'approved change to its target need no new ask; never wait on a schedule or controller to do a step you ' +
-  'can do now. Tier C outside what was approved is asked the moment you know it, never after waiting. ' +
-  'A message that names no change (a fact, a question, an opinion), or arrives after the block closed, ' +
-  'opens no block: answer it, name the work it opens in one line, ask.';
+  'can do now; tier C outside the plan is asked the moment you know it. An order of the user opens a plan and ' +
+  'its gate, not a change; a fact, a question or an opinion opens nothing: answer it (CLAUDE.md § Scope).';
 
 const VI_LETTERS = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/gi;
 
@@ -75,9 +78,11 @@ function isEnglishReply(text) {
 // The label names no agent (communication-style.md § Who acts); the bridge runs this check for Agy.
 const REPORT = /\*\*(?:[^*\n]{1,20} )?[Đđ]ã làm:?\*\*:?/;
 const FIELDS = ['Ngoài phạm vi', 'CHƯA kiểm'];
+// Code blocks and inline code cite a label, they do not use it (a reply explaining this hook).
+const proseOf = (text) => String(text || '').replace(/```[\s\S]*?```/g, ' ').replace(/`[^`\n]*`/g, ' ');
+const isReport = (text) => REPORT.test(proseOf(text));
 function reportGap(text) {
-  // Code blocks and inline code cite a label, they do not use it (a reply explaining this hook).
-  const prose = String(text || '').replace(/```[\s\S]*?```/g, ' ').replace(/`[^`\n]*`/g, ' ');
+  const prose = proseOf(text);
   if (!REPORT.test(prose)) return [];
   // A field may open a list item or a table cell.
   const lines = prose.split('\n').map((l) => l.replace(/^\s*(?:>\s*)*(?:\|\s*)?(?:[-*]\s+|\d+[.)]\s+)?/, ''));
@@ -88,13 +93,11 @@ const ENGLISH_NOTE =
   'the reply you just ended the turn with is in English. Send it again in Vietnamese, labels ' +
   'included (communication-style.md § Language); technical terms and code stay as they are.';
 // The block's final report puts its `Ngoài phạm vi:` lines in its closing questions.
-const reportNote = (missing, inBlock = true) =>
+const reportNote = (missing) =>
   `the report lacks ${missing.map((f) => `\`${f}:\``).join(' and ')} (ntv-autopilot templates/report.md). ` +
   'Add each: `Ngoài phạm vi:` lists every known defect in another repo or needing someone else\'s ' +
   'call (that wins; one in the repo or system you change is fixed now), one line each, ' +
-  (inBlock
-    ? 'put to the user in the report\'s closing questions (open an issue or not), '
-    : 'as report lines only: this turn answers a question, so it adds no ask (communication-style.md § Format), ') +
+  'put to the user in the report\'s closing questions (open an issue or not), ' +
   'or says "không"; `CHƯA kiểm:` lists every claim not checked at its own layer, or says "không".';
 
 if (require.main === module) {
@@ -110,7 +113,7 @@ if (require.main === module) {
       }
       if (input.hook_event_name === 'Stop' && !input.stop_hook_active) {
         const reply = input.last_assistant_message;
-        const gap = REPORT.test(String(reply || '')) && justClosed(input.session_id, input.cwd, input.transcript_path) ? reportGap(reply) : [];
+        const gap = isReport(reply) && justClosed(input.session_id, input.cwd, input.transcript_path) ? reportGap(reply) : [];
         const notes = [isEnglishReply(reply) && ENGLISH_NOTE, gap.length && reportNote(gap)].filter(Boolean);
         if (notes.length) {
           process.stderr.write(`turn-guard: ${notes.join(' Also: ')}\n`);
