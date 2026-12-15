@@ -1,7 +1,7 @@
 # Incident counts
 
 One row per stage or field of `ntv-autopilot` (or hook) an incident hit; a kaizen session adds one
-when it applies a file. A row at 2 first asks whether that stage or rule should stay at all (its
+when it applies a file. A row at 2 first asks Viet whether that stage or rule should stay at all (its
 purpose, what breaks without it); then it is deleted or redesigned, never given another sentence.
 
 | Stage or field | Count |

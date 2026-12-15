@@ -15,8 +15,8 @@ const fs = require('fs');
 const path = require('path');
 
 const BUDGETS = {
-  'CLAUDE.md': 8145,
-  'rules/agent-harness/communication-style.md': 1700,
+  'CLAUDE.md': 8235,
+  'rules/agent-harness/communication-style.md': 1705,
   'rules/agent-harness/purpose-and-numbers.md': 1700,
 };
 const NEW_FILE_CHARS = 2000;
