@@ -43,7 +43,8 @@ ports, heavy commands, the OS): `~/.claude/knowledge/may-local.md`.
   every state it reads (`ntv-test` § 2). Never wait on a scheduled run more than 5 minutes away:
   trigger it, unless timing itself is under test; with no right to, give the user the step and its
   link in that turn. CI and a working worker cannot be hurried: wait in the background.
-- A run you wait on goes through `~/.claude/scripts/watch.sh` (`--help`), run in the background.
+- A run you wait on goes through `~/.claude/scripts/watch.sh` (`--help`): `--once` in the foreground,
+  then the same check as the background loop.
   Its command reads the run that produces the result (the CI job, the DAG run), not only the target
   it changes: a target can look right while the run still fails.
 - Before saying "can't": name the rule that forbids it and who can open it, then ask that person in

@@ -13,7 +13,8 @@ và cách gỡ từng lỗi: `~/.claude/knowledge/orca.md` § Antigravity. Model
 - **Truyền đủ `--model` (slug trần) và `--effort`** (`worker-start --agent antigravity --model <slug> --effort <mức>`):
   thiếu `--model` thì worker lấy model của Coordinator. Slug và mức hợp lệ: `agy models` (bỏ đuôi
   `-low|-medium|-high|-xhigh`). Chat: sau spawn so `launch.effective` với `launch.requested`. Ghi tên agent
-  (`agy gemini-4-hydrogen high`) ở manifest, spec, báo cáo; không dùng Claude qua `agy`.
+  (`agy gemini-4-hydrogen high`) ở manifest, spec, báo cáo; không dùng Claude qua `agy`. Coordinator khi
+  user mở `agy` trực tiếp: `gemini-4-argon` (`--effort high`).
 - **Quyền**: worker chat theo `toolPermission`, `artifactReviewPolicy` của `settings.json` và Orca Settings
   → Chat → Permissions; worker terminal theo Orca Settings → Agents → Permissions (user chọn, không đổi).
   Không cổng hỏi thì spec (worktree, file được sửa) và hook bridge giữ ranh giới. Không dùng

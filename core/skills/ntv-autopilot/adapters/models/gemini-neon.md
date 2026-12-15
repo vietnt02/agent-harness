@@ -10,7 +10,7 @@ source: 11 phiên (13 lượt builder: trạng thái, ghi Base/D1/POS/Lark; 14 l
 
 # gemini-neon
 
-Làm **builder** khi checklist ở `stages/build.md` § 2 **Chọn model** có một câu "có", hay hydrogen trượt hai vòng, và làm **reviewer** đường nhạy cảm khi chọn agy (`stages/review.md`). Spawn: `--agent antigravity --model gemini-4-neon --effort high` (`../antigravity.md`).
+Vai: `stages/build.md` § 2 **Chọn model**, chỉ ở gói Ultra (builder khi checklist có câu "có" hay Hydrogen trượt hai vòng; review đường nhạy cảm). Spawn: `--agent antigravity --model gemini-4-neon --effort high` (`../antigravity.md`).
 
 ## Giao gì / Không giao gì
 
@@ -27,5 +27,4 @@ Khi làm builder (kèm câu lệnh bị chặn ở `../antigravity.md`):
 
 ## Review gì
 
-- Đối chiếu thiết kế và nghiệm thu như mọi dòng model (`stages/build.md` § 1, `stages/review.md`).
 - Soát từng nhánh xử lý lỗi nó tự thêm: điều kiện có hẹp đúng nguồn không, có ghi đè bản ghi dở không.

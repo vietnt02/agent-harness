@@ -10,7 +10,7 @@ source: 2 phiên (3 PR repo Python, worker và reviewer cùng model; 4 lượt r
 
 # gemini-argon
 
-Làm **Coordinator** khi user mở `agy` trực tiếp (`../antigravity.md`); làm worker hay reviewer chỉ khi user chỉ định. Builder chọn theo `stages/build.md` § 2, reviewer khi chọn agy (`stages/review.md`) là `gemini-hydrogen`, đường nhạy cảm `gemini-neon`.
+Làm **Coordinator** khi user mở `agy` trực tiếp (`../antigravity.md`); làm worker hay reviewer chỉ khi user chỉ định. Model của mọi vai khác: `stages/build.md` § 2 **Chọn model**.
 
 ## Giao gì / Không giao gì
 

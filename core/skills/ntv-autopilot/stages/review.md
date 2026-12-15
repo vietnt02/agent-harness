@@ -2,14 +2,16 @@
 
 ## Ai review
 
+Đọc từ trên xuống, dòng đầu tiên khớp thắng:
+
 | Thay đổi | Review |
 |---|---|
+| Chữ agent tự nạp ở `agent-harness` (`CLAUDE.md`, `rules/`, skill, câu nhắc của hook), dù ai viết | Claude subagent `general-purpose`, context mới, effort high; code harness (hook, script, test) theo các dòng dưới, PR có cả hai thì tách |
 | Việc nhỏ (`SKILL.md`), kể cả khi chạm dữ liệu người khác đọc | Không có reviewer; so output trên bản sao thay thế (`SKILL.md`) |
 | Coordinator tự viết: dưới 30 dòng (không tính test, CSS), không phải chữ agent nạp, không trên đường nhạy cảm, có bằng chứng đúng tầng (UI: ảnh; logic: test đỏ rồi xanh) ghi ở report | Không có reviewer |
 | Coordinator tự viết, mọi trường hợp khác | Một reviewer độc lập |
 | Worker viết, diff logic dưới 30 dòng (không tính test, doc, lockfile) và không trên đường nhạy cảm | Coordinator chấm (không phải tác giả) |
 | Worker viết, mọi trường hợp khác | Một reviewer độc lập |
-| Chữ agent tự nạp ở `agent-harness` (`CLAUDE.md`, `rules/`, skill, câu nhắc của hook), dù ai viết | Claude subagent `general-purpose`, context mới, effort high; code harness (hook, script, test) theo các dòng trên, PR có cả hai thì tách |
 | Doc kể lại một sự cố hay cuộc điều tra | Không có reviewer |
 | Doc nói một dự án hay code của nó chạy thế nào, cách vận hành | Review đối chiếu với code đó |
 
@@ -21,8 +23,7 @@ nguồn trên bản sao dữ liệu, thay cho reviewer thứ hai: phép so cơ h
 Hành vi của harness được kiểm bằng worker Orca tương tác, không bằng `claude -p`. Brief review hook nêu
 lệnh agent thật sự gõ, không săn đường vòng (`ntv-kaizen`).
 
-Model của reviewer: `stages/build.md` § 2 **Chọn model**; đọc quota trước khi giao, hết thì hỏi user,
-đổi model thì báo. Effort high ở mọi vòng.
+Model của reviewer và quota: `stages/build.md` § 2 **Chọn model**. Effort high ở mọi vòng.
 
 ## Cách review
 
@@ -36,7 +37,8 @@ Model của reviewer: `stages/build.md` § 2 **Chọn model**; đọc quota trư
 - **Vòng 1** là lượt duy nhất đọc cả diff, báo mọi thứ thấy, không lọc theo mức độ trừ khi user yêu cầu.
 - **Vòng 2**: reviewer mới, cùng mức model, nhận danh sách finding và bản sửa (diff từ SHA vòng 1 tới SHA
   mới, cộng chỗ đọc hay ghi giá trị bản sửa đổi), không nhận lập luận vòng 1; trả lời mỗi finding đã sửa
-  đúng chưa và bản sửa có làm sai chỗ nó chạm không; chỉ liệt kê lỗi chặn merge. Coordinator tự kiểm vòng
+  đúng chưa và bản sửa có làm sai chỗ nó chạm không (các câu hỏi cố định chỉ hỏi lại khi bản sửa chạm tới
+  chúng); chỉ liệt kê lỗi chặn merge. Coordinator tự kiểm vòng
   2 thay reviewer chỉ khi đủ cả ba: bản sửa do worker viết, dưới 30 dòng, không trên đường nhạy cảm.
 - Tối đa 2 vòng; builder trượt cả hai: `stages/build.md` § 2 Chọn model.
 - Finding coordinator tự gửi worker dẫn `file:dòng` cả nơi sinh lẫn nơi đọc giá trị, hoặc kèm một ca chạy

@@ -18,7 +18,7 @@ trừ khi user chỉ định. Spawn: `--agent codex --model <slug> --effort high
 
 - **Giao:** Review diff theo Scope và Nghiệm thu (`stages/review.md`), mức mặc định.
 - **Chất lượng review đạt:** finding có bằng chứng, chưa thấy finding sai, việc không chạy được thì ghi "CHƯA
-  kiểm". Reviewer mặc định báo PASS mà lỗi lọt ra production → loại việc đó lên đường nhạy cảm (agy neon).
+  kiểm". Reviewer mặc định báo PASS mà lỗi lọt ra production → báo user, đề xuất thêm loại việc đó vào định nghĩa đường nhạy cảm (`stages/review.md`).
 - **Yếu: tự dừng trước khi hết checklist** (6/15 lượt ở `high`; `xhigh` vẫn còn lượt dừng sớm). Không phải
   hết context: model tự kết thúc lượt. Chữa bằng lượt nhỏ và file kết quả (dưới), không bằng effort; phần
   chưa xong giao một reviewer mới.
@@ -26,8 +26,8 @@ trừ khi user chỉ định. Spawn: `--agent codex --model <slug> --effort high
 ## Phải nói rõ trong spec
 
 Mỗi lượt tối đa 3–4 việc nghiệm thu; danh sách dài hơn thì chia phần, mỗi phần một reviewer mới (ngoại
-lệ của "một worker độc lập mỗi PR", `stages/review.md`); spec liệt kê đúng phần của lượt đó. Lượt đầu đọc cả diff và trả lời
-hai câu hỏi cố định; các lượt sau chỉ làm phần nghiệm thu của mình.
+lệ của "một reviewer mỗi PR", `stages/review.md`); spec liệt kê đúng phần của lượt đó. Lượt đầu đọc cả diff và trả lời
+các câu hỏi cố định (`templates/review-brief.md`); các lượt sau chỉ làm phần nghiệm thu của mình.
 
       Dán nguyên findings kèm output thô và `file:dòng`; không lọc theo mức độ ở vòng 1.
 

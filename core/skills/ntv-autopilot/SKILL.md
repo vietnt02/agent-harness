@@ -20,8 +20,8 @@ next one starts from. An ordinary block starts at `stages/plan.md`; `stages/fram
 | Ship: merge gate, batch ship, production read-back | `stages/ship.md` | the merged SHA; what production now runs |
 | Report | `stages/report.md` | the report, its closing questions |
 
-- Each artifact has its template in `templates/`; the fields a hook checks are the ones
-  `hooks/lib/artifact-lint.cjs` lists, the rest are read by people.
+- Each artifact has its template in `templates/`; hooks check only `hooks/lib/artifact-lint.cjs`'s
+  fields, the spec's inbox line and, on a plan's close, the report's last two labels.
 - Method (how to debug, design, refactor, test): pstack (plugin `pstack@cursor-plugins`), read verbatim; `method.md` lists
   every playbook and principle, its path, and whether this harness uses it.
 - Bot with no user: `modes/unattended.md`.

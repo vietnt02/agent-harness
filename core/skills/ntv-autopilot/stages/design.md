@@ -2,16 +2,14 @@
 
 ## 5. Decide the solution
 
-- Compare the viable approaches yourself on their worst plausible case. Pick the best solution:
-  the one whose cost grows with the change, not the system; never the cheapest-today or the
-  easiest to abandon (`purpose-and-numbers.md`).
+- Compare the viable approaches yourself on their worst plausible case; pick the best one by
+  `purpose-and-numbers.md` § The best design.
 - Rejected approaches appear only as one line each: "đã loại X vì …".
 - Each choice names the principle that decided it, as the plan's `## Method` asks (`stages/plan.md`
   step 3); its reads (problem restated, premise tested, playbook and principles read) come before
-  the design here, and the plan records them after the gate.
-- Ask Viet only when two approaches differ in something he feels (wait, cost, manual work),
-  phrased in those terms ("A: khách chờ 5–10 giây…; B: …"), then derive the solution from his
-  answer.
+  the design here, and the plan's Method records them.
+- What to ask Viet: `CLAUDE.md` § Who decides what, phrased in what he feels ("A: khách chờ 5–10
+  giây…; B: …").
 
 ## 6. Advice
 
@@ -25,5 +23,6 @@
 
 ## 7. Hand-off to the plan
 
-The work items, each `chốt làm` or `chốt không làm` as `stages/plan.md` step 3 defines them, go into a
-plan written per `stages/plan.md`; its step 5 asks what is still open and shows the one final gate.
+The work items go into a plan written per `stages/plan.md`: `chốt làm` and `chốt không làm` as its step
+3 defines them, each `đang mở` as one of its open questions; its step 5 asks them and shows the one
+final gate.

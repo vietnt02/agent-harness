@@ -9,7 +9,7 @@ Lệnh ghi production không giao worker. Revert hay sửa tiếp khi production
 - Coordinator đọc toàn bộ diff từ lần đọc trước tới đúng SHA sẽ merge và chạy check của repo trên SHA đó.
   Đọc test nào thật sự đã chạy (số ca, file được chọn), không chỉ exit code.
 - Head phải chứa base mới nhất, để CI chạy một lần trên đúng bản sẽ merge: trước mỗi push sau draft đầu,
-  `git fetch` và merge `origin/<base>` nếu thiếu (hook `push-base-reminder` nhắc); ở gate kiểm
+  `git fetch`, merge `origin/<base>` nếu thiếu, test local, rồi mới push (hook `push-base-reminder` nhắc); ở gate kiểm
   `git merge-base --is-ancestor origin/<base> <head>`, thiếu thì trả người làm merge base.
 - **Ship theo đợt** (repo mà push lên nhánh chính chạy pipeline, `lessons.md`):
   - gộp các PR sẵn sàng lên một nhánh local từ base mới nhất, test một lần, kết luận từng PR; PR
@@ -28,5 +28,7 @@ Lệnh ghi production không giao worker. Revert hay sửa tiếp khi production
   instance n8n, trạng thái task của DAG).
 - Mở cả trang đổi lẫn một trang ngoài thay đổi chung nền tảng (một báo cáo cạnh báo cáo mới) trước khi báo
   xong. Trang nào còn sai sau khi deploy báo xanh, kể cả trạng thái "loading"/"updating": làm theo
-  `CLAUDE.md` § Irreversible actions (revert, hay sửa một nguyên nhân đã chứng minh nếu không chậm hơn),
-  kiểm như `stages/build-self.md` § Checks; không bao giờ ngồi chờ một deploy revert được.
+  `CLAUDE.md` § Irreversible actions: nguyên nhân chưa chứng minh trên log của runtime đó, hay bản sửa ra
+  chậm hơn một lần revert, thì revert trước và gỡ lỗi trên bản đã revert; nguyên nhân đã chứng minh và
+  bản sửa ra nhanh bằng (một revert đi qua cùng pipeline không nhanh hơn) thì sửa tiếp, kiểm như
+  `stages/build-self.md` § Checks beyond `CLAUDE.md`. Không bao giờ ngồi chờ một deploy revert được.

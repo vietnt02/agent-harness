@@ -44,7 +44,7 @@ it lists (`CLAUDE.md` § Mutation gate, Standing permission).
      way to test it, else a question to the user before the gate; never "check after deploy".
    - **Prerequisites**: everything a listed action needs that the run cannot obtain alone (a login,
      token, permission, a right to trigger a job, a secret's presence, quota or credit: one line per
-     worker and one per subagent, a free port, a file), one line each: `kiểm:` its read-only check and
+     worker and one per subagent but `ntv-scout`, a free port, a file), one line each: `kiểm:` its read-only check and
      today's result, and `sẵn:` one of
      - `có`;
      - `trước duyệt`: the user does it before the gate, checked again then;
@@ -58,16 +58,14 @@ it lists (`CLAUDE.md` § Mutation gate, Standing permission).
      deleted, costs nothing and reaches no one, and no open question can still change it; its result
      goes into Prerequisites, a failure goes to the user at once, and a declined plan deletes what it
      made. Any other uncertain step is an open question.
-   - **Manifest**, when the plan hands work to workers or has a review step: `stages/build.md` § 2,
-     never a Defaults line.
+   - **Manifest**, when the plan has workers or a review step: `stages/build.md` § 2.
    - **Defaults**: each reversible technical choice Claude made that the plan relies on, one line
      with its reason; the user may override any at the gate. An irreversible or user-visible
      choice (a name others will read, a send time) is an open question, not a default, unless the
      user's yes answered a question that named that choice: then `chốt làm`, with the question and
-     the reply. A technical detail the user never saw named stays Claude's choice (a default here),
-     unless it is irreversible or changes what users see, the cost or work by hand: then it is an
-     open question. This is the one place that says what Claude decides alone; `stages/report.md`
-     reports such choices under `Quyết định thay bạn`.
+     the reply. What Claude decides alone in a plan (the one test): a technical detail the user never
+     saw named, or one the run changes for a reason it found, if it can be undone and changes nothing
+     users see, the cost or work by hand; else an open question (mid-run: parked). `stages/report.md` reports these under `Quyết định thay bạn`.
    - **Không làm**: work the user decided not to do, one line each with their words. A plan holds only what
      is done and what is not: nothing waits for "later", since no later session reads it back. Work wanted after another step is an action, placed after that step.
    - **Open questions**, numbered, asked now and never left for the end of the run, since an
@@ -82,8 +80,11 @@ it lists (`CLAUDE.md` § Mutation gate, Standing permission).
 4. Check or render everything the block has produced so far, and run every prerequisite check and every
    step **Tried first** names. Read the rules each action touches (`CLAUDE.md`, the stage files it
    runs under, the repo's `AGENTS.md`): a sentence that reads two fair ways leading to different
-   actions becomes an open question now, since no ambiguity stops the run later (`CLAUDE.md` § Who
-   decides what).
+   actions becomes an open question now, and is named for `ntv-kaizen`, since no ambiguity stops the
+   run later (`CLAUDE.md` § Who decides what). An open question also asks, with its cost, whether a
+   fresh-context model critiques the plan first (`stages/build.md` § 2, critique row; `kongming` only
+   if the user picks Claude) when: the user rejected a proposal in this block; the same thing is fixed
+   a second time; or a step is hard to undo with no independent design run (both: `stages/build.md` § 1).
 5. The turn that writes or changes the plan ends in text, never an ask box (`communication-style.md`
    § Format): the open questions, numbered, each one line naming what it decides, the recommendation
    first with its reason, work being "do it, at step N" or "not done", never "later". The user's reply
@@ -94,11 +95,7 @@ it lists (`CLAUDE.md` § Mutation gate, Standing permission).
    the final gate: the plan's full path, the actions by group with each tier C step, the
    prerequisites with their results, Done when (what the user will check), the defaults, what is not
    done, and the words that run it. A changed plan shows its gate again; an unchanged one, only if the
-   user asks. The gate also asks, as one numbered question, whether to have the plan critiqued first
-   by a fresh-context model (`stages/build.md` § 2 Chọn model: phản biện; only Claude: `kongming`),
-   with its cost, when one holds: the user rejected a proposal in this block; the same thing is being
-   fixed a second time (`stages/build.md` § 1, Sửa trên bản sửa); the plan has a step hard to undo
-   (tier C, a data schema, a deploy that leaves a trace).
+   user asks.
    The plan runs only on the user's answer to its gate, sent after the gate was shown: an order given
    before the plan was written opens the plan, never runs it; a reply to another point is no yes.
 
@@ -127,5 +124,6 @@ action the user approves by name in reply to the Report's questions (`stages/rep
 - A message sent mid-run without stopping is read by what it says: a question is answered and the run
   goes on; one that adds or changes work, disputes a decision or asks to stop halts it after the step
   under way, back to `draft`, the gate asked again with every `Đã park` item.
-- A classifier, permission or hook block: `rules/mine/user-profile.md` § A blocked command (retry
-  once at most, then park that step with its exact command).
+- A blocked command: `rules/mine/user-profile.md` § A blocked command.
+- A step only the user can do, that the block waits on: a notice at once (what, its link), not a
+  question; the run goes on. Other questions wait for the Report.

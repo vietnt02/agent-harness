@@ -22,7 +22,8 @@ all of them:
 - A choice put to the user (a tradeoffs table, options) becomes one recommendation with its reason
   (`CLAUDE.md` § Who decides what); `arena`, `swarm` and `interrogate` run only when the user names
   them, except the arena steps of `eval` (its row).
-- Opening a PR and its body: the repo's own PR/MR template; force push only as tier C.
+- Opening a PR and its body: the repo's own PR/MR template; force push only as tier C, and never on a
+  branch whose PR is open.
 - On tests, `ntv-test` wins. A live switch keeps both states until the user switches
   (`stages/plan.md`, Prerequisites). A reply follows `communication-style.md`.
 
