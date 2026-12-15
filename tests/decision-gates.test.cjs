@@ -83,3 +83,13 @@ test('worker-start-receipt: commands printed for a paired-server worker carry --
   assert.match(released, /worker-show --environment tebo-vietnt --dispatch <id>/);
 });
 
+
+test('dispatch-split-guard: a read-only worker the user asked for starts with no new run question', () => {
+  assert.equal(typeof split.readOnlySpec, 'function');
+  // The Scope line of a critique spec the user asked for ("phản biện với gemini đi").
+  assert.equal(split.readOnlySpec('# w2\nScope: chỉ đọc; ghi đúng một file báo cáo trên. KHÔNG: sửa repo, tạo ảnh/clip, đăng, gửi tin.\n'), true);
+  assert.equal(split.readOnlySpec('Scope:\n  repo · wt · src/ · được: rà, đối chiếu thiết kế\n  KHÔNG (worker): merge, deploy\n'), true);
+  assert.equal(split.readOnlySpec('Scope:\n  repo · wt · src/ · được: rà, đối chiếu thiết kế, edit, commit, push nhánh, mở PR\n'), false);
+  assert.equal(split.readOnlySpec('Không có dòng phạm vi nào.'), false, 'no Scope: is not read-only');
+  assert.equal(split.readOnlySpec(null), false);
+});
