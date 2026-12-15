@@ -495,7 +495,7 @@ process.stdin.on('end', () => {
     }
     if (newSpecs(command, cwd).some((spec) => spec !== null && !readsInbox(spec))) {
       notes.push('the spec never asks the worker to read its inbox mid-turn, so a correction may land only after its ' +
-        'turn (ntv-autopilot stages/build.md § 2, ntv-autopilot adapters/orca.md). If you need to steer it, `send` the line: "chạy `orca orchestration check --peek` ' +
+        'turn (ntv-autopilot templates/spec.md, ntv-autopilot adapters/orca.md). If you need to steer it, `send` the line: "chạy `orca orchestration check --peek` ' +
         'trước mỗi commit, trước lệnh dài và sau khoảng mỗi 10 lệnh; có tin mới của coordinator thì làm theo trước".');
     }
     const { lintSpec } = require('./lib/artifact-lint.cjs');
