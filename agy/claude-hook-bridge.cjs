@@ -262,6 +262,9 @@ function hasWorkerPreamble(text) {
   );
 }
 
+// True or false once the process list was read; null when it could not be (a cold PowerShell on
+// Windows past its timeout returns nothing): an unread list is no answer, so the caller saves nothing
+// and the next turn reads it again.
 function ancestorHasWorkerPreamble() {
   try {
     let procs;
@@ -275,6 +278,7 @@ function ancestorHasWorkerPreamble() {
         if (m) procs.set(Number(m[1]), { ppid: Number(m[2]), args: m[3] });
       }
     }
+    if (!procs || procs.size === 0) return null;
     let pid = process.ppid;
     for (let depth = 0; depth < 8 && pid > 1; depth++) {
       const p = procs.get(pid);
@@ -283,7 +287,7 @@ function ancestorHasWorkerPreamble() {
       if (/(?:^|[/\\])agy(?:\.exe)?(?:["\s]|$)/i.test(p.args)) return hasWorkerPreamble(p.args);
       pid = p.ppid;
     }
-  } catch (_) {}
+  } catch (_) { return null; }
   return false;
 }
 
@@ -295,12 +299,13 @@ function isDispatchedWorker(payload) {
   const firstUser = headRecords.find((r) => r.type === 'USER_INPUT' && typeof r.content === 'string');
   // A fixture replay (BRIDGE_FIXTURE) may itself run inside an agy worker: its conversations are told
   // by their own first input, never by the agy process above the replay.
-  const worker = (firstUser && hasWorkerPreamble(firstUser.content)) || (!process.env.BRIDGE_FIXTURE && ancestorHasWorkerPreamble());
-  if (worker) {
+  const byInput = firstUser && hasWorkerPreamble(firstUser.content);
+  const byParent = byInput || process.env.BRIDGE_FIXTURE ? false : ancestorHasWorkerPreamble();
+  if (byInput || byParent === true) {
     saveState(payload, { ...state, mode: 'worker' });
     return true;
   }
-  if (firstUser) {
+  if (firstUser && byParent !== null) {
     saveState(payload, { ...state, mode: 'direct' });
   }
   return false;

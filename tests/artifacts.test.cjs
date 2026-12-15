@@ -322,6 +322,45 @@ test('agy bridge: an agy parent process whose arguments carry the brief line mar
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
 
+test('agy bridge: a process list that cannot be read (a cold PowerShell past its timeout) saves nothing, so the next turn reads it again', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'art-agyslow-'));
+  try {
+    fs.cpSync(HOOKS, path.join(home, '.claude', 'hooks'), { recursive: true });
+    const tmp = path.join(home, 'tmp');
+    fs.mkdirSync(tmp, { recursive: true });
+    // The bridge loads platform.cjs from ~/.claude/hooks: here its first process list comes back empty,
+    // as a PowerShell that ran past its timeout returns, and the next one is the real list.
+    const real = path.join(REPO, 'core', 'hooks', 'lib', 'platform.cjs');
+    const marker = path.join(tmp, 'listed-once');
+    fs.writeFileSync(path.join(home, '.claude', 'hooks', 'lib', 'platform.cjs'),
+      `const real = require(${JSON.stringify(real)});\nconst fs = require('fs');\n` +
+      `module.exports = { ...real, listProcesses() { if (!fs.existsSync(${JSON.stringify(marker)})) { fs.writeFileSync(${JSON.stringify(marker)}, '1'); return new Map(); } return real.listProcesses(); } };\n`);
+    const bin = path.join(home, 'a b');
+    fs.mkdirSync(bin);
+    const agy = path.join(bin, process.platform === 'win32' ? 'agy.exe' : 'agy');
+    if (process.platform !== 'win32') fs.symlinkSync(process.execPath, agy);
+    else try { fs.linkSync(process.execPath, agy); } catch { fs.copyFileSync(process.execPath, agy); }
+    const t = path.join(home, 'transcript.jsonl');
+    fs.writeFileSync(t, [{ type: 'USER_INPUT', step_index: 0, content: 'sửa lỗi a.py giúp' },
+      { type: 'PLANNER_RESPONSE', step_index: 1, content: 'xong' }].map((r) => JSON.stringify(r)).join('\n') + '\n');
+    const brief = 'You are a worker started by Orca, the multi-agent IDE you are running in. Get your task from Orca by running ' +
+      '`orca orchestration brief --dispatch ctx_9cd36a147272`, then follow it.';
+    const child = "const r=require('child_process').spawnSync(process.execPath,[process.argv[1],'Stop'],{input:process.env.BRIDGE_INPUT,encoding:'utf8'});" +
+      "process.stdout.write(r.stdout||'');process.stderr.write(r.stderr||String(r.error||''));process.exitCode=r.status===null?1:r.status";
+    const cid = `s-${Math.random().toString(36).slice(2, 8)}`;
+    const stop = () => spawnSync(agy, ['-e', child, path.join(REPO, 'agy', 'claude-hook-bridge.cjs'), brief], {
+      encoding: 'utf8', timeout: 60000,
+      env: { ...process.env, HOME: home, USERPROFILE: home, TMPDIR: tmp, TEMP: tmp, TMP: tmp,
+        BRIDGE_INPUT: JSON.stringify({ transcriptPath: t, conversationId: cid, terminationReason: 'NO_TOOL_CALL' }) } });
+    const stateFile = path.join(tmp, `agy-hook-state-${cid}.json`);
+    const mode = () => (fs.existsSync(stateFile) ? JSON.parse(fs.readFileSync(stateFile, 'utf8')).mode : undefined);
+    assert.equal(stop().status, 0);
+    assert.notEqual(mode(), 'direct', 'an unread process list is no answer: nothing saved');
+    assert.equal(stop().status, 0);
+    assert.equal(mode(), 'worker', 'the next turn reads the list again and finds the agy parent');
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});
+
 test('turn-guard: report fields count at a line start, in a list item or a table cell; a cited label is no report', () => {
   const { reportGap } = require('../core/hooks/turn-guard.cjs');
   assert.deepEqual(reportGap('**Claude đã làm:** x\nghi chú Ngoài phạm vi: không\nCHƯA kiểm: không'), ['Ngoài phạm vi'], 'mid-line is no field');
