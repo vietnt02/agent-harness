@@ -334,9 +334,12 @@ test('turn-guard: report fields count at a line start, in a list item or a table
 test('pstack map: every row has a status; a playbook or skill the plugin adds, or one it drops, is drift', () => {
   const map = require('../tools/pstack-map.cjs');
   const method = fs.readFileSync(path.join(REPO, 'core', 'skills', 'ntv-autopilot', 'method.md'), 'utf8');
-  const rows = [...method.matchAll(/^\| `([a-z0-9-]+)` \| (.*) \| (.*) \|$/gm)];
-  assert.ok(rows.length >= 80, `rows: ${rows.length}`);
-  assert.deepEqual(rows.filter((r) => !r[3].trim()).map((r) => r[1]), [], 'a row with no status');
+  // A row names one playbook or skill, or several on one line (`a`, `b`); its last cell is the status.
+  const rows = method.split('\n').filter((l) => /^\| `[a-z0-9-]+`/.test(l)).map((l) => l.split('|').map((c) => c.trim()).filter(Boolean));
+  assert.ok(map.mapNames(method).size >= 80, `names: ${map.mapNames(method).size}`);
+  assert.deepEqual(rows.filter((r) => r.length < 2 || !r[r.length - 1]).map((r) => r[0]), [], 'a row with no status');
+  assert.deepEqual([...map.mapNames('| `a-b`, `c` | không dùng |\n| `d` | dùng kèm ghi đè: x |\n| Tên | Ở harness này |\n')], ['a-b', 'c', 'd'],
+    'every name in a grouped row\'s first cell counts');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'art-pstack-'));
   try {
     const playbooks = map.mapNames(method.slice(method.indexOf('## Playbooks'), method.indexOf('## Principles')));
