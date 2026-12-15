@@ -121,5 +121,6 @@ the loop this stops.
   what it did well or badly), then delete it; a change to the builder checklist is proposed to Viet with those counts.
 - Check each fix at its own layer (a hook: fixtures that hit and miss), then delete that kaizen
   file. Only counts are kept: each incident adds one to its stage or field in `counts.md` (no story,
-  no date); a second incident on the same stage or field redesigns that stage
-  (`principle-attack-the-premise`, `ntv-autopilot` `method.md`), never a third sentence.
+  no date). A second incident on the same stage, field or rule first asks whether it should stay at
+  all (its purpose, what breaks without it); then it is deleted or redesigned
+  (`principle-attack-the-premise`, `ntv-autopilot` `method.md`), never given another sentence.

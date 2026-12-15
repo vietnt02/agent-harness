@@ -1,7 +1,8 @@
 # Incident counts
 
 One row per stage or field of `ntv-autopilot` (or hook) an incident hit; a kaizen session adds one
-when it applies a file. A row at 2 means that stage is redesigned, not given another sentence.
+when it applies a file. A row at 2 first asks whether that stage or rule should stay at all (its
+purpose, what breaks without it); then it is deleted or redesigned, never given another sentence.
 
 | Stage or field | Count |
 |---|---|
@@ -15,9 +16,9 @@ when it applies a file. A row at 2 means that stage is redesigned, not given ano
 | `artifact-lint` `unreadMethod` (reads through the shell) | 1 |
 | build § 3 (a turn a worker wakes; reading a quiet agy worker) | 2 |
 | build § 2 (a shell command on a paired host) | 2 |
-| `communication-style` (when an ask is sent) | 5 |
-| plan § Approve (what approves a plan) | 2 |
-| build § 2 Chọn model (Claude unasked, quota before a dispatch) | 3 |
+| `communication-style` (when an ask is sent; several questions read as one yes) | 6 |
+| plan § Approve (what approves a plan; an order read as the run approval) | 3 |
+| build § 2 Chọn model (Claude unasked, quota before a dispatch; critique model) | 4 |
 | `claude/python/setup.sh` (no safe trial run) | 1 |
 | `CLAUDE.md` § Scope (what counts as a decision) | 2 |
 | `CLAUDE.md` § Verification (foresee scope) | 1 |
@@ -28,7 +29,7 @@ when it applies a file. A row at 2 means that stage is redesigned, not given ano
 | review (threshold, reviewer checkout) | 2 |
 | `ask-format-guard` (ask before the answer) | 1 |
 | `worker-start-receipt` (stall command, paired host, watcher left on done, send follow-up, host read from a heredoc, old agy runtime) | 5 |
-| machine knowledge file (stale command) | 1 |
+| machine knowledge file (stale command; Orca automation model flags) | 2 |
 | Orca worktree setup script (pip instead of uv) | 1 |
 | session end (files left in the repo; no kaizen reminder on Agy; mark lost on reboot) | 3 |
 | `adapters/orca.md` (send to a finished worker reopens it) | 1 |
@@ -43,3 +44,8 @@ when it applies a file. A row at 2 means that stage is redesigned, not given ano
 | `main-checkout-guard` (a repo with no remote) | 1 |
 | `push-after-pr-guard` (a remote through an SSH alias) | 1 |
 | `purpose-and-numbers.md` (today's numbers read as scale only) | 1 |
+| `dispatch-split-guard` (a read-only worker the user asked for held for a run question) | 1 |
+| `worker-stall` (a fresh dispatch in an old shared worktree read as stale) | 1 |
+| `adapters/antigravity.md` spec (agy media budget per session) | 1 |
+| `CLAUDE.md` § Verification (a time reason never computed) | 1 |
+| `CLAUDE.md` § Verification (paid generations made several at once) | 1 |
