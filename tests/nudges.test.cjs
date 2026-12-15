@@ -273,51 +273,6 @@ test('worker-start-receipt: each new dispatch gets its stall watch, ready to run
   assert.match(line, /node ~\/\.claude\/scripts\/watch-worker\.cjs --dispatch ctx_0123abcd/, 'one command runs the once check and the loop');
   assert.ok(fs.existsSync(path.join(__dirname, '..', 'core', 'scripts', 'watch-worker.cjs')), 'the watch script ships');
   assert.ok(fs.existsSync(path.join(__dirname, '..', 'core', 'scripts', 'worker-stall.cjs')), 'the script it names ships');
-  const { launchArgs } = require('../core/hooks/worker-start-receipt.cjs');
-  const agy = launchArgs('orca orchestration worker-start --agent antigravity --model gemini-4-neon --effort high --spec-file s.md');
-  assert.match(watchLines(['ctx_0123abcd'], agy)[0], /worker-stall\.cjs --dispatch ctx_0123abcd --model gemini-4-neon --effort high`/);
-  assert.equal(launchArgs('orca orchestration worker-start --agent codex --model gpt-sol'), '', 'only agy prints the Gemini banner');
-});
-
-test('worker-start-receipt: two worker-starts in one command each get their own model in the watch line', () => {
-  const { watchLines, launchesFor } = require('../core/hooks/worker-start-receipt.cjs');
-  const cmd = 'orca orchestration worker-start --agent antigravity --model gemini-4-neon --effort high --full a && ' +
-    'orca orchestration worker-start --agent codex --model gpt-6.2-sol --effort high --full b';
-  const [agy, codex] = watchLines(['ctx_aa11', 'ctx_bb22'], launchesFor(cmd, ['ctx_aa11', 'ctx_bb22']));
-  assert.match(agy, /--dispatch ctx_aa11 --model gemini-4-neon --effort high`/);
-  assert.match(codex, /--dispatch ctx_bb22`/, 'the codex worker is not checked against the agy model');
-  const one = launchesFor(cmd, ['ctx_bb22']);
-  assert.deepEqual(one, [''], 'ids that do not line up with the segments get no model');
-  const twoAgy = cmd.replace('--agent codex --model gpt-6.2-sol', '--agent antigravity --model gemini-4-neon');
-  assert.deepEqual(launchesFor(twoAgy, ['ctx_cc33']), [' --model gemini-4-neon --effort high'], 'a launch every segment shares still applies');
-  const viaVar = 'A="--agent antigravity --model gemini-4-neon --effort high"; orca orchestration worker-start $A --full x';
-  assert.deepEqual(launchesFor(viaVar, ['ctx_dd44']), [' --model gemini-4-neon --effort high'], 'flags held in a variable are read from the command');
-  const heredoc = "cat > s.md <<'EOF'\norca orchestration worker-start --agent codex\nEOF\n" +
-    'orca orchestration worker-start --agent antigravity --model gemini-4-neon --effort high --spec-file s.md';
-  assert.deepEqual(launchesFor(heredoc, ['ctx_ee55']), [' --model gemini-4-neon --effort high'], 'a heredoc spec line is not a worker-start');
-});
-
-test('worker-stall: an agy worker whose banner shows another model than the one given ends the watch; a match keeps it running', () => {
-  const w = require('../core/scripts/worker-stall.cjs');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-model-'));
-  try {
-    fs.writeFileSync(path.join(dir, 'a.txt'), 'x');
-    const show = () => ({ state: 'ready', workspace: `id::${dir}`, terminal: 'term_b471' });
-    const base = { show, newErrors: () => 0, stateDir: path.join(dir, 'state') };
-    const o = { dispatch: 'ctx_fccb', idle: 10, errors: 3, model: 'gemini-4-neon', effort: 'high' };
-    // The banner a reopened fix worker showed (launched without --model).
-    const hydro = '... Gemini 4 Hydrogen (High) ... Conversation compacted';
-    assert.equal(w.status(o, { ...base, readTerminal: () => hydro }), 'model-mismatch want=gemini-4-neon high got="Gemini 4 Hydrogen (High)" state=ready');
-    assert.match(w.status(o, { ...base, readTerminal: () => 'starting...' }), /^running/, 'no banner yet: judged on files as before');
-    assert.match(w.status(o, { ...base, readTerminal: () => { throw new Error('gone'); } }), /^running/, 'unreadable terminal: no judgement');
-    const neon = () => 'Gemini 4 Neon (High)';
-    assert.match(w.status(o, { ...base, readTerminal: neon }), /^running/);
-    assert.match(w.status(o, { ...base, readTerminal: neon }), /^running/, 'still running on the next round');
-    assert.match(w.status({ ...o, dispatch: 'ctx_x', model: '' }, { ...base, readTerminal: () => hydro }), /^running/, 'no --model: no check');
-    assert.equal(w.status({ ...o, dispatch: 'ctx_y', effort: 'xhigh' }, { ...base, readTerminal: () => 'Gemini 4 Neon (High)' }).split(' ')[0], 'model-mismatch', 'the effort counts too');
-    assert.equal(w.status({ ...o, dispatch: 'ctx_z', model: 'gemini-4-neon-xhigh', effort: '' }, { ...base, readTerminal: () => 'Gemini 4 Neon (High)' }).split(' ')[0], 'model-mismatch', 'the effort a slug carries counts');
-    assert.match(w.status({ ...o, dispatch: 'ctx_q' }, { ...base, readTerminal: () => 'reading SKILL.md: banner `Gemini 4 Hydrogen (High)`\n...\nGemini 4 Neon (High)' }), /^running/, 'the last banner, not a quoted one');
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('worker-stall: an agy terminal paused on a survey or intro card ends the watch as blocked-prompt; a normal tail keeps running', () => {
@@ -327,19 +282,17 @@ test('worker-stall: an agy terminal paused on a survey or intro card ends the wa
     fs.writeFileSync(path.join(dir, 'a.txt'), 'x');
     const show = () => ({ state: 'ready', workspace: `id::${dir}`, terminal: 'term_p1' });
     const base = { show, newErrors: () => 0, stateDir: path.join(dir, 'state') };
-    const o = { dispatch: 'ctx_p1', idle: 10, errors: 3, model: 'gemini-4-neon', effort: 'high' };
-    // Model matches on the first poll and is remembered; a survey card later between turns still stops the watch.
+    const o = { dispatch: 'ctx_p1', idle: 10, errors: 3 };
     assert.match(w.status(o, { ...base, readTerminal: () => 'Gemini 4 Neon (High)\nworking...' }), /^running/, 'normal tail keeps running');
     const survey = "Gemini 4 Neon (High)\nHow's the CLI experience so far?\nHelp us improve: [1] Good [2] Fine [3] Bad [0] Skip\n";
-    assert.match(w.status(o, { ...base, readTerminal: () => survey }), /^blocked-prompt survey\b/, 'survey card after model match stops the watch');
-    assert.match(w.status({ ...o, dispatch: 'ctx_p2', model: '' }, { ...base, readTerminal: () => survey }), /^blocked-prompt survey\b/, 'survey card detected without --model too');
+    assert.match(w.status(o, { ...base, readTerminal: () => survey }), /^blocked-prompt survey\b/, 'survey card stops the watch');
     const intro = '╭─ Introducing Gemini 4 Neon ─╮\n│ Press Esc to continue │\n╰─────────────────────────────╯\n';
     assert.match(w.status({ ...o, dispatch: 'ctx_p3' }, { ...base, readTerminal: () => intro }), /^blocked-prompt intro\b/, 'intro card stops the watch');
     // An older card scrolled above normal work, a lone log line mentioning the survey question, or prose quoting "Introducing", is not a live prompt.
     const oldSurvey = `${survey}${'running tests\n'.repeat(30)}`;
-    assert.match(w.status({ ...o, dispatch: 'ctx_p4', model: '' }, { ...base, readTerminal: () => oldSurvey }), /^running/, 'dismissed card above tail does not retrigger');
-    assert.match(w.status({ ...o, dispatch: 'ctx_p5', model: '' }, { ...base, readTerminal: () => 'Mở agy và tắt thẻ "Introducing <model>" (Esc)\n' }), /^running/, 'prose mentioning Introducing is not a card');
-    assert.match(w.status({ ...o, dispatch: 'ctx_p6', model: '' }, { ...base, readTerminal: () => "Reading adapters/antigravity.md: How's the CLI experience\n" }), /^running/, 'log line mentioning survey question without [0] Skip is not a card');
+    assert.match(w.status({ ...o, dispatch: 'ctx_p4' }, { ...base, readTerminal: () => oldSurvey }), /^running/, 'dismissed card above tail does not retrigger');
+    assert.match(w.status({ ...o, dispatch: 'ctx_p5' }, { ...base, readTerminal: () => 'Mở agy và tắt thẻ "Introducing <model>" (Esc)\n' }), /^running/, 'prose mentioning Introducing is not a card');
+    assert.match(w.status({ ...o, dispatch: 'ctx_p6' }, { ...base, readTerminal: () => "Reading adapters/antigravity.md: How's the CLI experience\n" }), /^running/, 'log line mentioning survey question without [0] Skip is not a card');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -1112,8 +1065,8 @@ test('push-base-reminder: a push of a branch lacking its base is said once; one 
 
 test('worker-start-receipt: the stall watch is one command, watch-worker.cjs, which runs the --once check and the loop itself', () => {
   const r = require('../core/hooks/worker-start-receipt.cjs');
-  const line = r.watchLines(['ctx_aa11'], ' --model gemini-4-hydrogen --effort high --environment mac')[0];
-  assert.match(line, /`node ~\/\.claude\/scripts\/watch-worker\.cjs --dispatch ctx_aa11 --model gemini-4-hydrogen --effort high --environment mac`/);
+  const line = r.watchLines(['ctx_aa11'], ' --environment mac')[0];
+  assert.match(line, /`node ~\/\.claude\/scripts\/watch-worker\.cjs --dispatch ctx_aa11 --environment mac`/);
   assert.doesNotMatch(line, /watch\.sh --once/, 'no flag of watch.sh is left to type by hand');
   assert.match(line, /TaskStop/);
   const script = path.join(__dirname, '..', 'core', 'scripts', 'watch-worker.cjs');

@@ -116,10 +116,12 @@ Khi thay, script làm gì trên từng hệ:
 Bộ cài không làm được các bước dưới; thiếu bước nào thì worker agy không chạy được khi không có người:
 - [ ] Skill Orca cho agy: `orca skills install --skill orca-cli --skill orchestration`, rồi kiểm `~/.gemini/config/skills/` có `orchestration` và `orca-cli` (các skill `ntv-*` do bộ cài nối sẵn từ `core/skills/`; không cài plugin `pstack` vào `agy`, `agy` đọc chung cache của Claude qua `~/.claude/scripts/pstack-path.cjs`).
 - [ ] Hook trạng thái Orca cho agy: `orca agent hooks on`, rồi `orca agent hooks status` báo antigravity đã cài và `~/.gemini/config/hooks.json` có khối `orca-status`.
-- [ ] Trong `~/.gemini/antigravity-cli/settings.json`, đặt `toolPermission: "always-proceed"` và `artifactReviewPolicy: "always-proceed"`; thiếu khoá sau thì plan của worker chờ người duyệt.
+- [ ] Orca Settings → Agents → antigravity: **Chat**; Settings → Chat → Permissions for new chats: Approve for me (thiếu thì worker chat dừng ở thẻ xin quyền).
+- [ ] Symlink runtime chat về cấu hình chung: `ln -s ~/.gemini/config "<thư mục dữ liệu Orca>/antigravity-chat/config"` (macOS: `~/Library/Application Support/orca`); thiếu thì worker chat không nạp `AGENTS.md`, skills, hook (hook `worker-start-receipt` báo khi thiếu).
+- [ ] Chỉ cho phiên `agy` chạy terminal (CLI): trong `~/.gemini/antigravity-cli/settings.json`, đặt `toolPermission: "always-proceed"` và `artifactReviewPolicy: "always-proceed"`; thiếu khoá sau thì plan của worker chờ người duyệt.
 - [ ] Ca umbrella của `agy/bridge-fixtures/run.cjs` cần `~/.gemini/config/bridge-fixtures/local.json` chứa `{"napHook": "<đường dẫn>"}`.
-- [ ] Mở agy một lần và tắt thẻ "Introducing <model>" (Esc) trước khi giao worker; thẻ này có thể làm `worker-start` báo `agent_prompt_blocked`.
-- [ ] Statusline: bộ cài link `agy/statusline-agy.cjs` vào `~/.gemini/config/statusline-agy.cjs`; trong `~/.gemini/antigravity-cli/settings.json` đặt `statusLine` là `{"type": "command", "command": "<node> <đường dẫn tới file đó>"}`. Orca chỉ coi agy là sẵn sàng khi dưới ô nhập có 1–3 dòng status, không dòng nào chứa `──`, `esc to cancel` hay `for shortcuts`, và không dòng nào có dạng `<model> · low|medium|high`.
+- [ ] Chỉ cho CLI: mở agy một lần và tắt thẻ "Introducing <model>" (Esc) trước khi giao worker chạy terminal; thẻ này có thể làm `worker-start` báo `agent_prompt_blocked`.
+- [ ] Statusline (chỉ cho CLI): bộ cài link `agy/statusline-agy.cjs` vào `~/.gemini/config/statusline-agy.cjs`; trong `~/.gemini/antigravity-cli/settings.json` đặt `statusLine` là `{"type": "command", "command": "<node> <đường dẫn tới file đó>"}`. Orca chỉ coi agy là sẵn sàng khi dưới ô nhập có 1–3 dòng status, không dòng nào chứa `──`, `esc to cancel` hay `for shortcuts`, và không dòng nào có dạng `<model> · low|medium|high`.
 
 ## Các thành phần KHÔNG có trong repo
 

@@ -2,8 +2,7 @@
 'use strict';
 /**
  * watch-worker.cjs - the stall watch of one Orca worker, in one command run in the background:
- *   node ~/.claude/scripts/watch-worker.cjs --dispatch <ctx> [--model <slug>] [--effort <level>]
- *        [--environment <server>] [--deadline 2h30m]
+ *   node ~/.claude/scripts/watch-worker.cjs --dispatch <ctx> [--environment <server>] [--deadline 2h30m]
  * It runs watch.sh on worker-stall.cjs: the --once check first, then, while the worker runs, the
  * loop (--every 120, --checkpoint 3000, the why-wait of a worker), so no flag is typed by hand. The
  * flags given are passed to worker-stall.cjs as is (a paired server's worker reads that server).
@@ -35,7 +34,7 @@ if (!dispatch || !/^ctx_[0-9a-zA-Z_-]+$/.test(dispatch)) {
   process.stderr.write('watch-worker: --dispatch <ctx_…> is required\n');
   process.exit(5);
 }
-const pass = ['--model', '--effort', '--environment'].flatMap((f) => (get(f) ? [f, get(f)] : []));
+const pass = ['--environment'].flatMap((f) => (get(f) ? [f, get(f)] : []));
 const quote = (p) => `"${p.split(path.sep).join('/')}"`;
 const check = ['node', quote(path.join(__dirname, 'worker-stall.cjs')), '--dispatch', dispatch, ...pass].join(' ');
 const watch = path.join(__dirname, 'watch.sh');

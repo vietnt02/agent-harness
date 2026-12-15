@@ -18,9 +18,7 @@ tin, gỡ lỗi: `orca skills get orchestration`. Máy và Settings đang dùng:
 - Agent đã cài chưa: `orca agent installed`.
 - **Model:** truyền `--agent`, `--model` (slug thật), `--effort` đúng frontmatter của dòng model
   (reviewer: `high`). Slug: agy `agy models`; codex `~/.codex/models_cache.json`
-  (`lessons.md`: lỗi sai slug). Orca không ghi model của worker agy (`launch.requested`,
-  `launch.effective` đều null): model thật là banner trong terminal (`Gemini 4 Neon (High)`), lệnh
-  watch mà receipt in so banner đó với `--model` đã giao ở lần kiểm đầu thấy banner, lệch thì báo.
+  (`lessons.md`: lỗi sai slug).
 
 ## Trong lúc chạy
 
