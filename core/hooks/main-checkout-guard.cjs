@@ -124,19 +124,19 @@ function gitWrite(raw, all) {
       if (ADD_VALUE.has(a) || /^-[ac-zAC-Z]*b$/.test(a)) { k++; continue; }
       if (!a.startsWith('-')) ops.push(a);
     }
-    return { dirs, adds: ops[0] || null, resets, start: ops[1] || 'HEAD' };
+    return { dirs, sub, adds: ops[0] || null, resets, start: ops[1] || 'HEAD' };
   }
   // `branch -D <b>…`: upkeep when a remote-tracking ref holds each tip (read where it runs).
   if (sub === 'branch' && args.includes('-D') && args.every((a) => !a.startsWith('-') || ['-D', '-q', '--quiet'].includes(a))) {
-    return { dirs, deletes: operands };
+    return { dirs, sub, deletes: operands };
   }
   // `worktree remove`: one `--force` drops a dirty worktree (judged where it runs), two drop a locked one.
   if (sub === 'worktree' && args[0] === 'remove' && args.filter((a) => WORKTREE_FORCED.test(a)).length < 2 && !args.includes('-ff')) {
-    return operands[1] ? { dirs, removes: operands[1], forced: args.some((a) => WORKTREE_FORCED.test(a)) } : null;
+    return operands[1] ? { dirs, sub, removes: operands[1], forced: args.some((a) => WORKTREE_FORCED.test(a)) } : null;
   }
   // `git pull <remote> <branch>`: upkeep when that is the branch's own upstream (read where it runs).
   if (sub === 'pull' && operands.length === 2 && !operands.some((a) => /[:+]/.test(a)) && !args.some((a) => PULL_MORE.test(a))) {
-    return { dirs, pulls: `${operands[0]}/${operands[1]}` };
+    return { dirs, sub, pulls: `${operands[0]}/${operands[1]}` };
   }
   // `merge --ff-only <branch>` moves the branch forward and drops nothing.
   const ffOnly = sub === 'merge' && args.includes('--ff-only') && operands.length > 0 && !args.some((a) => /^--(squash|no-commit|no-ff)/.test(a));
@@ -417,7 +417,10 @@ process.stdin.on('end', () => {
     if (!hit) process.exit(0);
     const { firstTimeFor, againFor } = require('./lib/block-once.cjs');
     // Said once per repo and git subcommand in a session: a second commit with another message is the same slip.
-    const repo = hit.dir === null ? null : repoTop(hit.dir);
+    // A dir the command itself makes (`mkdir x && git -C x …`) is judged by its nearest existing ancestor.
+    let at = hit.dir;
+    while (at !== null && !fs.existsSync(at) && path.dirname(at) !== at) at = path.dirname(at);
+    const repo = at === null ? null : repoTop(at);
     if (!firstTimeFor(sessionId, 'main-checkout-guard', `${repo || '?'}\0${hit.sub || '?'}`)) process.exit(0);
     const local = repo !== null && noRemote(repo);
     const where = local

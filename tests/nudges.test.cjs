@@ -55,12 +55,13 @@ test('block-once: a reminder keyed by what it is about is said once in the sessi
     const lib = JSON.stringify(path.join(HOOKS, 'lib', 'block-once.cjs'));
     const r = spawnSync(process.execPath, ['-e', `const { firstTimeFor, firstTime } = require(${lib}); const now = Date.now();
       process.stdout.write(JSON.stringify([firstTimeFor('s', 'h', 'pr 49', now), firstTimeFor('s', 'h', 'pr 49', now + 1),
-        firstTimeFor('s', 'h', 'pr 49', now + 60 * 60 * 1000), firstTimeFor('s', 'h', 'pr 50', now), firstTimeFor('t', 'h', 'pr 49', now),
-        firstTime('s', 'h', 'ls', now), firstTime('s', 'h', 'ls', now + 11 * 60 * 1000), firstTimeFor('s', 'h', 'pr 49', now + 11 * 60 * 1000), firstTimeFor('', 'h', 'x', now)]));`],
+        firstTimeFor('s', 'h', 'pr 50', now), firstTimeFor('t', 'h', 'pr 49', now),
+        firstTime('s', 'h', 'ls', now), firstTime('s', 'h', 'ls', now + 11 * 60 * 1000), firstTimeFor('s', 'h', 'pr 49', now + 11 * 60 * 1000),
+        firstTimeFor('s', 'h', 'pr 49', now + 60 * 60 * 1000), firstTimeFor('', 'h', 'x', now)]));`],
     { encoding: 'utf8', env: { ...process.env, TMPDIR: tmp, TEMP: tmp, TMP: tmp } });
     assert.equal(r.status, 0, r.stderr);
-    assert.deepEqual(JSON.parse(r.stdout), [true, false, false, true, true, true, true, false, true],
-      'held once; passes after, even an hour later; another key or session is held; a command entry still expires and its cleanup keeps the keys; no session: always held');
+    assert.deepEqual(JSON.parse(r.stdout), [true, false, true, true, true, true, false, false, true],
+      'held once; passes after; another key or session is held; a command entry still expires, and the cleanup it runs 11 minutes on keeps the keys; an hour later still passes; no session: always held');
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
 
@@ -100,6 +101,17 @@ test('main-checkout-guard: said once per repo and git subcommand; a repo with no
     assert.equal(run(`git -C ${D} merge -q --ff-only feat`).status, 0, 'no remote: merge --ff-only of a branch is upkeep');
     assert.equal(run(`git -C ${D} reset --hard HEAD~1`).status, 2, 'another git subcommand is told');
     assert.equal(run(`git -C ${D} merge feat`).status, 2, 'a plain merge is told');
+    // Another repo in the same session is its own reminder.
+    const other = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-mcg-other-'));
+    try {
+      execFileSync('git', ['init', '-q', '-b', 'main', other]);
+      execFileSync('git', ['-C', other, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'x', '--allow-empty']);
+      assert.equal(run(`git -C ${other.split(path.sep).join('/')} commit -qm c --allow-empty`).status, 2, 'another repo: told');
+    } finally { fs.rmSync(other, { recursive: true, force: true }); }
+    // Subcommands handled by their own branch (branch -D, worktree remove) keep their own key.
+    git('branch', 'gone');
+    assert.equal(run(`git -C ${D} branch -D gone`).status, 2, 'branch -D of an unpushed branch: told');
+    assert.equal(run(`git -C ${D} worktree remove --force ../nowhere`).status, 2, 'worktree remove --force: told, not hidden by the branch -D reminder');
     git('remote', 'add', 'origin', 'https://example.invalid/r.git');
     const s2 = sid('mcg-remote');
     const withRemote = hook('main-checkout-guard.cjs', { session_id: s2, cwd: os.tmpdir(), tool_name: 'Bash', tool_input: { command: `git -C ${D} merge -q --ff-only feat` } });

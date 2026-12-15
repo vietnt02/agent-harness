@@ -157,13 +157,19 @@ const glabEnvs = once(() => glabDirs());
 
 // The host an SSH alias (`Host github-work` in ~/.ssh/config) connects to, read with `ssh -G` (it reads
 // the config only, no connection); null when ssh cannot say. `configFile`: an `-F` file (tests).
+const sshHosts = new Map();
 function sshHostname(alias, configFile) {
+  const key = `${configFile || ''}\0${alias}`;
+  if (sshHosts.has(key)) return sshHosts.get(key);
+  let host = null;
   try {
     const out = execFileSync('ssh', [...(configFile ? ['-F', configFile] : []), '-G', alias],
-      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 3000 });
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: Math.min(3000, Math.max(500, DEADLINE - Date.now())) });
     const m = /^hostname\s+(\S+)/m.exec(out);
-    return m ? m[1].toLowerCase() : null;
-  } catch (_) { return null; }
+    host = m ? m[1].toLowerCase() : null;
+  } catch (_) { host = null; }
+  sshHosts.set(key, host);
+  return host;
 }
 
 // True when the remote `url` is on GitHub: its host, after an SSH alias is resolved to the host it
@@ -172,7 +178,8 @@ function isGitHub(url, resolve = sshHostname) {
   const u = String(url).trim();
   if (/github\.com[:/]/i.test(u)) return true;
   const ssh = /^ssh:\/\/(?:[^@/]+@)?([^/:]+)/i.exec(u) || (!/^[a-z][\w+.-]*:\/\//i.test(u) && /^(?:[^@/:]+@)?([^/:]+):/.exec(u));
-  return Boolean(ssh) && resolve(ssh[1]) === 'github.com';
+  if (!ssh || /(^|\.)gitlab\.com$/i.test(ssh[1])) return false;
+  return resolve(ssh[1]) === 'github.com';
 }
 
 // Returns [{ id, state }] with state normalised to OPEN / MERGED / CLOSED.

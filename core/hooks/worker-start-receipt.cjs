@@ -46,6 +46,7 @@ const GUIDE = path.join(os.homedir(), '.claude', 'skills', 'ntv-autopilot');
 // A dispatch the command really runs (not the words inside a quoted string or a heredoc): the
 // parser dispatch-split-guard judges with.
 const { workerStarts } = require('./dispatch-split-guard.cjs');
+const { commands } = require('./lib/shell-words.cjs');
 const dispatches = (command) => workerStarts(command).segs.length > 0;
 const DISPATCH = /(?:^|[;&|({\n]\s*|\b(?:then|do)\s+)(?:\w+=\S*\s+)*orca\s+orchestration\s+worker-start\b/;
 const HELP = /\bworker-start\b[^;&|\n]*\s(?:--help|-h)\b/;
@@ -106,9 +107,11 @@ function agyCommandLines(platform = process.platform) {
         "Get-CimInstance Win32_Process -Filter \"Name='agy.exe'\" | ForEach-Object { $_.CommandLine }"]).split(/\r?\n/).filter(Boolean);
     } catch (_) { return []; }
   }
-  let pids = [];
-  try { pids = run('pgrep', ['-x', 'agy']).split('\n').filter(Boolean); } catch (_) { return []; }
-  return pids.map((pid) => { try { return run('ps', ['-ww', '-o', 'command=', '-p', pid]); } catch (_) { return ''; } }).filter(Boolean);
+  // One `ps` over every process: macOS `pgrep` leaves out its own ancestors, so an agy coordinator that
+  // runs this hook would not be seen.
+  let all = '';
+  try { all = run('ps', ['-axww', '-o', 'args=']); } catch (_) { return []; }
+  return all.split('\n').map((l) => l.trim()).filter((l) => path.basename(l.split(/\s/)[0]) === 'agy');
 }
 
 // The `--gemini-dir` an agy command line names, or null (agy then reads ~/.gemini itself).
@@ -323,9 +326,17 @@ function worktreeArg(id) {
 // A worker started with `--on <server>` (or read with `--environment`) runs on a paired Orca: `worker-stop`
 // and `worker-release` from this machine fail there (`session_caller_host_boundary`), so stopping it is
 // closing its terminal on that server (ntv-autopilot adapters/orca.md, knowledge orca.md).
-// Read on the command without heredoc bodies (a spec written inline names flags as text), quotes or comments.
-const pairedEnv = (command) => (workerStarts(String(command || '')).cmd.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, ' ')
-  .replace(/(^|\s)#[^\n]*/g, '$1').match(/(?:^|\s)--(?:on|environment)(?:=|\s+)([\w.-]+)/) || [])[1];
+// Read from the command's shell words: text in quotes, comments and heredoc bodies (a spec written inline
+// names flags as text) is no flag; a quoted value of a real flag (`--on "tebo"`) is its value.
+function pairedEnv(command) {
+  for (const words of commands(String(command || ''))) {
+    for (let i = 0; i < words.length; i++) {
+      const m = /^--(?:on|environment)(?:=(.+))?$/.exec(words[i]);
+      if (m) return m[1] || words[i + 1];
+    }
+  }
+  return undefined;
+}
 const stopCmd = (id, env) => (env && env !== 'local'
   ? `\`orca terminal close --environment ${env} --terminal <handle>\` (handle: trường \`terminal\` của \`orca orchestration worker-show --environment ${env} --dispatch ${id} --json\`; \`worker-stop\` từ máy này bị từ chối với worker trên máy ghép cặp)`
   : `\`orca orchestration worker-stop --dispatch ${id}\``);

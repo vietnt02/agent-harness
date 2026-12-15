@@ -38,7 +38,8 @@ function linkedWorktree(dispatch, show = () => run('orca', ['orchestration', 'wo
 
 function openReviews(dir) {
   const branch = run('git', ['rev-parse', '--abbrev-ref', 'HEAD'], dir);
-  if (/gitlab/.test(run('git', ['remote', 'get-url', 'origin'], dir))) {
+  // GitHub by its host, an SSH alias resolved (push-after-pr-guard isGitHub); anything else is GitLab.
+  if (!require('./push-after-pr-guard.cjs').isGitHub(run('git', ['remote', 'get-url', 'origin'], dir))) {
     const mrs = JSON.parse(run('glab', ['mr', 'list', '--source-branch', branch, '-F', 'json'], dir));
     return mrs.map((m) => `!${m.iid}`);
   }

@@ -3,7 +3,7 @@
 /**
  * merge-test-strategy.cjs - PreToolUse(Bash): before `gh pr merge` or `glab mr merge`, when the
  * session has an approved plan with a non-empty `## Test strategy` section, block once per merge in
- * the session (lib/block-once.cjs `firstTimeFor`, keyed by the merge command's own words) to remind
+ * the session (lib/block-once.cjs `firstTimeFor`, keyed by the tool, repo and PR/MR it merges) to remind
  * the agent to match each line with observed evidence or mark it CHƯA kiểm in the merge question.
  * Fails open on any error.
  */
@@ -32,6 +32,26 @@ function mergeWords(raw) {
 }
 const hasMerge = (raw) => mergeWords(raw) !== null;
 
+// Options of `gh pr merge` / `glab mr merge` whose value is the next word, never the PR operand.
+const MERGE_VALUE = new Set(['-R', '--repo', '-t', '--subject', '-b', '--body', '-F', '--body-file', '-A', '--author-email',
+  '--match-head-commit', '-m', '--message', '--squash-message', '--sha']);
+
+// What a merge is about: its tool, repo (`-R`/`--repo`, else the directory) and PR/MR (number, URL or
+// branch; none: the current branch). Flags such as `--squash` or `--delete-branch` do not change it.
+function mergeTarget(words, cwd) {
+  let repo = '';
+  let target = '';
+  const args = words.slice(words.indexOf('merge') + 1);
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    const eq = /^(--repo)=(.*)$/.exec(a);
+    if (eq) { repo = eq[2]; continue; }
+    if (MERGE_VALUE.has(a)) { if (a === '-R' || a === '--repo') repo = args[i + 1] || ''; i++; continue; }
+    if (!a.startsWith('-') && !target) target = a;
+  }
+  return `${words[0]}\0${repo || cwd || ''}\0${target || '(current branch)'}`;
+}
+
 function testStrategyLines(plans) {
   const out = [];
   for (const text of plans) {
@@ -47,7 +67,7 @@ function testStrategyLines(plans) {
   return out;
 }
 
-module.exports = { hasMerge, mergeWords, testStrategyLines };
+module.exports = { hasMerge, mergeWords, mergeTarget, testStrategyLines };
 if (require.main !== module) return;
 
 try {
@@ -59,9 +79,9 @@ try {
   const plans = approvedPlans(data.session_id, data.cwd, data.transcript_path);
   const lines = testStrategyLines(plans);
   if (!lines.length) process.exit(0);
-  // Said once per merge (its own words, in its repo): splitting it out of a longer command, as
-  // tier-c-guard asks, or changing the reads around it is the same merge.
-  if (firstTimeFor(data.session_id, 'merge-test-strategy', `${data.cwd || ''}\0${merge.join(' ')}`)) {
+  // Said once per PR/MR: splitting the merge out of a longer command, as tier-c-guard asks, changing the
+  // reads around it or its own flags is the same merge.
+  if (firstTimeFor(data.session_id, 'merge-test-strategy', mergeTarget(merge, data.cwd))) {
     const shown = lines.slice(0, MAX_LINES);
     process.stderr.write(`${HEADER}\n${shown.join('\n')}${againFor(data.session_id, `\`${merge.join(' ')}\``)}\n`);
     process.exit(2);
