@@ -35,8 +35,10 @@ const STOPS = new RegExp(
 // or left vague is asked again.
 const ITEM = /^\d+\s*[.):]?\s+/;
 const REFUSAL = /^(?:không|ko|chưa|no|bỏ|thôi)(?=$|[^\p{L}])/iu;
+// Item markers ("1.", "2:", "3)") read as "1 ", so a dot or colon after a number splits no clause.
+const unmark = (t) => t.replace(/(^|[\n,;.])\s*(\d+)\s*[.):]\s+/g, '$1 $2 ').trim();
 function isApproval(text) {
-  const t = String(text || '').normalize('NFC').trim();
+  const t = unmark(String(text || '').normalize('NFC').trim());
   if (/^[\s\d,]+$/.test(t) && /\d/.test(t)) return true;
   const clauses = t.split(CLAUSE).map((c) => c.trim()).filter(Boolean);
   if (clauses.length && clauses.every((c) => ITEM.test(c))) {
@@ -71,7 +73,7 @@ function isQuestion(text) {
   const t = text.toLowerCase();
   if (t.includes('?') || ANYWHERE.test(t) || isRequest(t)) return true;
   return t
-    .replace(/(^|[\n,;])\s*(\d+)\s*[.):]\s*/g, '$1$2 ')
+    .replace(/(^|[\n,;.])\s*(\d+)\s*[.):]\s+/g, '$1 $2 ')
     .split(/[.!,;:\n]+/)
     .map((s) => s.trim())
     .filter((s) => !(ITEM.test(s) && REFUSAL.test(s.replace(ITEM, ''))))

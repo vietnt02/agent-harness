@@ -29,7 +29,7 @@
  * `worker-start --help` is not a dispatch.
  * Said once (lib/block-once.cjs): a `worker-start` or `send` (new work for a worker) while this session's
  * approved plan is older than a user prompt (an interrupt included): the approval covered what was asked
- * before it. A worker-start whose every spec has a read-only `Scope:` says nothing (readOnlySpec). No approved plan says nothing here (a reviewer the user's question opens needs none):
+ * before it. A worker-start whose every spec has a read-only `Scope:` says nothing (readOnlyDispatch). No approved plan says nothing here (a reviewer the user's question opens needs none):
  * a content answer, a pick or an agreed view is no run approval, and a message that adds work sends the
  * plan back to draft (ntv-autopilot stages/plan.md § Run); the gate is asked again first. A plan whose
  * `approved:` line holds no time is judged on its status only.

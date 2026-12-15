@@ -94,7 +94,14 @@ function gateAnswered(transcript, planBase, quote) {
   let closing = '';
   let gate = false;
   let answered = false;
-  const READS = /^\s*(?:cat|head|tail|grep|rg|wc|ls|less|diff|sed\s+-n)\b/;
+  const READS = /^\s*(?:\w+=\S*\s+)*(?:cat|head|tail|grep|rg|wc|ls|less|more|bat|nl|diff|sed\s+-n|Get-Content|gc|type)\b/;
+  // What the write leaves, not what it replaces: an Edit's new text, a Write's content, a shell command
+  // whose last status written is `approved` (`s/status: draft/status: approved/`).
+  const setsApproved = (input) => {
+    const out = [input.new_string, input.content, ...(input.edits || []).map((e) => e && e.new_string), input.command]
+      .filter((x) => typeof x === 'string').join('\n');
+    return out.lastIndexOf('status: approved') > out.lastIndexOf('status: draft');
+  };
   const writesPlan = (b) => {
     if (b?.type !== 'tool_use') return false;
     const input = b.input || {};
@@ -112,7 +119,7 @@ function gateAnswered(transcript, planBase, quote) {
         closing = '';
         if (writesPlan(b)) {
           gate = false;
-          if (!JSON.stringify(b.input || {}).includes('status: approved')) answered = false;
+          if (!setsApproved(b.input || {})) answered = false;
         }
       }
       continue;
