@@ -2,8 +2,8 @@
 
 Every playbook, principle and skill of pstack (plugin `pstack@cursor-plugins`, version `0.15.51`, commit `a19705b`, content `bbd3b86aadfe`), with
 whether this harness uses it. Read the file itself, verbatim, at the moment it applies: the paths are
-inside the plugin, whose install folder `node ~/.claude/scripts/pstack-path.cjs` prints. Almost every
-pstack skill cannot be invoked as a skill (`disable-model-invocation`): open it with Read. A playbook or
+inside the plugin, whose install folder `node ~/.claude/scripts/pstack-path.cjs` prints. Most pstack
+skills cannot be invoked (`disable-model-invocation`): Read them. A playbook or
 skill marked not used is still read for its method when the work needs it; the plan then says so
 (`stages/plan.md`). Installing or updating pstack (also when a path here does not resolve), and why
 the harness uses it this way:
@@ -11,7 +11,7 @@ the harness uses it this way:
 
 ## Overrides for every pstack file
 
-Where a file conflicts with `CLAUDE.md` or this skill, the override in its row wins, and these hold for
+Where a file conflicts with `CLAUDE.md`, `rules/agent-harness/` or this skill, the override in its row wins, and these hold for
 all of them:
 
 - A pointer into `poteto-mode/SKILL.md` ("the Subagents section", "see Autonomy", "Non-negotiables",
@@ -36,7 +36,7 @@ all of them:
 | `autopilot-full` | run independent prs to merged with one owner per pr. a swarm verifies each code-ready head, and every later change to the patch gets a fresh check. | không dùng: `stages/plan.md` và `stages/ship.md` |
 | `autopilot-stack` | autopilot-full without the merge. build and verify prs for the operator to review and land, stacking a pr only on a pr it builds on. | không dùng: `stages/ship.md` (ship theo đợt) |
 | `babysit` | drive a pr or a stack to merge-ready: conflicts, review threads, ci. | không dùng: `stages/ship.md` |
-| `bug-fix` | reproduce a defect, root-cause it, and fix with runtime evidence. | dùng kèm ghi đè: subagent viết code → worker Orca (`stages/build.md` § 2); `/loop` → `watch.sh`; driver/`deslop` không có → `skip:`; "Opening a PR" → template PR/MR của repo |
+| `bug-fix` | reproduce a defect, root-cause it, and fix with runtime evidence. | dùng kèm ghi đè: subagent viết code → worker Orca (`stages/build.md` § 2); `/loop` → `watch.sh`; driver/`deslop` không có → `skip:` |
 | `eval` | test how a skill or prompt change affects agent behavior, blinded. | dùng kèm ghi đè: các bước `arena` của eval (Phase B, C) chạy khi plan có eval, trong trần chi phí của plan (`CLAUDE.md` § Verification); ngoài eval, arena chỉ khi user gọi |
 | `feature` | new or changed behavior, built from a named data shape. | dùng kèm ghi đè: arena chỉ khi user gọi; subagent viết code → worker Orca; không force push nhánh đã mở PR |
 | `hillclimb` | sustained, scientific improvement of one metric against a target, looping hypotheses with before/after measurement and one commit per accepted win. | dùng kèm ghi đè: như perf-issue |
@@ -68,7 +68,7 @@ all of them:
 | `principle-fix-root-causes` | Debugging. Trace each symptom back to the first place the system went wrong and fix it there. A guard is a fix only when the state it handles is legitimate. | dùng |
 | `principle-foundational-thinking` | Before writing logic: core types and data structures, scaffold-vs-feature sequencing, what concurrent actors share. | dùng |
 | `principle-guard-the-context-window` | Context fills up: large outputs, long files, repeated reads, fan-out planning. Route bulk to subagents, keep summaries in the main thread. | dùng |
-| `principle-laziness-protocol` | Refactoring, sizing a diff, or tempted to add abstractions, layers, or signal threading. Bias to deletion and the smallest change that solves the problem. | dùng kèm ghi đè: "smallest change" không thắng giải pháp tốt nhất (`CLAUDE.md` § Who decides what) |
+| `principle-laziness-protocol` | Refactoring, sizing a diff, or tempted to add abstractions, layers, or signal threading. Bias to deletion and the smallest change that solves the problem. | dùng kèm ghi đè: "smallest change" không thắng giải pháp tốt nhất (`purpose-and-numbers.md`) |
 | `principle-make-operations-idempotent` | Designing commands, lifecycle steps, or loops that run amid crashes and retries. Converge to the same end state. | dùng |
 | `principle-migrate-callers-then-delete-legacy-apis` | Introducing a new internal API while old callers exist. Migrate and delete in one wave. | dùng |
 | `principle-minimize-reader-load` | Reviewing or shaping code that's hard to trace. Count layers and hidden state, collapse one-caller wrappers, shrink mutable scope. | dùng |

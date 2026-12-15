@@ -27,10 +27,10 @@ when it applies a file. A row at 2 means that stage is redesigned, not given ano
 | build § 2 Chọn model (builder checklist) | 1 |
 | review (threshold, reviewer checkout) | 2 |
 | `ask-format-guard` (ask before the answer) | 1 |
-| `worker-start-receipt` (stall command, paired host, watcher left on done, send follow-up) | 3 |
+| `worker-start-receipt` (stall command, paired host, watcher left on done, send follow-up, host read from a heredoc, old agy runtime) | 5 |
 | machine knowledge file (stale command) | 1 |
 | Orca worktree setup script (pip instead of uv) | 1 |
-| session end (files left in the repo; no kaizen reminder on Agy) | 2 |
+| session end (files left in the repo; no kaizen reminder on Agy; mark lost on reboot) | 3 |
 | `adapters/orca.md` (send to a finished worker reopens it) | 1 |
 | agy bridge (fixtures run inside an agy worker) | 1 |
 | build § 1 (who builds a single track) | 1 |
@@ -39,3 +39,7 @@ when it applies a file. A row at 2 means that stage is redesigned, not given ano
 | agy bridge (transcript copy dropped tool calls and results) | 3 |
 | agy bridge (command output looked up by step index) | 2 |
 | `artifact-lint` `fieldValue` (a value on the lines under the label) | 1 |
+| `block-once` key (a reminder said again when the command changed) | 4 |
+| `main-checkout-guard` (a repo with no remote) | 1 |
+| `push-after-pr-guard` (a remote through an SSH alias) | 1 |
+| `purpose-and-numbers.md` (today's numbers read as scale only) | 1 |

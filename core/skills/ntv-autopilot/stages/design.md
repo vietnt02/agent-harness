@@ -4,7 +4,7 @@
 
 - Compare the viable approaches yourself on their worst plausible case. Pick the best solution:
   the one whose cost grows with the change, not the system; never the cheapest-today or the
-  easiest to abandon (`CLAUDE.md` § Who decides what).
+  easiest to abandon (`purpose-and-numbers.md`).
 - Rejected approaches appear only as one line each: "đã loại X vì …".
 - Each choice names the principle that decided it, as the plan's `## Method` asks (`stages/plan.md`
   step 3); its reads (problem restated, premise tested, playbook and principles read) come before
