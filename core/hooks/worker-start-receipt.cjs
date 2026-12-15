@@ -8,9 +8,9 @@
  *   the guide is read before any guess or `**Cần bạn:**` (ntv-autopilot adapters/orca.md, Khi có sự cố).
  * - otherwise: remind that a receipt is a claim; the worker's terminal shows whether it took the spec.
  * - no dispatch id, or Orca unreachable: say so, and how to read the run instead.
- * - an antigravity worker: every running Orca agy chat server (`agy_acp_server`) must find
- *   `$GEMINI_HOME/config` -> ~/.gemini/config, or it runs without the global AGENTS.md and skills.
- *   Orca picks GEMINI_HOME itself, so a new Orca version or account can move it silently.
+ * - an antigravity worker: every running `agy` given `--gemini-dir` (how Orca's chat runs it) must name
+ *   ~/.gemini, or it runs without the global AGENTS.md and skills; no `agy` running at all is said once
+ *   per session, since a new Orca may run agy another way.
  * - a codex worker: Codex loads at most `project_doc_max_bytes` (~/.codex/config.toml, default 32768)
  *   of the worktree's `AGENTS.md` and drops the rest; its own warning shows only in the worker's
  *   chat, so a longer file is named here with the setting to raise.
@@ -38,7 +38,7 @@ const { execFileSync, spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { orcaDataDir, samePath, toSlash } = require('./lib/platform.cjs');
+const { orcaDataDir, samePath, toSlash, expandHome } = require('./lib/platform.cjs');
 const { claim, release, writeJson } = require('./lib/fixture-replay.cjs');
 const REPLAY = path.join(__dirname, 'lib', 'fixture-replay.cjs');
 
@@ -96,38 +96,47 @@ function describe(dispatch, env) {
     : `${head} Guide không nhắc tới lỗi này: đọc ${read} trước khi kết luận; chưa tra xong thì không nhờ user.`;
 }
 
-// GEMINI_HOME of each running Orca agy chat server (`ps -E` prints its env after the argv; the value
-// may hold spaces, so it runs to the next ` name=`, `_` and lower case included).
-// On win32, where `ps -E` does not exist, Orca's chat home <orcaData>/antigravity-chat when it exists:
-// agy run in a terminal (no Orca chat) never creates it, so there is no chat config to check.
-function acpHomes(platform = process.platform, dataDir = orcaDataDir) {
+// The command line of each running `agy` process: Orca's chat runs the machine's own `agy` with
+// `--gemini-dir` and `--app-data-dir` (knowledge orca.md), agy in a terminal runs it bare. Read only
+// here, never printed: a line names the `--gemini-dir` value alone.
+function agyCommandLines(platform = process.platform) {
   if (platform === 'win32') {
-    const home = path.join(dataDir(), 'antigravity-chat');
-    return fs.existsSync(home) ? [home] : [];
+    try {
+      return run('powershell', ['-NoProfile', '-Command',
+        "Get-CimInstance Win32_Process -Filter \"Name='agy.exe'\" | ForEach-Object { $_.CommandLine }"]).split(/\r?\n/).filter(Boolean);
+    } catch (_) { return []; }
   }
   let pids = [];
-  try { pids = run('pgrep', ['-f', 'agy_acp_server']).split('\n').filter(Boolean); } catch (_) { return []; }
-  const homes = pids.map((pid) => {
-    try { return /\sGEMINI_HOME=(.+?)(?=\s[A-Za-z_][A-Za-z0-9_]*=|$)/.exec(run('ps', ['-E', '-o', 'command=', '-p', pid]))?.[1]; } catch (_) { return null; }
-  });
-  return [...new Set(homes.filter(Boolean))];
+  try { pids = run('pgrep', ['-x', 'agy']).split('\n').filter(Boolean); } catch (_) { return []; }
+  return pids.map((pid) => { try { return run('ps', ['-ww', '-o', 'command=', '-p', pid]); } catch (_) { return ''; } }).filter(Boolean);
 }
 
-// One line per agy chat home whose `config` does not resolve to ~/.gemini/config.
-function agyConfigLines(homes = acpHomes(), target = AGY_CONFIG) {
+// The `--gemini-dir` an agy command line names, or null (agy then reads ~/.gemini itself).
+function geminiDirOf(line) {
+  const m = /\s--gemini-dir(?:=|\s+)(?:"([^"]+)"|(\S+))/.exec(` ${line}`);
+  return m ? (m[1] || m[2]) : null;
+}
+
+// One line when an agy process loads its config from somewhere other than ~/.gemini (worker and chat
+// then run without the global AGENTS.md, rules and skills), or, when no agy runs at all, one line said
+// once per session that nothing could be checked: a new Orca may run agy another way.
+function agyConfigLines(lines = agyCommandLines(), target = AGY_CONFIG, session = '') {
+  if (!lines.length) {
+    const { firstTimeFor } = require('./lib/block-once.cjs');
+    return firstTimeFor(session, 'worker-start-receipt', 'agy-runtime')
+      ? ['Không thấy tiến trình `agy` nào để kiểm worker agy nạp config chung (`~/.gemini`): Orca bản này có thể chạy agy kiểu khác. ' +
+        'Đọc khung chat của worker xem nó có làm theo AGENTS.md toàn cục không.']
+      : [];
+  }
+  const home = path.dirname(target);
   let want;
-  try { want = fs.realpathSync(target); } catch (_) { return []; }
-  return homes.filter((h) => {
-    try {
-      const configPath = path.join(h, 'config');
-      return !samePath(fs.realpathSync(configPath), want);
-    } catch (_) {
-      return true;
-    }
-  })
-    .map((h) => `agy chat chạy với GEMINI_HOME="${h}" mà "${h}/config" không trỏ về ${target}: worker và phiên chat ` +
-      `agy chạy thiếu AGENTS.md, rules toàn cục và skills. "${h}/config" là thư mục thật thì chuyển nó đi trước; rồi ` +
-      `\`ln -sfn ${target} '${h}/config'\` (gỡ: \`rm '${h}/config'\`).`);
+  try { want = fs.realpathSync(home); } catch (_) { return []; }
+  const wrong = [...new Set(lines.map(geminiDirOf).filter((d) => {
+    if (!d) return false;
+    try { return !samePath(fs.realpathSync(expandHome(d)), want); } catch (_) { return true; }
+  }))];
+  return wrong.map((d) => `agy chạy với \`--gemini-dir ${d}\`, không phải ${home}: worker và phiên chat agy chạy thiếu AGENTS.md, ` +
+    'rules toàn cục và skills. Kiểm Settings → Agents của Orca; không sửa được thì ghi kaizen (`ntv-kaizen`).');
 }
 
 // The agy versions installed now (CLI on PATH, Orca's chat runtimes) differ from the ones
@@ -314,8 +323,9 @@ function worktreeArg(id) {
 // A worker started with `--on <server>` (or read with `--environment`) runs on a paired Orca: `worker-stop`
 // and `worker-release` from this machine fail there (`session_caller_host_boundary`), so stopping it is
 // closing its terminal on that server (ntv-autopilot adapters/orca.md, knowledge orca.md).
-const pairedEnv = (command) => (String(command || '').replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, ' ')
-  .match(/--(?:on|environment)[\s=]+([\w.-]+)/) || [])[1];
+// Read on the command without heredoc bodies (a spec written inline names flags as text), quotes or comments.
+const pairedEnv = (command) => (workerStarts(String(command || '')).cmd.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, ' ')
+  .replace(/(^|\s)#[^\n]*/g, '$1').match(/(?:^|\s)--(?:on|environment)(?:=|\s+)([\w.-]+)/) || [])[1];
 const stopCmd = (id, env) => (env && env !== 'local'
   ? `\`orca terminal close --environment ${env} --terminal <handle>\` (handle: trường \`terminal\` của \`orca orchestration worker-show --environment ${env} --dispatch ${id} --json\`; \`worker-stop\` từ máy này bị từ chối với worker trên máy ghép cặp)`
   : `\`orca orchestration worker-stop --dispatch ${id}\``);
@@ -389,7 +399,7 @@ function watchLines(ids, launch = '') {
   });
 }
 
-module.exports = { pairedEnv, stopCmd, dispatches, DISPATCH, HELP, SEND, sendTargets, sendLines, followUpsIn, receipts, agyConfigLines, agyVersionLines, pendingReplayLines, watchLines, acpHomes, codexDocCap, codexDocLines };
+module.exports = { pairedEnv, stopCmd, dispatches, DISPATCH, HELP, SEND, sendTargets, sendLines, followUpsIn, receipts, agyConfigLines, agyCommandLines, geminiDirOf, agyVersionLines, pendingReplayLines, watchLines, codexDocCap, codexDocLines };
 if (require.main !== module) return;
 
 let raw = '';
@@ -433,7 +443,7 @@ process.stdin.on('end', () => {
       lines.push(...watchLines(['<dispatchId vừa giao>'], [on && on !== 'local' ? ` --environment ${on}` : '']));
     }
     else if (!lines.length) lines = [`Không đọc được ${ids.join(', ')} từ Orca: ${FALLBACK}`];
-    if (ANTIGRAVITY.test(command)) lines.push(...agyConfigLines(), ...agyVersionLines(undefined, undefined, undefined, session));
+    if (ANTIGRAVITY.test(command)) lines.push(...agyConfigLines(undefined, undefined, session), ...agyVersionLines(undefined, undefined, undefined, session));
     if (CODEX.test(command)) {
       const trees = ids.map((d) => { try { return worktreeOf(d, server); } catch (_) { return null; } }).filter(Boolean);
       lines.push(...codexDocLines(trees));

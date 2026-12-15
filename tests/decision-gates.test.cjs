@@ -63,6 +63,11 @@ test('dispatch-split-guard: a worker message, a compact summary or the approval 
 
 test('worker-start-receipt: a paired server named inside a quoted message is no flag; state reads go to that server', () => {
   assert.equal(receipt.pairedEnv('orca orchestration send --to dispatch:ctx_ab12 --text "chạy worker-start --on tebo-vietnt nhé"'), undefined);
+  // A spec written inline names the flags as text: its heredoc body is no flag either.
+  const spec = "cat > spec.md <<'EOF'\n`--on/--environment` và cho nhiều worker-start\nEOF\norca orchestration worker-start --spec-file spec.md --agent antigravity";
+  assert.equal(receipt.pairedEnv(spec), undefined);
+  assert.equal(receipt.pairedEnv(`${spec} --on mac`), 'mac');
+  assert.equal(receipt.pairedEnv('orca orchestration worker-start --spec-file s.md # --environment v'), undefined, 'a comment is no flag');
   const seen = [];
   receipt.sendLines('orca orchestration send --on tebo-vietnt --to dispatch:ctx_ab12 --text x', 'ok', (d, env) => { seen.push(env); return { state: 'running', worktree: 'r::/p' }; }, () => []);
   assert.deepEqual(seen, ['tebo-vietnt']);

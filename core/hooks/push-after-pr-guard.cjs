@@ -4,7 +4,7 @@
  * is already merged or closed, so follow-ups go to a new branch (CLAUDE.md § Irreversible
  * actions, push after a PR). The PR/MR state is read with every logged-in `gh` account (or each glab
  * config dir) in turn, since the shell's active account may not see a private repo; a remote whose
- * host is not github.com is treated as GitLab. When the state still cannot be read, the push is let
+ * host, after an SSH alias is resolved with `ssh -G`, is not github.com is treated as GitLab. When the state still cannot be read, the push is let
  * through and the reason goes back to Claude as context (a silent pass hid that the check was off).
  * Limit: a push run by a script or another tool (`glab mr create --push`) is not seen.
  */
@@ -155,6 +155,26 @@ function glabDirs(home = os.homedir()) {
 }
 const glabEnvs = once(() => glabDirs());
 
+// The host an SSH alias (`Host github-work` in ~/.ssh/config) connects to, read with `ssh -G` (it reads
+// the config only, no connection); null when ssh cannot say. `configFile`: an `-F` file (tests).
+function sshHostname(alias, configFile) {
+  try {
+    const out = execFileSync('ssh', [...(configFile ? ['-F', configFile] : []), '-G', alias],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 3000 });
+    const m = /^hostname\s+(\S+)/m.exec(out);
+    return m ? m[1].toLowerCase() : null;
+  } catch (_) { return null; }
+}
+
+// True when the remote `url` is on GitHub: its host, after an SSH alias is resolved to the host it
+// connects to (`git@github-work:o/r.git` is GitHub when that alias points at github.com).
+function isGitHub(url, resolve = sshHostname) {
+  const u = String(url).trim();
+  if (/github\.com[:/]/i.test(u)) return true;
+  const ssh = /^ssh:\/\/(?:[^@/]+@)?([^/:]+)/i.exec(u) || (!/^[a-z][\w+.-]*:\/\//i.test(u) && /^(?:[^@/:]+@)?([^/:]+):/.exec(u));
+  return Boolean(ssh) && resolve(ssh[1]) === 'github.com';
+}
+
 // Returns [{ id, state }] with state normalised to OPEN / MERGED / CLOSED.
 function reviewsFor(dir, remote, branch, { gh = ghEnvs, glab = glabEnvs } = {}) {
   if (!fs.existsSync(dir)) throw new Error(`thư mục ${dir} không tồn tại`);
@@ -168,7 +188,7 @@ function reviewsFor(dir, remote, branch, { gh = ghEnvs, glab = glabEnvs } = {}) 
     if (!remote) { const all = run('git', ['remote'], dir).split('\n').filter(Boolean); remote = all.includes('origin') || all.length !== 1 ? 'origin' : all[0]; }
   }
   const url = run('git', ['remote', 'get-url', remote], dir);
-  if (!/github\.com[:/]/.test(url)) {
+  if (!isGitHub(url)) {
     const mrs = firstThatWorks(glab, (env) => JSON.parse(runEnv('glab', ['mr', 'list', '--source-branch', branch, '--all', '-F', 'json'], dir, env)));
     return mrs.map((m) => ({ id: `!${m.iid}`, state: { opened: 'OPEN' }[m.state] || m.state.toUpperCase() }));
   }
@@ -201,7 +221,7 @@ function decide(command, cwd, { reviews = reviewsFor, branches = branchesOf } = 
   return { blind };
 }
 
-module.exports = { findPushes, expand, branchesOf, reviewsFor, firstThatWorks, glabDirs, decide, redact };
+module.exports = { findPushes, expand, branchesOf, reviewsFor, firstThatWorks, glabDirs, decide, redact, isGitHub, sshHostname };
 if (require.main !== module) return;
 
 let raw = '';

@@ -14,7 +14,9 @@
  * holds. A repo with no commit yet passes: it has no `origin/<base>` to branch from. A `cd` into the path an earlier `worktree add` of the same command makes is a linked worktree.
  * A `for X in <literal words>` loop gives X each of its words in turn: a git write under `$X` is judged
  * once per word.
- * The same command run again passes (lib/block-once.cjs). A linked worktree and a repo in the
+ * Said once per repo and git subcommand in a session (lib/block-once.cjs). In a repo with no remote,
+ * `merge --ff-only <branch>` passes (no PR exists to land a branch through) and the reminder names the
+ * local base branch instead of `origin/<base>`. A linked worktree and a repo in the
  * session scratchpad pass. `git -c core.hooksPath=…` turns the repo's checks off and is always
  * blocked (CLAUDE.md § Irreversible actions: never bypass a check). Subagents are skipped.
  * Scope: the slips of an agent that follows its rules, on the commands agents really write; shell
@@ -136,6 +138,8 @@ function gitWrite(raw, all) {
   if (sub === 'pull' && operands.length === 2 && !operands.some((a) => /[:+]/.test(a)) && !args.some((a) => PULL_MORE.test(a))) {
     return { dirs, pulls: `${operands[0]}/${operands[1]}` };
   }
+  // `merge --ff-only <branch>` moves the branch forward and drops nothing.
+  const ffOnly = sub === 'merge' && args.includes('--ff-only') && operands.length > 0 && !args.some((a) => /^--(squash|no-commit|no-ff)/.test(a));
   const write = GIT_WRITE.has(sub) ||
     (sub === 'pull' && (operands.length > 1 || operands.some((a) => /[:+]/.test(a)) || args.some((a) => PULL_MORE.test(a)))) ||
     (sub === 'stash' && !STASH_READ.has(args[0])) ||
@@ -143,7 +147,7 @@ function gitWrite(raw, all) {
     (sub === 'branch' && args.some((a) => /^-[a-zA-Z]*[DmMfcC]/.test(a) || /^--(move|force|copy|edit-description)\b/.test(a))) ||
     (sub === 'worktree' && args.some((a) => WORKTREE_FORCED.test(a))) ||
     (sub === 'tag' && args.some((a) => /^-[a-zA-Z]*[df]/.test(a) || a === '--delete' || a === '--force'));
-  return write ? { dirs } : null;
+  return write ? { dirs, sub, ffOnly } : null;
 }
 
 // The directory a `cd`/`pushd` leads to from `base`, or null when it cannot be known here (a
@@ -159,11 +163,12 @@ function cdTarget(words, base, vars = {}, made = new Set()) {
   return fs.existsSync(dir) || inScratchpad(dir) || made.has(dir) ? dir : null;
 }
 
-// True when a git write in the command may target a main checkout. Its directory: the `-C` paths,
+// The first git write in the command that may target a main checkout, as `{ dir, sub }` (`dir` null when it
+// cannot be known), or null when none does. Its directory: the `-C` paths,
 // from the one the `cd`s before it lead to in its own shell (a `cd` inside `(…)` or `$(…)` ends
 // there), else the hook's cwd; a directory that cannot be known counts as a main checkout. The
 // script of `bash -c`/`eval` is read the same way.
-function writesMainCheckout(command, cwd) {
+function mainCheckoutWrite(command, cwd) {
   const cds = [];
   const sets = [];
   const made = new Set(); // paths a `worktree add` or `mkdir` earlier in the command makes
@@ -239,19 +244,25 @@ function writesMainCheckout(command, cwd) {
     }
     else if (rebinds(raw, words)) sets.push({ forget: true, scope: raw.scope });
     const script = innerScript(words);
-    if (script !== null && (here === null ? /\bgit\b/.test(script) : writesMainCheckout(script, here))) return true;
+    if (script !== null) {
+      const inner = here === null ? (/\bgit\b/.test(script) ? { dir: null, sub: null } : null) : mainCheckoutWrite(script, here);
+      if (inner) return inner;
+    }
     const git = gitWrite(raw, words);
     if (!git) continue;
     // Only the loop variables this git command names vary; any other loop is no concern of it.
     const named = new Set([...raw.join(' ').matchAll(/\$\{?(\w+)/g)].map((m) => m[1]));
     const own = Object.fromEntries(Object.entries(loopVars).filter(([k, v]) => !Array.isArray(v) || named.has(k)));
     const looped = Object.values(own).some(Array.isArray);
-    if (variants(own).some((each) => gitWrites(git, here, each, looped))) return true;
+    for (const each of variants(own)) {
+      const dir = gitWrites(git, here, each, looped);
+      if (dir !== false) return { dir, sub: git.sub || null };
+    }
   }
-  return false;
+  return null;
 
-  // True when the git write `git`, run from `here` with `vars`, may target a main checkout. Under a loop
-  // word, a directory that does not exist is unknown.
+  // The directory (null: unknown) when the git write `git`, run from `here` with `vars`, may target a main
+  // checkout; false when it does not. Under a loop word, a directory that does not exist is unknown.
   function gitWrites(git, here, vars, looped) {
     // An absolute `-C` path is known wherever the command stood; a relative one only from a known dir.
     const dir = git.dirs && git.dirs.reduce((d, c) => {
@@ -262,27 +273,52 @@ function writesMainCheckout(command, cwd) {
     if (git.adds !== undefined) {
       const to = dir !== null && git.adds && expandVars(git.adds, vars);
       if (to) made.add(resolveDir(to, dir));
-      if (git.resets !== null && isMain(dir) && resetDrops(dir, expandVars(git.resets, vars), expandVars(git.start, vars))) return true;
+      if (git.resets !== null && isMain(dir) && resetDrops(dir, expandVars(git.resets, vars), expandVars(git.start, vars))) return dir;
       return false;
     }
     if (git.deletes) {
-      if (isMain(dir) && git.deletes.some((b) => !onRemote(dir, expandVars(b, vars)))) return true;
+      if (isMain(dir) && git.deletes.some((b) => !onRemote(dir, expandVars(b, vars)))) return dir;
       return false;
     }
     if (git.removes && git.forced) {
       const named = expandVars(git.removes, vars);
-      return isMain(dir) && (dir === null || named === null || losesWork(worktreeAt(dir, named)));
+      return isMain(dir) && (dir === null || named === null || losesWork(worktreeAt(dir, named))) ? dir : false;
     }
     if (git.removes) {
-      if (dir !== null && isMain(dir) && dropsCommits(worktreeAt(dir, expandVars(git.removes, vars) || git.removes))) return true;
+      if (dir !== null && isMain(dir) && dropsCommits(worktreeAt(dir, expandVars(git.removes, vars) || git.removes))) return dir;
       return false;
     }
     if (git.pulls) {
-      if (isMain(git.dirs ? dir : null) && (dir === null || upstreamOf(dir) !== git.pulls)) return true;
+      if (isMain(git.dirs ? dir : null) && (dir === null || upstreamOf(dir) !== git.pulls)) return git.dirs ? dir : null;
       return false;
     }
-    return isMain(git.dirs ? dir : null);
+    // A repo with no remote has no PR to land a branch through: `merge --ff-only` of a reviewed branch is upkeep.
+    if (git.ffOnly && git.dirs && dir !== null && noRemote(dir)) return false;
+    return isMain(git.dirs ? dir : null) ? (git.dirs ? dir : null) : false;
   }
+}
+
+const writesMainCheckout = (command, cwd) => mainCheckoutWrite(command, cwd) !== null;
+
+// True when the repo at `dir` has no remote (`git remote` prints nothing). Unknown: false.
+function noRemote(dir) {
+  try {
+    return execFileSync('git', ['-C', dir, 'remote'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 3000 }).trim() === '';
+  } catch (_) { return false; }
+}
+
+// The top of the repo holding `dir`, or `dir` itself when git cannot say.
+function repoTop(dir) {
+  try {
+    return execFileSync('git', ['-C', dir, 'rev-parse', '--show-toplevel'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 3000 }).trim() || dir;
+  } catch (_) { return dir; }
+}
+
+// The branch `origin/HEAD` would be in a repo with no remote: the one checked out at its top, else `main`.
+function localBase(dir) {
+  try {
+    return execFileSync('git', ['-C', dir, 'symbolic-ref', '--short', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 3000 }).trim() || 'main';
+  } catch (_) { return 'main'; }
 }
 
 // True when the repo at `dir` holds no commit yet (just `git init`).
@@ -362,7 +398,7 @@ function hooksOff(command) {
   });
 }
 
-module.exports = { fromMsys, resolveDir, inScratchpad, isMainCheckout, writesMainCheckout, hooksOff };
+module.exports = { fromMsys, resolveDir, inScratchpad, isMainCheckout, writesMainCheckout, mainCheckoutWrite, noRemote, hooksOff };
 if (require.main !== module) return;
 
 let raw = '';
@@ -377,15 +413,23 @@ process.stdin.on('end', () => {
         'run the git command without it (CLAUDE.md § Irreversible actions: never bypass a check).\n');
       process.exit(2);
     }
-    if (!writesMainCheckout(command, cwd || process.cwd())) process.exit(0);
-    const { firstTime, again } = require('./lib/block-once.cjs');
-    if (!firstTime(sessionId, 'main-checkout-guard', command)) process.exit(0);
+    const hit = mainCheckoutWrite(command, cwd || process.cwd());
+    if (!hit) process.exit(0);
+    const { firstTimeFor, againFor } = require('./lib/block-once.cjs');
+    // Said once per repo and git subcommand in a session: a second commit with another message is the same slip.
+    const repo = hit.dir === null ? null : repoTop(hit.dir);
+    if (!firstTimeFor(sessionId, 'main-checkout-guard', `${repo || '?'}\0${hit.sub || '?'}`)) process.exit(0);
+    const local = repo !== null && noRemote(repo);
+    const where = local
+      ? `worktree from \`${localBase(repo)}\` (this repo has no remote: \`git worktree add <path> -b <branch> ${localBase(repo)}\`, ` +
+        'then bring the reviewed branch in with `git merge --ff-only <branch>`, which passes). '
+      : 'worktree from `origin/<base>`; to read the latest code: `git fetch`, then `git show origin/<b>:<path>`. ';
     process.stderr.write(
-      'main-checkout-guard: this git command writes into the user\'s main checkout. New work goes in its own ' +
-        'worktree from `origin/<base>`; to read the latest code: `git fetch`, then `git show origin/<b>:<path>`. ' +
+      'main-checkout-guard: this git command writes into the user\'s main checkout. New work goes in its own ' + where +
         'Upkeep passes unforced: `git pull` of the upstream, `git worktree add/move/remove/prune`, `git branch -d`, ' +
         '`git branch -D` of a pushed branch, `git worktree add -B` of a branch with nothing beyond its start point, ' +
-        '`git worktree remove --force` of a worktree whose HEAD is pushed and that holds no unsaved file.' + again(sessionId) + '\n'
+        '`git worktree remove --force` of a worktree whose HEAD is pushed and that holds no unsaved file.' +
+        againFor(sessionId, `\`git ${hit.sub || '…'}\` in this repo`) + '\n'
     );
     process.exit(2);
   } catch (_) { /* fail-open */ }

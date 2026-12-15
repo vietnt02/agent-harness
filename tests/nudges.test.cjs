@@ -49,6 +49,21 @@ test('block-once: the first run of a command is held, the same command again pas
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
 
+test('block-once: a reminder keyed by what it is about is said once in the session, whatever the command', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-once-key-'));
+  try {
+    const lib = JSON.stringify(path.join(HOOKS, 'lib', 'block-once.cjs'));
+    const r = spawnSync(process.execPath, ['-e', `const { firstTimeFor, firstTime } = require(${lib}); const now = Date.now();
+      process.stdout.write(JSON.stringify([firstTimeFor('s', 'h', 'pr 49', now), firstTimeFor('s', 'h', 'pr 49', now + 1),
+        firstTimeFor('s', 'h', 'pr 49', now + 60 * 60 * 1000), firstTimeFor('s', 'h', 'pr 50', now), firstTimeFor('t', 'h', 'pr 49', now),
+        firstTime('s', 'h', 'ls', now), firstTime('s', 'h', 'ls', now + 11 * 60 * 1000), firstTimeFor('s', 'h', 'pr 49', now + 11 * 60 * 1000), firstTimeFor('', 'h', 'x', now)]));`],
+    { encoding: 'utf8', env: { ...process.env, TMPDIR: tmp, TEMP: tmp, TMP: tmp } });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(JSON.parse(r.stdout), [true, false, false, true, true, true, true, false, true],
+      'held once; passes after, even an hour later; another key or session is held; a command entry still expires and its cleanup keeps the keys; no session: always held');
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+});
+
 test('rules-budget after Bash: a rule file over budget gets no nudge; CI holds those budgets', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-rb-'));
   try {
@@ -66,6 +81,32 @@ test('rules-budget after Bash: a rule file over budget gets no nudge; CI holds t
 });
 
 
+
+test('main-checkout-guard: said once per repo and git subcommand; a repo with no remote lands a branch with merge --ff-only', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-mcg-local-'));
+  try {
+    const git = (...a) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a]);
+    execFileSync('git', ['init', '-q', '-b', 'main', dir]);
+    git('commit', '-qm', 'x', '--allow-empty');
+    git('branch', 'feat');
+    const s = sid('mcg-local');
+    const run = (command) => hook('main-checkout-guard.cjs', { session_id: s, cwd: os.tmpdir(), tool_name: 'Bash', tool_input: { command } });
+    const D = dir.split(path.sep).join('/');
+    const first = run(`git -C ${D} commit -qm "step one" --allow-empty`);
+    assert.equal(first.status, 2, 'the first commit on main is told');
+    assert.match(first.stderr, /worktree from `main` \(this repo has no remote/);
+    assert.doesNotMatch(first.stderr, /origin\/<base>/);
+    assert.equal(run(`git -C ${D} commit -qm "step two" --allow-empty`).status, 0, 'a second commit with another message: said once');
+    assert.equal(run(`git -C ${D} merge -q --ff-only feat`).status, 0, 'no remote: merge --ff-only of a branch is upkeep');
+    assert.equal(run(`git -C ${D} reset --hard HEAD~1`).status, 2, 'another git subcommand is told');
+    assert.equal(run(`git -C ${D} merge feat`).status, 2, 'a plain merge is told');
+    git('remote', 'add', 'origin', 'https://example.invalid/r.git');
+    const s2 = sid('mcg-remote');
+    const withRemote = hook('main-checkout-guard.cjs', { session_id: s2, cwd: os.tmpdir(), tool_name: 'Bash', tool_input: { command: `git -C ${D} merge -q --ff-only feat` } });
+    assert.equal(withRemote.status, 2, 'a repo with a remote lands through a PR: merge --ff-only is told');
+    assert.match(withRemote.stderr, /origin\/<base>/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
 
 test('main-checkout-guard: a git write into the main checkout is said once; turning hooks off is always blocked', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-mcg-'));
@@ -859,17 +900,30 @@ test('worker-stall: the checkout of a new worktree is no change; a file the work
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('worker-start-receipt: on Windows, agy run in a terminal (no Orca chat home) gets no chat-config warning', () => {
-  const { acpHomes, agyConfigLines } = require('../core/hooks/worker-start-receipt.cjs');
-  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-orca-data-'));
+test('worker-start-receipt: agy given another --gemini-dir is told; agy on ~/.gemini or bare is not; no agy at all is said once', () => {
+  const { agyConfigLines, geminiDirOf } = require('../core/hooks/worker-start-receipt.cjs');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-agy-'));
+  const tmp = path.join(home, 'tmp');
   try {
-    assert.deepEqual(acpHomes('win32', () => data), [], 'no antigravity-chat folder: nothing to check');
-    assert.deepEqual(agyConfigLines(acpHomes('win32', () => data)), []);
-    const chat = path.join(data, 'antigravity-chat');
-    fs.mkdirSync(chat);
-    assert.deepEqual(acpHomes('win32', () => data), [chat], 'Orca chat in use: its config is checked');
-    assert.match(agyConfigLines([chat], data)[0], /không trỏ về/, 'a chat home whose config is not linked is still told');
-  } finally { fs.rmSync(data, { recursive: true, force: true }); }
+    const gemini = path.join(home, '.gemini');
+    fs.mkdirSync(path.join(gemini, 'config'), { recursive: true });
+    fs.mkdirSync(tmp);
+    const target = path.join(gemini, 'config');
+    const chat = `/opt/homebrew/bin/agy --gemini-dir ${gemini} --app-data-dir /x/orca/agy-sessions/abc`;
+    assert.equal(geminiDirOf(chat), gemini);
+    assert.equal(geminiDirOf(`"C:\\a\\agy.exe" --gemini-dir "C:\\Users\\me\\.gemini" --app-data-dir "C:\\x"`), 'C:\\Users\\me\\.gemini');
+    assert.deepEqual(agyConfigLines([chat, '/opt/homebrew/bin/agy'], target, 's'), [], 'Orca chat on ~/.gemini, and agy in a terminal: nothing to tell');
+    const away = agyConfigLines([`/opt/homebrew/bin/agy --gemini-dir ${path.join(home, 'other')} --app-data-dir y`], target, 's');
+    assert.equal(away.length, 1);
+    assert.match(away[0], /--gemini-dir .*other/);
+    // No agy running: once per session (the memory lives in the temp dir given).
+    const lib = JSON.stringify(require.resolve('../core/hooks/worker-start-receipt.cjs'));
+    const r = spawnSync(process.execPath, ['-e', `const { agyConfigLines } = require(${lib});
+      process.stdout.write(JSON.stringify([agyConfigLines([], ${JSON.stringify(target)}, 'sx').length, agyConfigLines([], ${JSON.stringify(target)}, 'sx').length]));`],
+    { encoding: 'utf8', env: { ...process.env, TMPDIR: tmp, TEMP: tmp, TMP: tmp } });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(JSON.parse(r.stdout), [1, 0]);
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
 
 test('worker-stall: a worker that only reads, its last message recent, is running; silent past --idle-min, stale', () => {
