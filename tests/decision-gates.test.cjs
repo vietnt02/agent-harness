@@ -101,7 +101,7 @@ test('turn-guard: the report fields are checked only on the turn that closes a p
   const sid = 'sess-tg-1';
   const run = (reply) => spawnSync(process.execPath, [path.join(__dirname, '..', 'core', 'hooks', 'turn-guard.cjs')], {
     input: JSON.stringify({ hook_event_name: 'Stop', session_id: sid, cwd, last_assistant_message: reply }),
-    encoding: 'utf8', env: { ...process.env, HOME: home, TMPDIR: path.join(home, 'tmp') } });
+    encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home, TMPDIR: path.join(home, 'tmp'), TEMP: path.join(home, 'tmp'), TMP: path.join(home, 'tmp') } });
   try {
     fs.mkdirSync(path.join(home, 'tmp'));
     const reply = '# Xong\n\n**Đã làm:** sửa a.py, test xanh.';
