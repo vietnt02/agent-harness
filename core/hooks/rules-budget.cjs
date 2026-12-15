@@ -88,18 +88,32 @@ function gateAnswered(transcript, planBase, quote) {
   const q = quote ? norm(quote) : '';
   // The gate is the closing text of a turn that names the plan (stages/plan.md step 5), shown after the
   // plan was last written: `closing` is the latest assistant text since the last tool call, `gate`
-  // whether the latest turn the user answered ended on one. A write to the plan spends the gate.
+  // whether the turn the user answers ended on one. A write to the plan spends the gate; one that does
+  // not approve it (back to draft, an edit) also spends an answer already given, so a reopened plan
+  // needs a new gate. Reading the plan spends nothing.
   let closing = '';
   let gate = false;
-  const writesPlan = (b) => b?.type === 'tool_use' && JSON.stringify(b.input || {}).includes(planBase);
+  let answered = false;
+  const READS = /^\s*(?:cat|head|tail|grep|rg|wc|ls|less|diff|sed\s+-n)\b/;
+  const writesPlan = (b) => {
+    if (b?.type !== 'tool_use') return false;
+    const input = b.input || {};
+    if (b.name === 'Bash') return String(input.command || '').includes(planBase) && !READS.test(String(input.command || ''));
+    return /^(?:Write|Edit|MultiEdit|NotebookEdit)$/.test(b.name || '') && String(input.file_path || '').includes(planBase);
+  };
   for (const line of text.split('\n')) {
     let rec;
     try { rec = JSON.parse(line); } catch { continue; }
     const content = rec?.message?.content;
     if (rec?.type === 'assistant') {
       for (const b of Array.isArray(content) ? content : []) {
-        if (b?.type === 'text') closing = String(b.text || '');
-        else if (b?.type === 'tool_use') { closing = ''; if (writesPlan(b)) gate = false; }
+        if (b?.type === 'text') { closing = String(b.text || ''); continue; }
+        if (b?.type !== 'tool_use') continue;
+        closing = '';
+        if (writesPlan(b)) {
+          gate = false;
+          if (!JSON.stringify(b.input || {}).includes('status: approved')) answered = false;
+        }
       }
       continue;
     }
@@ -109,9 +123,9 @@ function gateAnswered(transcript, planBase, quote) {
     if (!typed.trim()) continue;
     if (closing) gate = closing.includes(planBase);
     closing = '';
-    if (gate && (!q || norm(typed).includes(q))) return true;
+    if (gate && (!q || norm(typed).includes(q))) answered = true;
   }
-  return false;
+  return answered;
 }
 
 const isDone = (text) => /^status:\s*done\s*$/m.test(String(text || '').split(/\n---\s*\n/)[0]);
