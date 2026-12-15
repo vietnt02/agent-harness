@@ -17,14 +17,13 @@
 
 1. Verdict: one paragraph, honest; say so plainly if the idea is weak or premature.
 2. What to do, in order; what not to do (name the specific trap).
-3. The route from current state to goal; benefits; trade-offs, and the condition under which
-   the recommendation stops being right.
+3. The route from current state to goal; benefits; trade-offs, and the change of purpose or
+   constraint (never a number reached, `purpose-and-numbers.md`) under which the recommendation stops
+   being right.
 4. Unverified: each claim not confirmed, where you looked, what would confirm it.
-5. Work items, each labelled `chốt làm`, `chốt không làm` or `đang mở`; none is put off to "later".
+5. Work items, each labelled `chốt làm`, `chốt không làm` or `đang mở`.
 
-## 7. Final gate
+## 7. Hand-off to the plan
 
-Every work item must carry `chốt làm` or `chốt không làm`; a review promised for later (an outline,
-a draft) is still open. Ask the open ones in the turn's closing text. Only when none is left, that text is the final gate:
-deploy? The user's yes writes the plan per `stages/plan.md`, sets
-it `status: approved`, and Claude runs it alone from there.
+The work items, each `chốt làm` or `chốt không làm` as `stages/plan.md` step 3 defines them, go into a
+plan written per `stages/plan.md`; its step 5 asks what is still open and shows the one final gate.
