@@ -294,6 +294,12 @@ function readOnlySpec(spec) {
   return !!allowed && !WRITE_VERB.test(allowed[1]);
 }
 
+// Every worker this command starts (codex included) has a read-only spec.
+function readOnlyDispatch(command, cwd) {
+  const specs = newSpecs(command, cwd, true);
+  return specs.length > 0 && specs.every(readOnlySpec);
+}
+
 // Why a new dispatch or send should wait for a gate: '' when an approved plan of this session is newer
 // than every user prompt. `plans` are the approved plans' texts; `lines` the transcript tail.
 const APPROVED_LINE = /^approved:.*$/gm;
@@ -436,7 +442,7 @@ function verdict(lines, input, ctx, { advisory = false } = {}) {
   return null;
 }
 
-module.exports = { gateGap, readOnlySpec, unpinnedClaudeModel, readsInbox, newSpecs, rootOf, unrelatedTasks, sprawlingTask, verdict, workerStarts, workerText, prodWrites, prodWriteAllowed, workerSession };
+module.exports = { gateGap, readOnlySpec, readOnlyDispatch, unpinnedClaudeModel, readsInbox, newSpecs, rootOf, unrelatedTasks, sprawlingTask, verdict, workerStarts, workerText, prodWrites, prodWriteAllowed, workerSession };
 if (require.main !== module) return;
 
 let raw = '';
@@ -475,8 +481,7 @@ process.stdin.on('end', () => {
     const sends = /(?:^|[;&|({\n]\s*|\b(?:then|do)\s+)(?:\w+=\S*\s+)*orca\s+orchestration\s+send\b/.test(inert(starts.cmd || command));
     if ((starts.segs.length && !onlyHelp(starts.segs)) || sends) {
       const { approvedPlans } = require('./lib/approved-plan.cjs');
-      const specs = sends ? [] : newSpecs(command, cwd);
-      const readOnly = specs.length > 0 && specs.every(readOnlySpec);
+      const readOnly = !sends && readOnlyDispatch(command, cwd);
       let gap = '';
       try { gap = gateGap(approvedPlans(sessionId, cwd, transcript), tailLines(transcript)); } catch (_) { gap = ''; }
       const { firstTime: first, again: said } = require('./lib/block-once.cjs');
