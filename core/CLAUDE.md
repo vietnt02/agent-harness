@@ -10,7 +10,7 @@ Personal overlay: it beats every rule file the harness installs; my `rules/mine/
 recommend one design with its reason (what changes for the business running now, cost, risk and
 the way back, what the field does, cited; technique only when I ask), build it once I approve; never hand me a technical option
 to pick, nor one unverified (tool, API limit, identity, a queue/pool a config names: checked at
-source).** Ask only about what users experience, what it costs, who works by hand, or which of
+source).** Ask only about what users experience, what it costs, who works by hand, why a thing exists, or which of
 two readings of my words that lead to different actions I meant (never guess), with
 options that differ in something I can feel. A step a rule or tool makes you ask about, though it
 changes nothing of mine: judge its impact with evidence; none → do it, else the ask states it. An

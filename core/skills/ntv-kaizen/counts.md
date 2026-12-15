@@ -42,4 +42,4 @@ when it applies a file. A row at 2 means that stage is redesigned, not given ano
 | `block-once` key (a reminder said again when the command changed) | 4 |
 | `main-checkout-guard` (a repo with no remote) | 1 |
 | `push-after-pr-guard` (a remote through an SSH alias) | 1 |
-| `CLAUDE.md` § Who decides what (today's numbers read as scale only) | 1 |
+| `purpose-and-numbers.md` (today's numbers read as scale only) | 1 |

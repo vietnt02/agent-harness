@@ -6,17 +6,17 @@ decides.
 ## Purpose decides whether a thing stays
 
 - Judge an existing design as an outsider: that it exists, is written down or an agent built it is
-  no reason to keep it. Its purpose is the only reason to keep it, and only my word or its record
-  ends a purpose.
+  no reason to keep it. Its purpose is the only reason to keep it, and only my word or a decision
+  record ends a purpose.
 - A purpose comes from me, a decision record, or the commit or PR that made the thing. Find it
-  before you propose to drop, shrink or replace anything; none found: ask me why it exists, in the
-  same message, never a removal proposed on usage alone.
+  before you propose to drop, shrink or replace anything; none found: ask me why it exists in the
+  message that would propose it, never a removal proposed on usage alone.
 - A purpose I state is input to the design: never test it against usage data, never weigh it
   against "nobody uses it yet".
 
 ## Today's numbers never size tomorrow, and never choose
 
-- Today's numbers are every measure of the present: scale, cost, load, users, calls, zero included.
+- Today's numbers are every measure of the present: scale, cost at today's volume, load, users, calls, zero included.
   None of them is a reason to pick, shrink or remove a design.
 - Zero use means "nobody has done it yet", not "nobody needs it". A webhook opened so teammates
   reuse one shared helper stays while that purpose holds, even with no caller today: removing it

@@ -11,7 +11,7 @@ the harness uses it this way:
 
 ## Overrides for every pstack file
 
-Where a file conflicts with `CLAUDE.md` or this skill, the override in its row wins, and these hold for
+Where a file conflicts with `CLAUDE.md`, `rules/agent-harness/` or this skill, the override in its row wins, and these hold for
 all of them:
 
 - A pointer into `poteto-mode/SKILL.md` ("the Subagents section", "see Autonomy", "Non-negotiables",
@@ -68,7 +68,7 @@ all of them:
 | `principle-fix-root-causes` | Debugging. Trace each symptom back to the first place the system went wrong and fix it there. A guard is a fix only when the state it handles is legitimate. | dùng |
 | `principle-foundational-thinking` | Before writing logic: core types and data structures, scaffold-vs-feature sequencing, what concurrent actors share. | dùng |
 | `principle-guard-the-context-window` | Context fills up: large outputs, long files, repeated reads, fan-out planning. Route bulk to subagents, keep summaries in the main thread. | dùng |
-| `principle-laziness-protocol` | Refactoring, sizing a diff, or tempted to add abstractions, layers, or signal threading. Bias to deletion and the smallest change that solves the problem. | dùng kèm ghi đè: "smallest change" không thắng giải pháp tốt nhất (`CLAUDE.md` § Who decides what) |
+| `principle-laziness-protocol` | Refactoring, sizing a diff, or tempted to add abstractions, layers, or signal threading. Bias to deletion and the smallest change that solves the problem. | dùng kèm ghi đè: "smallest change" không thắng giải pháp tốt nhất (`purpose-and-numbers.md`) |
 | `principle-make-operations-idempotent` | Designing commands, lifecycle steps, or loops that run amid crashes and retries. Converge to the same end state. | dùng |
 | `principle-migrate-callers-then-delete-legacy-apis` | Introducing a new internal API while old callers exist. Migrate and delete in one wave. | dùng |
 | `principle-minimize-reader-load` | Reviewing or shaping code that's hard to trace. Count layers and hidden state, collapse one-caller wrappers, shrink mutable scope. | dùng |
@@ -79,7 +79,7 @@ all of them:
 | `principle-redesign-from-first-principles` | Integrating a new requirement into an existing design. Redesign as if it had been foundational from day one. | dùng |
 | `principle-separate-before-serializing-shared-state` | Concurrent actors might write the same file, branch, key, or object. Eliminate the sharing first. | dùng |
 | `principle-sequence-verifiable-units` | Multi-step work (sweeps, migrations, runs of similar edits) and how you stack commits and PRs. Break work into small units that each end in a check, verify each before the next, and order delivery so the sequence proves itself. | dùng |
-| `principle-subtract-before-you-add` | Sequencing an addition, refactor, or rewrite. Remove dead weight first, then build on the simpler base. | dùng kèm ghi đè: chỉ bỏ thứ hết mục đích (`purpose-and-numbers.md`) |
+| `principle-subtract-before-you-add` | Sequencing an addition, refactor, or rewrite. Remove dead weight first, then build on the simpler base. | dùng |
 | `principle-test-behavior-not-implementation` | Writing, changing, or keeping a test. Assert what the code's users can observe, so the test fails when that behavior breaks and keeps passing when only the internals change. | dùng kèm ghi đè: `ntv-test` chặt hơn thắng |
 | `principle-type-system-discipline` | Designing types or a signature in any typed language. Make illegal states unrepresentable, brand primitives, parse external data at boundaries. | dùng |
 
