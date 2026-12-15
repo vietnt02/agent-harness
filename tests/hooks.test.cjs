@@ -1862,23 +1862,23 @@ test('watch-guard via agy bridge: short WaitMsBeforeAsync runs watch.sh in backg
 
 test('push-after-pr-guard: a remote through an SSH alias of github.com is GitHub; one of gitlab.com is not', () => {
   const { isGitHub, sshHostname } = pushAfterPrGuard;
-  const hosts = { 'github-alomix': 'github.com', 'gitlab-work': 'gitlab.com' };
+  const hosts = { 'github-work': 'github.com', 'gitlab-work': 'gitlab.com' };
   const resolve = (h) => hosts[h] || h;
-  for (const url of ['git@github-alomix:alomixtopas/topas-os.git', 'ssh://git@github-alomix/o/r.git', 'git@github.com:o/r.git', 'https://github.com/o/r.git']) {
+  for (const url of ['git@github-work:o/r.git', 'ssh://git@github-work/o/r.git', 'git@github.com:o/r.git', 'https://github.com/o/r.git']) {
     assert.equal(isGitHub(url, resolve), true, url);
   }
-  for (const url of ['git@gitlab-work:g/r.git', 'git@gitlab.com:g/r.git', 'https://gitlab.com/g/r.git', 'https://github-alomix.example/o/r.git']) {
+  for (const url of ['git@gitlab-work:g/r.git', 'git@gitlab.com:g/r.git', 'https://gitlab.com/g/r.git', 'https://github-work.example/o/r.git']) {
     assert.equal(isGitHub(url, resolve), false, url);
   }
   // `ssh -G` reads the alias from a config file, with no connection.
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'papg-ssh-'));
   try {
     const cfg = path.join(dir, 'config');
-    fs.writeFileSync(cfg, 'Host github-alomix\n  HostName github.com\nHost gitlab-work\n  HostName gitlab.com\n');
+    fs.writeFileSync(cfg, 'Host github-work\n  HostName github.com\nHost gitlab-work\n  HostName gitlab.com\n');
     let ssh = true;
     try { execFileSync('ssh', ['-V'], { stdio: 'ignore' }); } catch (_) { ssh = false; }
     if (ssh) {
-      assert.equal(sshHostname('github-alomix', cfg), 'github.com');
+      assert.equal(sshHostname('github-work', cfg), 'github.com');
       assert.equal(sshHostname('gitlab-work', cfg), 'gitlab.com');
     }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
