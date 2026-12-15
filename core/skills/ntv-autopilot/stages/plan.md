@@ -64,7 +64,7 @@ it lists (`CLAUDE.md` § Mutation gate, Standing permission).
      choice (a name others will read, a send time) is an open question, not a default, unless the
      user's yes answered a question that named that choice: then `chốt làm`, with the question and
      the reply. What Claude decides alone in a plan (the one test): a technical detail the user never
-     saw named, or one the run changes for a reason it found, if it can be undone and changes nothing
+     saw named, or one Claude chose that the run changes for a reason it found, if it can be undone and changes nothing
      users see, the cost or work by hand; else an open question (mid-run: parked). `stages/report.md` reports these under `Quyết định thay bạn`.
    - **Không làm**: work the user decided not to do, one line each with their words. A plan holds only what
      is done and what is not: nothing waits for "later", since no later session reads it back. Work wanted after another step is an action, placed after that step.
@@ -84,7 +84,7 @@ it lists (`CLAUDE.md` § Mutation gate, Standing permission).
    run later (`CLAUDE.md` § Who decides what). An open question also asks, with its cost, whether a
    fresh-context model critiques the plan first (`stages/build.md` § 2, critique row; `kongming` only
    if the user picks Claude) when: the user rejected a proposal in this block; the same thing is fixed
-   a second time; or a step is hard to undo with no independent design run (both: `stages/build.md` § 1).
+   a second time (`stages/build.md` § 1); or the plan has a tier-C step or a deploy that leaves a trace.
 5. The turn that writes or changes the plan ends in text, never an ask box (`communication-style.md`
    § Format): the open questions, numbered, each one line naming what it decides, the recommendation
    first with its reason, work being "do it, at step N" or "not done", never "later". The user's reply

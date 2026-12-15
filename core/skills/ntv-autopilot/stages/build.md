@@ -15,12 +15,12 @@ trên xuống, dòng đầu tiên khớp thắng:
 |---|---|
 | Đọc, rà, dò dữ liệu, tìm nguyên nhân gốc (ở repo nào cũng vậy) | Subagent `ntv-scout` chạy nền; subagent không bao giờ sửa |
 | Review | `stages/review.md` |
-| Việc ở repo có hook hay permission riêng, ở repo khác repo của phiên, phải sống qua phiên, hay user nói "supervised" | Worker Orca |
+| Việc ở repo có hook hay permission riêng, ở một repo thứ hai ngoài repo đích của khối, phải sống qua phiên, hay user nói "supervised" | Worker Orca |
 | Nhiều mạch độc lập thiết kế đã quyết hết | Coordinator làm một mạch, worker Orca làm song song các mạch còn lại |
 | Việc cơ học quét nhiều file (không phải việc nhỏ, `SKILL.md`) | Worker Orca |
 | Một mạch kết thúc bằng commit hay PR | Coordinator tự làm (`stages/build-self.md`) |
 
-"Giao worker" luôn là worker Orca, kể cả khi worker là Claude. Luôn là coordinator, không giao:
+"Giao worker" luôn là worker Orca, kể cả khi worker là Claude. Luôn là coordinator, không giao (danh sách này thắng bảng):
 - sửa chữ agent tự nạp (`~/.claude` và repo nguồn của nó, `.claude/`, rule agent của một repo), chỉ
   trong phiên user mở cho harness hay kaizen, hoặc khối gọi tên nó; gặp lỗi harness lúc làm việc khác
   thì ghi kaizen (`ntv-kaizen`), không sửa, không PR;
@@ -32,8 +32,7 @@ trên xuống, dòng đầu tiên khớp thắng:
 
 Coordinator làm gì, ngoài việc tự build:
 - **Thiết kế**: hướng làm, hàm, luồng, ca biên, hành vi phải canh. **Việc khó đảo ngược** (định nghĩa
-  duy nhất: schema, migration, contract công khai, dữ liệu người khác đọc, bước tier C, deploy để lại dấu
-  vết): song song một thiết kế độc lập (model và số agent: bảng § 2, dòng phản biện) nhận câu của user,
+  duy nhất: schema, migration, contract công khai, dữ liệu người khác đọc): song song một thiết kế độc lập (model và số agent: bảng § 2, dòng phản biện) nhận câu của user,
   dữ kiện và ràng buộc, không nhận thiết kế của coordinator, rồi đề xuất; coordinator so các bản, ghi chỗ
   nhận và chỗ bỏ vào plan. Thiết kế độc lập giao ngay, không manifest.
 - **Đối chiếu**: worker báo mâu thuẫn thì sửa đúng phần thiết kế đó, hoặc giữ kèm lý do (trái docs của
@@ -46,7 +45,7 @@ Coordinator làm gì, ngoài việc tự build:
 review vòng 2, hay coordinator sửa lại cùng một thiết kế) thì không vá từng ca: phân tích nguyên nhân
 gốc và viết spec có `Giả định:` (`templates/spec.md`): giả định các bản sửa trước cùng dựa vào, một câu,
 cùng quan sát đã kiểm nó (`principle-attack-the-premise`). Giả định sai thì sửa thiết kế, không giao vòng
-vá kế; plan có câu hỏi phản biện (`stages/plan.md` bước 5). Lỗi do skill chỉ sai bước hay luật mơ hồ thì
+vá kế; plan có câu hỏi phản biện (`stages/plan.md` bước 4). Lỗi do skill chỉ sai bước hay luật mơ hồ thì
 ghi kaizen; spec thiếu thì sửa spec.
 
 ## 2. Giao việc
@@ -54,7 +53,7 @@ ghi kaizen; spec thiếu thì sửa spec.
 **Manifest — một mục của plan** (`stages/plan.md`): plan có giao worker thì chốt model, worktree ngay
 trong plan; duyệt plan là duyệt manifest. Không có plan đã duyệt thì không spawn worker. Ngoại lệ, giao
 ngay không plan (mọi worker chỉ đọc): reviewer do câu của user mở (đăng gì lên PR/MR vẫn hỏi riêng),
-thiết kế độc lập (§ 1), và phản biện plan user chọn ở câu hỏi trước gate (`stages/plan.md` bước 5). Mỗi
+thiết kế độc lập (§ 1), và phản biện plan user chọn ở câu hỏi trước gate (`stages/plan.md` bước 4). Mỗi
 worker một dòng:
 
     Manifest khối <X> — parallel <n>.
@@ -127,8 +126,9 @@ của tài khoản agy đang dùng: `~/.claude/knowledge/orca.md` § Antigravity
 - Vì sao: Neon tự chủ, có trách nhiệm hơn ở việc không dựng lại được; Hydrogen nhanh, bám spec có bước
   rõ; Carbon (đắt, chậm) thấy lỗ hổng model khác bỏ qua, nên dùng để phản biện, không làm builder vì giá
   và tốc độ. Effort `high` ở mọi vai. Vòng sửa không hạ model của builder gốc.
-- Claude (worker, `kongming`, subagent ngoài `ntv-scout`) hay Codex làm builder chỉ khi user yêu cầu, và
-  giữ tới hết khối đó (chữ agent tự nạp: coordinator tự làm, § 1). Không giao task dài cho model context ngắn (frontmatter của file model): chia
+- Claude (worker, `kongming`, subagent ngoài `ntv-scout`) hay Codex làm builder chỉ khi user yêu cầu;
+  lựa chọn đó giữ tới hết khối, kể cả khi builder trượt hai vòng (khi đó park track, report). Chữ agent
+  tự nạp: coordinator tự làm (§ 1). Không giao task dài cho model context ngắn (frontmatter của file model): chia
   nhỏ, mỗi task một worker mới, commit và push mỗi nhóm việc ≤ 30 phút. `gpt-luna` không dùng
   (`adapters/models/gpt-luna.md`).
 - Trước mỗi lần giao (trừ `ntv-scout`) đọc quota model định dùng (lệnh: knowledge), ghi ở Prerequisites
@@ -149,7 +149,7 @@ của tài khoản agy đang dùng: `~/.claude/knowledge/orca.md` § Antigravity
 - **Hỏi user giữa khối**: `stages/plan.md` § Run.
 - **Trả lời `ask` ngay.** Hành vi hệ ngoài mà knowledge, docs nhà cung cấp, code lệch nhau: kiểm thật
   trước, không kiểm được thì hỏi user; kết quả vào knowledge của hệ đó kèm ngày khi plan có bước đó, không
-  thì thành dòng `Ngoài phạm vi:`. Worker thiếu quyền hay
+  thì thành một câu hỏi cuối report. Worker thiếu quyền hay
   credential: trả lời bằng đường đã ghi trong `AGENTS.md`/`docs/` của repo, không chạy hộ (lệnh ghi
   production vẫn là việc của coordinator). Worker báo lỗi ngoài việc: chặn việc thì chỉ cách gỡ; ở repo
   khác hay cần người khác quyết thì thành dòng `Ngoài phạm vi:`; còn lại sửa trong khối.

@@ -7,13 +7,13 @@
 | Thay đổi | Review |
 |---|---|
 | Chữ agent tự nạp ở `agent-harness` (`CLAUDE.md`, `rules/`, skill, câu nhắc của hook), dù ai viết | Claude subagent `general-purpose`, context mới, effort high; code harness (hook, script, test) theo các dòng dưới, PR có cả hai thì tách |
+| Doc kể lại một sự cố hay cuộc điều tra | Không có reviewer |
+| Doc nói một dự án hay code của nó chạy thế nào, cách vận hành | Review đối chiếu với code đó |
 | Việc nhỏ (`SKILL.md`), kể cả khi chạm dữ liệu người khác đọc | Không có reviewer; so output trên bản sao thay thế (`SKILL.md`) |
 | Coordinator tự viết: dưới 30 dòng (không tính test, CSS), không phải chữ agent nạp, không trên đường nhạy cảm, có bằng chứng đúng tầng (UI: ảnh; logic: test đỏ rồi xanh) ghi ở report | Không có reviewer |
 | Coordinator tự viết, mọi trường hợp khác | Một reviewer độc lập |
 | Worker viết, diff logic dưới 30 dòng (không tính test, doc, lockfile) và không trên đường nhạy cảm | Coordinator chấm (không phải tác giả) |
 | Worker viết, mọi trường hợp khác | Một reviewer độc lập |
-| Doc kể lại một sự cố hay cuộc điều tra | Không có reviewer |
-| Doc nói một dự án hay code của nó chạy thế nào, cách vận hành | Review đối chiếu với code đó |
 
 **Đường nhạy cảm** (định nghĩa duy nhất), xét theo thứ diff đổi: cách tính hay ghi tiền, quyền truy cập,
 dữ liệu riêng tư, migration, tin gửi khách, SQL ghi dữ liệu người khác đọc, BI, worker làm UI. Ví dụ biên:

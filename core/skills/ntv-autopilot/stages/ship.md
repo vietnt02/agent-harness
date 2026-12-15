@@ -30,5 +30,5 @@ Lệnh ghi production không giao worker. Revert hay sửa tiếp khi production
   xong. Trang nào còn sai sau khi deploy báo xanh, kể cả trạng thái "loading"/"updating": làm theo
   `CLAUDE.md` § Irreversible actions: nguyên nhân chưa chứng minh trên log của runtime đó, hay bản sửa ra
   chậm hơn một lần revert, thì revert trước và gỡ lỗi trên bản đã revert; nguyên nhân đã chứng minh và
-  bản sửa ra nhanh bằng (một revert đi qua cùng pipeline không nhanh hơn) thì sửa tiếp, kiểm như
+  bản sửa ra không chậm hơn revert (so thời gian thật; revert cũng đi qua cùng pipeline) thì sửa tiếp, kiểm như
   `stages/build-self.md` § Checks beyond `CLAUDE.md`. Không bao giờ ngồi chờ một deploy revert được.

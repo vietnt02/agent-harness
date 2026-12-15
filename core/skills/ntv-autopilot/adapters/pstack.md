@@ -13,8 +13,8 @@ plugin) nằm ở `~/.claude/knowledge/pstack.md` của máy đó, nếu có.
   giả và bỏ cấm model tự gọi skill. Tự port phải dịch lại theo mỗi bản ra của upstream, và nhiều dòng đối chiếu là
   đổi hành vi, không phải thay chữ.
 - **Không theo cách chọn model của pstack:** mặc định của nó là model lớn ở effort cao cho việc code, subagent
-  viết code, panel nhiều model để review; harness chia việc theo quota của từng dòng model (`stages/build.md` § 2,
-  `adapters/models/`).
+  viết code, panel nhiều model để review; harness chọn model theo bảng của `stages/build.md` § 2 Chọn model
+  (`adapters/models/`).
 - **Không nạp `poteto-mode/SKILL.md`:** Autonomy, subagent viết code và model theo vai của nó trái `CLAUDE.md`.
   Lối vào pstack là `Playbook:`, `Nguyên tắc:` của plan và spec (`stages/plan.md`); câu trỏ vào `poteto-mode` thì
   `method.md` § Overrides trả lời. `autonomous-run` chỉ ở `modes/unattended.md`.

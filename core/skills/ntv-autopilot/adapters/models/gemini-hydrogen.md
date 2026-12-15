@@ -10,7 +10,7 @@ source: 33 phiên (28 lượt builder, 64 lượt reviewer, 3 lượt tạo ản
 
 # gemini-hydrogen
 
-Vai: `stages/build.md` § 2 **Chọn model** (builder theo spec có bước rõ, review code, nghiệm thu media theo checklist; gói Pro: mọi vai). Spawn: `--agent antigravity --model gemini-4-hydrogen --effort high` (`../antigravity.md`).
+Vai: `stages/build.md` § 2 **Chọn model** (builder theo spec có bước rõ, review code, phản biện cùng Carbon, nghiệm thu media theo checklist; gói Pro: mọi vai). Spawn: `--agent antigravity --model gemini-4-hydrogen --effort high` (`../antigravity.md`).
 
 ## Giao gì / Không giao gì
 
