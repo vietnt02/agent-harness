@@ -378,32 +378,6 @@ function sendLines(command, output = '', show = showState, list = activeWorkers)
 // its worktree (for an agy terminal worker, also its conversation DB) sits still for 10 minutes, or
 // its transcript shows an API error streak. It reads no
 // inbox (`check`), so it takes no message from Orca's wake-ups.
-// `--model`/`--effort` of an antigravity worker-start, for worker-stall to check against the banner
-// (Orca records no model for agy); '' for other agents, whose banner reads otherwise.
-function launchArgs(command) {
-  if (!ANTIGRAVITY.test(command)) return '';
-  const flag = (n) => (new RegExp(`--${n}[\\s=]+["']?([\\w.-]+)`).exec(command) || [])[1];
-  const model = flag('model');
-  const effort = flag('effort');
-  return model ? ` --model ${model}${effort ? ` --effort ${effort}` : ''}` : '';
-}
-
-// One command may start several workers (`worker-start … && worker-start …`): each segment keeps its
-// own flags, and the i-th receipt id belongs to the i-th segment, since the segments run in order.
-// When the ids do not line up with the segments (one failed, or the output was filtered), a launch
-// that every segment shares still applies; otherwise none, so no worker is checked against another's
-// model.
-// Segments as dispatch-split-guard reads them (heredoc bodies, comments and quoted text left out). A
-// segment whose flags come from a variable (`worker-start $ARGS`) is judged on the whole command.
-const segments = (command) => workerStarts(command).segs;
-
-function launchesFor(command, ids) {
-  const per = segments(command).map((seg) => launchArgs(/\$/.test(seg) && !/--agent\b/.test(seg) ? command : seg));
-  if (per.length === ids.length) return per;
-  const shared = per.length && per.every((l) => l === per[0]) ? per[0] : '';
-  return ids.map(() => shared);
-}
-
 function watchLines(ids, launch = '') {
   return ids.map((d, i) => {
     const flags = `--dispatch ${d}${Array.isArray(launch) ? launch[i] || '' : launch}`;
@@ -415,7 +389,7 @@ function watchLines(ids, launch = '') {
   });
 }
 
-module.exports = { pairedEnv, stopCmd, dispatches, DISPATCH, HELP, SEND, sendTargets, sendLines, followUpsIn, receipts, agyConfigLines, agyVersionLines, pendingReplayLines, watchLines, launchArgs, launchesFor, segments, acpHomes, codexDocCap, codexDocLines };
+module.exports = { pairedEnv, stopCmd, dispatches, DISPATCH, HELP, SEND, sendTargets, sendLines, followUpsIn, receipts, agyConfigLines, agyVersionLines, pendingReplayLines, watchLines, acpHomes, codexDocCap, codexDocLines };
 if (require.main !== module) return;
 
 let raw = '';
@@ -466,8 +440,7 @@ process.stdin.on('end', () => {
     }
     // A worker started with `--on <server>`: its stall watch reads that server.
     const away = server && server !== 'local' ? ` --environment ${server}` : '';
-    const launch = launchesFor(command, ids);
-    lines.push(...watchLines(ids, Array.isArray(launch) ? launch.map((l) => `${l || ''}${away}`) : `${launch || ''}${away}`));
+    lines.push(...watchLines(ids, away));
     if (codes.includes('selector_not_found')) {
       lines.push('selector_not_found: `--worktree path:` chỉ nhận worktree của repo đã có trong Orca (`orca worktree ps --json` thấy nó); ' +
         'repo chưa có thì `orca repo add --path <repo>` trước, hoặc đặt worker ở worktree của repo đã có và đọc repo kia bằng `git -C`.');
