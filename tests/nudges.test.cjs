@@ -1121,3 +1121,22 @@ test('worker-stall: a worker just dispatched into an old shared worktree runs un
     fs.rmSync(stateDir, { recursive: true, force: true });
   }
 });
+
+test('worker-stall: the watch dates a dispatch on its first look, whatever that look returns, so early activity never doubles --idle-min', () => {
+  const w = require('../core/scripts/worker-stall.cjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-ws-'));
+  const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-seen-'));
+  try {
+    const now = Date.now();
+    const deps = { show: () => ({ state: 'ready', workspace: `id::${dir}` }), newErrors: () => 0, waitingAsk: () => 0,
+      lastMessage: () => now, heldBy: () => '', born: now - 3 * 3600000, stateDir, now };
+    assert.match(w.status({ dispatch: 'ctx_early', idle: 10, errors: 3 }, deps), /^running said=0m/);
+    assert.ok(fs.existsSync(path.join(stateDir, 'ctx_early.seen')), 'dated on the first look, which returned early');
+    // A paired-Orca worker with no message and no tail yet is dated the same way.
+    const remote = { show: () => ({ state: 'ready' }), newErrors: () => 0, waitingAsk: () => 0, lastMessage: () => 0, stateDir, now };
+    assert.match(w.status({ dispatch: 'ctx_remote', idle: 10, errors: 3, env: 'tebo' }, remote), /^running new-dispatch=0m/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(stateDir, { recursive: true, force: true });
+  }
+});
