@@ -56,7 +56,7 @@ test('artifact-lint: Hợp đồng đầu ra changing data requires Phạm vi d�
   assert.deepEqual(lint.lintPlan(withOutput('')), [], 'empty Hợp đồng đầu ra section needs no Phạm vi dòng:');
 });
 
-test('rules-budget: a plan set to approved is noted unless its quote answers an ask (or follows one naming the plan); each approval is judged once', () => {
+test('rules-budget: a plan set to approved is noted unless its quote answers the closing text naming it; an ask box is no gate; each approval is judged once', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'art-appr-'));
   const M0 = 'Vấn đề: v\nPlaybook: skip: việc nhỏ\nNguyên tắc: không: một giá trị';
   try {
@@ -83,25 +83,21 @@ test('rules-budget: a plan set to approved is noted unless its quote answers an 
     assert.match(context(edit(S1, approved(S1, 'tôi chờ được, cứ làm đi'))), /was answered with "tôi chờ được, cứ làm đi"/);
     assert.equal(context(edit(S1, approved(S1, 'tôi chờ được, cứ làm đi'))), '', 'the same approval is judged once');
 
-    // The final gate naming the plan, answered in its box.
-    fs.writeFileSync(t, ask('a1', `Chạy plan ${plan} theo autopilot?`) + answer('a1', 'Chạy (Recommended)'));
+    const gate = (text) => line({ type: 'assistant', message: { content: [{ type: 'text', text }] } });
+    // The final gate: the closing text naming the plan, answered in words.
+    fs.writeFileSync(t, gate(`Plan: ${plan}. Gõ "chạy".`) + said('chạy'));
     const S2 = sid('appr2');
-    assert.equal(context(edit(S2, approved(S2, 'Chạy (Recommended)'))), '');
-    assert.match(context(edit(S2, approved(S2, 'Chạy plan'))), /is set to status: approved/, 'a quote from the gate\'s question text');
-    // The design gate is asked before the plan exists: an answer in any ask box counts.
-    fs.writeFileSync(t, ask('d1', 'Chốt thiết kế này?') + answer('d1', 'Chốt (Recommended)'));
+    assert.equal(context(edit(S2, approved(S2, 'chạy'))), '');
+    assert.match(context(edit(S2, approved(S2, 'Gõ'))), /is set to status: approved/, 'a quote from the gate text itself');
+    // An ask box naming the plan is no gate (communication-style.md: no ask box).
+    fs.writeFileSync(t, ask('a1', `Chạy plan ${plan} theo autopilot?`) + answer('a1', 'Chạy (Recommended)'));
     const S3 = sid('appr3');
-    assert.equal(context(edit(S3, approved(S3, 'Chốt (Recommended)'))), '', 'the design gate');
-    // An answer to another question counts only as the last ask's exact answer, never Claude's question text.
-    fs.writeFileSync(t, ask('m1', 'Lùi Reel sang 7/12?') + answer('m1', 'tôi chờ được, cứ làm đi') + ask('m2', 'Lineup tuần này?') + answer('m2', 'Giữ'));
-    const S7 = sid('appr7');
-    assert.match(context(edit(S7, approved(S7, 'tôi chờ được, cứ làm đi'))), /is set to status: approved/, 'an older, unrelated ask');
-    assert.match(context(edit(S7, approved(S7, 'Lineup tuần'))), /is set to status: approved/, 'a quote from the last ask\'s question text');
-    // A plain message counts only after an ask naming the plan.
-    fs.appendFileSync(t, said('ok chốt plan, chạy đi'));
+    assert.match(context(edit(S3, approved(S3, 'Chạy (Recommended)'))), /is set to status: approved/, 'an answered ask box');
+    // A plain message counts only after a gate naming the plan.
+    fs.writeFileSync(t, said('ok chốt plan, chạy đi'));
     const S4 = sid('appr4');
-    assert.match(context(edit(S4, approved(S4, 'ok chốt plan, chạy đi'))), /is set to status: approved/, 'no ask named the plan before');
-    fs.writeFileSync(t, ask('a2', `Chạy plan ${plan}?`) + answer('a2', 'Chưa chạy') + said('ok chốt plan, chạy đi'));
+    assert.match(context(edit(S4, approved(S4, 'ok chốt plan, chạy đi'))), /is set to status: approved/, 'no gate named the plan before');
+    fs.writeFileSync(t, gate(`Plan ${plan}: chạy không?`) + said('ok chốt plan, chạy đi'));
     const S5 = sid('appr5');
     assert.equal(context(edit(S5, approved(S5, 'ok chốt plan, chạy đi'))), '', 'the user\'s own words after the gate');
     fs.writeFileSync(plan, approved(S5, 'ok chốt plan, chạy đi'));
@@ -222,7 +218,7 @@ test('agy bridge: it runs the shared registry, and every hook the registry names
   assert.deepEqual(scripts.filter((s) => !s || !fs.existsSync(path.join(REPO, 'core', 'hooks', s))), []);
 });
 
-test('agy bridge Stop: continuationActive skips Stop checks; old runtime nudges reportGap once per user turn; a dispatched worker never', () => {
+test('agy bridge Stop: continuationActive skips Stop checks; an old runtime sends a user turn back once; a report closing no plan is not judged; a dispatched worker never', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'art-agy-'));
   try {
     fs.cpSync(HOOKS, path.join(home, '.claude', 'hooks'), { recursive: true });
@@ -247,42 +243,47 @@ test('agy bridge Stop: continuationActive skips Stop checks; old runtime nudges 
       return stopRecs(`c${first.length}`, recs, extra);
     };
     const report = '# Xong\n\n**Antigravity đã làm:** sửa a.py, test xanh.';
-    const english = 'I finished updating the configuration files and verified that every test in the repository passes cleanly without any errors or warnings.';
-    // Turn 1: missing fields -> nudged
-    assert.match(stopRecs('coord', [
+    const english = 'I finished updating the configuration files and verified that every test in the repository passes cleanly without any errors or warnings, so the change is ready for review now.';
+    // A progress report that closes no plan is not sent back (turn-guard judges only a plan's close).
+    assert.equal(stopRecs('prog', [
       { type: 'USER_INPUT', step_index: 0, content: 'sửa lỗi a.py giúp' },
       { type: 'PLANNER_RESPONSE', step_index: 1, content: report },
-    ]), /report lacks `Ngoài phạm vi:` and `CHƯA kiểm:`/);
-    // continuationActive: true skips BOTH reportGap and isEnglishReply
+    ]), '', 'no plan closed: no report check');
+    // Turn 1: an English reply -> sent back
+    assert.match(stopRecs('coord', [
+      { type: 'USER_INPUT', step_index: 0, content: 'sửa lỗi a.py giúp' },
+      { type: 'PLANNER_RESPONSE', step_index: 1, content: english },
+    ]), /in English/);
+    // continuationActive: true skips the Stop checks
     assert.equal(stopRecs('coord', [
       { type: 'USER_INPUT', step_index: 0, content: 'sửa lỗi a.py giúp' },
-      { type: 'PLANNER_RESPONSE', step_index: 1, content: report },
+      { type: 'PLANNER_RESPONSE', step_index: 1, content: english },
       { type: 'PLANNER_RESPONSE', step_index: 3, content: english },
-    ], { continuationActive: true }), '', 'continuationActive skips both reportGap and isEnglishReply');
-    // Old runtime without continuationActive: same user turn (step_index 0) is not nudged a second time
+    ], { continuationActive: true }), '', 'continuationActive skips the Stop checks');
+    // Old runtime without continuationActive: same user turn (step_index 0) is not sent back a second time
     assert.doesNotMatch(stopRecs('coord', [
       { type: 'USER_INPUT', step_index: 0, content: 'sửa lỗi a.py giúp' },
-      { type: 'PLANNER_RESPONSE', step_index: 1, content: report },
-      { type: 'PLANNER_RESPONSE', step_index: 3, content: report },
-    ]), /report lacks/, 'old runtime without continuationActive skips duplicate reportGap within same user turn');
-    // New user turn (step_index 4): reportGap is checked again
+      { type: 'PLANNER_RESPONSE', step_index: 1, content: english },
+      { type: 'PLANNER_RESPONSE', step_index: 3, content: english },
+    ]), /in English/, 'old runtime without continuationActive sends a user turn back once');
+    // New user turn (step_index 4): checked again
     assert.match(stopRecs('coord', [
       { type: 'USER_INPUT', step_index: 0, content: 'sửa lỗi a.py giúp' },
-      { type: 'PLANNER_RESPONSE', step_index: 1, content: report },
+      { type: 'PLANNER_RESPONSE', step_index: 1, content: english },
       { type: 'USER_INPUT', step_index: 4, content: 'sửa tiếp b.py' },
-      { type: 'PLANNER_RESPONSE', step_index: 5, content: report },
-    ], { continuationActive: false }), /report lacks `Ngoài phạm vi:` and `CHƯA kiểm:`/, 'new user turn checks reportGap again');
+      { type: 'PLANNER_RESPONSE', step_index: 5, content: english },
+    ], { continuationActive: false }), /in English/, 'a new user turn is checked again');
     const pointer = 'The full prompt was saved to "C:\\Users\\x\\AppData\\Local\\Temp\\orca-antigravity-prompts\\prompt-1796380501469-2d85c4aafd09.md". Read it.';
-    assert.doesNotMatch(stop(pointer, 1, report), /report lacks/, 'a worker whose spec Orca saved to a file');
+    assert.doesNotMatch(stop(pointer, 1, english), /in English/, 'a worker whose spec Orca saved to a file');
     // Newer Orca starts a worker with one line pointing to its brief (seen on a live probe worker).
     const brief = '<USER_REQUEST>\nYou are a worker started by Orca, the multi-agent IDE you are running in. Get your task from Orca by ' +
       'running `orca orchestration brief --dispatch ctx_9cd36a147272`, then follow it.\n</USER_REQUEST>';
-    assert.doesNotMatch(stop(brief, 1, report), /report lacks/, 'a worker started by a brief command');
+    assert.doesNotMatch(stop(brief, 1, english), /in English/, 'a worker started by a brief command');
     const dev = brief.replace('`orca ', '`orca-dev ').replace('ctx_9cd36a147272', 'ctx_Ab-9_x');
-    assert.doesNotMatch(stop(dev, 1, report), /report lacks/, 'a dev-build CLI and any Orca dispatch ID');
+    assert.doesNotMatch(stop(dev, 1, english), /in English/, 'a dev-build CLI and any Orca dispatch ID');
     // A coordinator asking about a worker quotes the command, not Orca's opening line.
-    assert.match(stop('worker kẹt sau `orca orchestration brief --dispatch ctx_9cd36a147272`, xem giúp', 1, report),
-      /report lacks/, 'the command alone is no worker');
+    assert.match(stop('worker kẹt sau `orca orchestration brief --dispatch ctx_9cd36a147272`, xem giúp', 1, english),
+      /in English/, 'the command alone is no worker');
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
 
@@ -303,7 +304,7 @@ test('agy bridge: an agy parent process whose arguments carry the brief line mar
     else try { fs.linkSync(process.execPath, agy); } catch { fs.copyFileSync(process.execPath, agy); }
     const t = path.join(home, 'transcript.jsonl');
     fs.writeFileSync(t, [{ type: 'USER_INPUT', step_index: 0, content: 'sửa lỗi a.py giúp' },
-      { type: 'PLANNER_RESPONSE', step_index: 1, content: '# Xong\n\n**Antigravity đã làm:** sửa a.py.' }].map((r) => JSON.stringify(r)).join('\n') + '\n');
+      { type: 'PLANNER_RESPONSE', step_index: 1, content: 'I finished updating the configuration files and verified that every test in the repository passes cleanly without any errors or warnings.' }].map((r) => JSON.stringify(r)).join('\n') + '\n');
     const brief = 'You are a worker started by Orca, the multi-agent IDE you are running in. Get your task from Orca by running ' +
       '`orca orchestration brief --dispatch ctx_9cd36a147272`, then follow it.';
     // The fake agy runs the bridge as its child, the way agy runs a hook; the brief line sits in agy's own arguments.
@@ -315,7 +316,7 @@ test('agy bridge: an agy parent process whose arguments carry the brief line mar
       env: { ...process.env, HOME: home, USERPROFILE: home, TMPDIR: tmp, TEMP: tmp, TMP: tmp,
         BRIDGE_INPUT: JSON.stringify({ transcriptPath: t, conversationId: cid, terminationReason: 'NO_TOOL_CALL' }) } });
     assert.equal(r.status, 0, r.stderr);
-    assert.doesNotMatch(r.stdout, /report lacks/, 'a worker by its agy process');
+    assert.doesNotMatch(r.stdout, /in English/, 'a worker by its agy process');
     const state = JSON.parse(fs.readFileSync(path.join(tmp, `agy-hook-state-${cid}.json`), 'utf8'));
     assert.equal(state.mode, 'worker', 'the bridge ran and saved the session as a worker');
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
@@ -333,9 +334,12 @@ test('turn-guard: report fields count at a line start, in a list item or a table
 test('pstack map: every row has a status; a playbook or skill the plugin adds, or one it drops, is drift', () => {
   const map = require('../tools/pstack-map.cjs');
   const method = fs.readFileSync(path.join(REPO, 'core', 'skills', 'ntv-autopilot', 'method.md'), 'utf8');
-  const rows = [...method.matchAll(/^\| `([a-z0-9-]+)` \| (.*) \| (.*) \|$/gm)];
-  assert.ok(rows.length >= 80, `rows: ${rows.length}`);
-  assert.deepEqual(rows.filter((r) => !r[3].trim()).map((r) => r[1]), [], 'a row with no status');
+  // A row names one playbook or skill, or several on one line (`a`, `b`); its last cell is the status.
+  const rows = method.split('\n').filter((l) => /^\| `[a-z0-9-]+`/.test(l)).map((l) => l.split('|').map((c) => c.trim()).filter(Boolean));
+  assert.ok(map.mapNames(method).size >= 80, `names: ${map.mapNames(method).size}`);
+  assert.deepEqual(rows.filter((r) => r.length < 2 || !r[r.length - 1]).map((r) => r[0]), [], 'a row with no status');
+  assert.deepEqual([...map.mapNames('| `a-b`, `c` | không dùng |\n| `d` | dùng kèm ghi đè: x |\n| Tên | Ở harness này |\n')], ['a-b', 'c', 'd'],
+    'every name in a grouped row\'s first cell counts');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'art-pstack-'));
   try {
     const playbooks = map.mapNames(method.slice(method.indexOf('## Playbooks'), method.indexOf('## Principles')));
@@ -437,7 +441,7 @@ test('agy bridge: its transcript copy holds each tool call and result, so a read
   assert.equal(latestHuman(agyRecordsToClaudeObjects(recs.slice(0, 6), '/work')).askAnswered, false, 'an ask not answered yet does not');
 });
 
-test('agy bridge: an answered ask_question reads as Claude writes it, so the gate quote and the secret approval count; nothing pairs across a gap', () => {
+test('agy bridge: an answered ask_question reads as Claude writes it, so the secret approval counts (an ask box is no plan gate); nothing pairs across a gap', () => {
   const { agyRecordsToClaudeObjects } = require('../agy/claude-hook-bridge.cjs');
   const { gateAnswered } = require('../core/hooks/rules-budget.cjs');
   const { askAnswers } = require('../core/hooks/secret-file-guard.cjs');
@@ -453,8 +457,7 @@ test('agy bridge: an answered ask_question reads as Claude writes it, so the gat
   try {
     const t = path.join(home, 't.jsonl');
     fs.writeFileSync(t, agyRecordsToClaudeObjects(recs, '/w').map((o) => JSON.stringify(o)).join('\n') + '\n');
-    assert.equal(gateAnswered(t, plan, '(Recommended) Chạy autopilot'), true, 'the approved: quote is the answer to the ask naming the plan');
-    assert.equal(gateAnswered(t, plan, 'Dừng'), false, 'an option not picked is no answer');
+    assert.equal(gateAnswered(t, plan, '(Recommended) Chạy autopilot'), false, 'an ask box is no gate: the gate is the closing text');
     assert.deepEqual(askAnswers(t), ['(Recommended) Chạy autopilot', 'Có'], 'answers only, never the question text');
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
   // A long transcript is read as its head and tail: a call cut off in the head never takes a result from the tail.
@@ -470,4 +473,14 @@ test('fieldValue: a bullet ending in a colon starts the block; a fenced block is
   assert.equal(lint.fieldValue('Lệnh test của repo:\n- Chạy test:\n  - node --test\n\nDocs: x', 'Lệnh test của repo'), '- Chạy test:\n- node --test');
   assert.equal(lint.fieldValue('Lệnh test của repo:\n```sh\n# chạy trong worktree\n\nKEY: 1 node --test\n```\nDocs của repo phải đọc: README.md', 'Lệnh test của repo'),
     '```sh\n# chạy trong worktree\n\nKEY: 1 node --test\n```');
+});
+
+test('artifact-lint knownMethodNames: every name in a grouped first cell of method.md counts, as pstack-map reads it', () => {
+  const { knownMethodNames } = require('../core/hooks/lib/artifact-lint.cjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kmn-'));
+  try {
+    const f = path.join(dir, 'method.md');
+    fs.writeFileSync(f, '| Tên | Ở harness này |\n|---|---|\n| `a-b`, `c` | dùng |\n| `d` | dùng kèm ghi đè: `x.md` |\n');
+    assert.deepEqual([...knownMethodNames(f)], ['a-b', 'c', 'd']);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

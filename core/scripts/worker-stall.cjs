@@ -266,6 +266,9 @@ function status(o, deps = {}) {
   const r = show(o.dispatch);
   const state = r.state || 'unknown';
   if (DONE.has(state)) return `done ${state}`;
+  // Dated on the first look, whatever that look returns: a worker busy at first and quiet after is stale
+  // --idle-min after its last sign, never after a second wait counted from a later first date.
+  const seen = deps.seen !== undefined ? deps.seen : firstSeen(o.dispatch, deps.stateDir, deps.now || Date.now());
   const termText = r.terminal ? readTerm(r.terminal, deps) : '';
   const blocked = blockedPrompt(termText);
   if (blocked) return `blocked-prompt ${blocked} state=${state}`;
@@ -276,7 +279,7 @@ function status(o, deps = {}) {
     terminal = true;
   }
   if (errors >= o.errors) return `stale api-errors=${errors} state=${state}`;
-  if (o.env && o.env !== 'local') return remoteStatus(o, state, termText, deps);
+  if (o.env && o.env !== 'local') return remoteStatus(o, state, termText, { ...deps, seen });
   const workspace = String(r.workspace || '').split('::').pop();
   if (!workspace || !fs.existsSync(workspace)) throw new Error(`no worktree on disk for ${o.dispatch} (state=${state})`);
   const now = deps.now || Date.now();
@@ -296,14 +299,27 @@ function status(o, deps = {}) {
   // The checkout writes every file of a new worktree at its birth: those times are no worker's edit,
   // so only files written after CHECKOUT_MS past it count; a worktree younger than --idle-min runs.
   let born = 0;
-  try { born = fs.statSync(workspace).birthtimeMs || 0; } catch (_) { /* no birth time: every file counts */ }
+  try { born = deps.born !== undefined ? deps.born : fs.statSync(workspace).birthtimeMs || 0; } catch (_) { /* no birth time: every file counts */ }
   const recent = changedSince(workspace, born ? Math.max(cutoff, born + CHECKOUT_MS) : cutoff);
   if (recent) return `running changed=${recent}${step} state=${state}`;
   const said = terminal ? 0 : (deps.lastMessage || lastMessage)(o.dispatch);
   if (said >= cutoff) return `running said=${Math.max(0, Math.floor((now - said) / 60000))}m${step} state=${state}`;
   if (born >= cutoff) return `running new-worktree=${Math.max(0, Math.floor((now - born) / 60000))}m${step} state=${state}`;
   if (last && last >= cutoff) return `running${step} state=${state}`;
+  // A worker dispatched into a worktree that already existed (`--worktree current`, a repo folder) and
+  // that only reads has no file, message or birth time newer than the cutoff yet: count its quiet from
+  // when this watch first saw the dispatch, which starts right after `worker-start`.
+  if (seen >= cutoff) return `running new-dispatch=${Math.max(0, Math.floor((now - seen) / 60000))}m${step} state=${state}`;
   return `stale idle>${o.idle}m${step}${(deps.heldBy || heldBy)(workspace)} state=${state}`;
+}
+
+// When a watch first saw a dispatch, remembered beside the remote tails; the first look records `now`.
+function firstSeen(dispatch, dir, now = Date.now()) {
+  const stateDir = dir || path.join(os.tmpdir(), 'claude-worker-stall');
+  const file = path.join(stateDir, `${String(dispatch).replace(/[^\w-]/g, '_')}.seen`);
+  try { const at = Number(fs.readFileSync(file, 'utf8')); if (at > 0) return at; } catch (_) { /* first run */ }
+  try { writeAtomic(stateDir, file, String(now)); } catch (_) { /* unwritable: judge on this run only */ }
+  return now;
 }
 
 // A worker on a paired Orca: no file times to read, so its newest message and its terminal tail decide.
@@ -331,10 +347,12 @@ function remoteStatus(o, state, termText, deps = {}) {
   }
   if (said >= cutoff) return `running said=${Math.max(0, Math.floor((now - said) / 60000))}m state=${state}`;
   if (at >= cutoff) return `running tail=${Math.max(0, Math.floor((now - at) / 60000))}m state=${state}`;
+  const first = deps.seen !== undefined ? deps.seen : firstSeen(o.dispatch, deps.stateDir, now);
+  if (first >= cutoff) return `running new-dispatch=${Math.max(0, Math.floor((now - first) / 60000))}m state=${state}`;
   return `stale idle>${o.idle}m state=${state}`;
 }
 
-module.exports = { args, status, remoteStatus, blockedPrompt, newErrors, waitingAsk, lastMessage, workerText, changedSince, agyLastStep, heldBy, minutesOf, API_ERROR, ASK_SENT };
+module.exports = { args, status, firstSeen, remoteStatus, blockedPrompt, newErrors, waitingAsk, lastMessage, workerText, changedSince, agyLastStep, heldBy, minutesOf, API_ERROR, ASK_SENT };
 if (require.main !== module) return;
 
 const o = args(process.argv.slice(2));

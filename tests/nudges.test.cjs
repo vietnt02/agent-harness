@@ -250,19 +250,18 @@ test('dispatch-split-guard: a codex worker needs no ritual line; a full claude i
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('turn-guard: a report missing Ngoài phạm vi: or CHƯA kiểm: is sent back once; advice is never read (kaizen fixtures)', () => {
+test('turn-guard: a report missing Ngoài phạm vi: or CHƯA kiểm: is found by its labels; advice is never read (kaizen fixtures)', () => {
+  const { reportGap } = require('../core/hooks/turn-guard.cjs');
   const stop = (active, msg) => hook('turn-guard.cjs', { hook_event_name: 'Stop', stop_hook_active: active, last_assistant_message: msg });
   // Two sentences of advice the old prose check sent back as leftovers (kaizen 261204).
   assert.equal(stop(false, '# Mục tiêu knowledge base\n\nWiki nội bộ thường chết vì không ai đọc thì cũng không ai phát hiện chỗ đã sai, và tài liệu lệch dần với thực tế.').status, 0);
   assert.equal(stop(false, '# Đề xuất\n\nĐo theo mốc trước, phần đo tỷ lệ để sau.').status, 0);
   const bare = '# Xong\n\n**Claude đã làm:**\n- Merge !12, deploy xanh.\n\nREADME của job X còn lệch.';
-  const sent = stop(false, bare);
-  assert.equal(sent.status, 2, 'a report without its fields is sent back');
-  assert.match(sent.stderr, /lacks `Ngoài phạm vi:` and `CHƯA kiểm:`/);
-  assert.equal(stop(true, bare).status, 0, 'never twice in a row');
+  assert.deepEqual(reportGap(bare), ['Ngoài phạm vi', 'CHƯA kiểm'], 'a report without its fields');
+  assert.equal(stop(false, bare).status, 0, 'a report on a turn that closes no plan is not sent back');
   const full = '# Xong\n\n**Claude đã làm:**\n- Merge !12, deploy xanh.\n\n**Ngoài phạm vi:**\n- README của job X còn lệch (trong câu hỏi cuối khối).\n\n**CHƯA kiểm:** không';
-  assert.equal(stop(false, full).status, 0, 'both fields: passes');
-  assert.equal(stop(false, '**Claude đã làm:** x\n- Ngoài phạm vi: không\n```\nCHƯA kiểm: không\n```').status, 2, 'a field inside a code block does not count');
+  assert.deepEqual(reportGap(full), [], 'both fields: passes');
+  assert.deepEqual(reportGap('**Claude đã làm:** x\n- Ngoài phạm vi: không\n```\nCHƯA kiểm: không\n```'), ['CHƯA kiểm'], 'a field inside a code block does not count');
 });
 
 test('answer-first: a mid-turn question is answered now and again in the last text', () => {
@@ -301,16 +300,16 @@ test('answer-first: under an approved plan of this session a mid-turn question i
       JSON.stringify({ type: 'attachment', attachment: { type: 'queued_command', prompt: 'sao lại dùng opus để review nhỉ', origin: { kind: 'human' } } })].join('\n'));
     const home = path.join(dir, 'home');
     const payload = { hook_event_name: 'PreToolUse', transcript_path: t, session_id: 'af-s1', cwd: dir };
-    assert.match(context(hook('answer-first.cjs', payload, home)), /Until the user says go on/, 'no plan: only answered');
+    assert.match(context(hook('answer-first.cjs', payload, home)), /A question approves nothing/, 'no plan: only answered');
     const plans = path.join(home, '.claude', 'plans', dir.replace(/[^A-Za-z0-9]/g, '-'));
     fs.mkdirSync(plans, { recursive: true });
     fs.writeFileSync(path.join(plans, 'p.md'), '---\nstatus: draft\nsession: af-s1\n---\n');
-    assert.match(context(hook('answer-first.cjs', payload, home)), /Until the user says go on/, 'a draft plan approves nothing');
+    assert.match(context(hook('answer-first.cjs', payload, home)), /A question approves nothing/, 'a draft plan approves nothing');
     fs.writeFileSync(path.join(plans, 'p.md'), '---\nstatus: approved\nsession: af-s1\n---\n');
     const out = context(hook('answer-first.cjs', payload, home));
     assert.match(out, /answer, then go on with it/);
-    assert.doesNotMatch(out, /Until the user says go on/);
-    assert.match(context(hook('answer-first.cjs', { ...payload, session_id: 'other' }, home)), /Until the user says go on/,
+    assert.doesNotMatch(out, /A question approves nothing/);
+    assert.match(context(hook('answer-first.cjs', { ...payload, session_id: 'other' }, home)), /A question approves nothing/,
       'another session\'s plan does not count');
     // The shell moved into a repo: the plan is still found by the transcript's launch-dir folder.
     const launch = path.join(home, '.claude', 'projects', dir.replace(/[^A-Za-z0-9]/g, '-'));
@@ -366,7 +365,7 @@ test('worker-stall: a worker waiting on its ask is running, not stale; a reply e
   const page = (messages) => () => ({ result: { transcript: { messages, limited: false, nextCursor: 'c' } } });
   try {
     const later = Date.now() + 11 * 60000;
-    const deps = (msgs) => ({ show: () => ({ state: 'ready', workspace: `id::${dir}` }), now: later,
+    const deps = (msgs) => ({ show: () => ({ state: 'ready', workspace: `id::${dir}` }), now: later, seen: 0,
       newErrors: (d) => w.newErrors(d, page(msgs), state), waitingAsk: (d) => w.waitingAsk(d, state) });
     assert.match(w.status(o, deps([asked, said])), /^running waiting-coordinator 1\dm state=ready$/);
     assert.match(w.status(o, deps([])), /^running waiting-coordinator/, 'still waiting on the next run');
@@ -802,7 +801,7 @@ test('worker-stall: an idle worker names the process holding its worktree, never
   assert.equal(w.minutesOf('1-02:03:04'), 1440 + 120 + 3);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stall-held-'));
   try {
-    const line = w.status({ dispatch: 'ctx_held', idle: 10, errors: 3, askMax: 60 }, {
+    const line = w.status({ dispatch: 'ctx_held', idle: 10, errors: 3, askMax: 60 }, { seen: 0,
       show: () => ({ state: 'running', workspace: `wt1::${dir}` }),
       newErrors: () => 0,
       waitingAsk: () => false,
@@ -851,50 +850,6 @@ test('user-intent: a request for an answer waits like a question; a work order d
   ]) assert.equal(isQuestion(t), false, t);
 });
 
-test('ask-format-guard: a question longer than one line (sentences, a list, a draft) is held once', () => {
-  const { runOnQuestions } = require('../core/hooks/ask-format-guard.cjs');
-  const runOn = 'Bản báo cáo tuần đã có đủ số liệu. Hai biểu đồ còn thiếu nhãn trục. Gửi bản này trước không?';
-  const bulleted = 'Báo cáo tuần:\n- Số liệu đã đủ.\n- Hai biểu đồ còn thiếu nhãn trục.\n- Gửi bản này trước không?';
-  const oneLine = 'Plan ~/.claude/plans/x/261125-bao-cao.md: gửi bản báo cáo tuần trước khi đủ nhãn trục?';
-  assert.deepEqual(runOnQuestions({ questions: [{ question: runOn }] }), [runOn]);
-  assert.deepEqual(runOnQuestions({ questions: [{ question: bulleted }] }), [bulleted], 'a list belongs in the message before the ask');
-  assert.equal(runOnQuestions({ questions: [{ question: '(a) Gửi bản nháp.\n(b) Chờ thêm số liệu?' }] }).length, 1, 'lettered lines too');
-  assert.equal(runOnQuestions({ questions: [{ question: 'Gửi tin này cho chị Lan không?\n\n"Dạ chị ơi, em kiểm xong rồi. Chị xem giúp em nhé."' }] }).length, 1,
-    'a draft belongs in the message before the ask');
-  assert.deepEqual(runOnQuestions({ questions: [{ question: oneLine }] }), [], 'one line naming the plan and what it decides passes');
-  assert.deepEqual(runOnQuestions({ questions: [{ question: 'Gửi báo cáo tuần cho nhóm kho không?' }] }), [], 'one sentence passes');
-  assert.deepEqual(runOnQuestions({ questions: [{ question: 'Cho Claude đọc file môi trường, nhãn "Cho phép đọc. Chỉ 5 câu."?' }] }), [], 'a quoted phrase is no sentence');
-  assert.deepEqual(runOnQuestions({ questions: [{ question: 'Dựng bảng tạm theo kế hoạch dưới đây (nhánh mới, bản nháp; chưa merge) được không?' }] }), [],
-    'a semicolon inside a parenthesised aside ends no sentence');
-  assert.equal(runOnQuestions({ questions: [{ question: 'Số dư đầu kỳ lấy từ đâu? (Trả lời câu này là đồng ý dựng tab mới. Claude mở PR, chưa merge.)' }] }).length, 1,
-    'an aside that runs sentences is context and counts');
-  assert.deepEqual(runOnQuestions({ questions: [{ question: 'II. Kế hoạch thu tiền tháng này là số nào?' }] }), [], 'a roman-numeral label is no sentence');
-  assert.deepEqual(runOnQuestions({}), []);
-  const call = { hook_event_name: 'PreToolUse', tool_name: 'AskUserQuestion', session_id: sid('ask-format'), tool_input: { questions: [{ question: 'Gửi báo cáo tuần cho nhóm kho không?' }, { question: runOn }] } };
-  const held = hook('ask-format-guard.cjs', call);
-  assert.equal(held.status, 2);
-  assert.match(held.stderr, /go in the text of your reply/);
-  assert.equal(hook('ask-format-guard.cjs', call).status, 0, 'the same ask sent again passes');
-  // A one-line pick passes (an ask naming a plan is the plan-gate case, tested below).
-  assert.equal(hook('ask-format-guard.cjs', { ...call, tool_input: { questions: [{ question: 'Nhãn A hay B?' }] } }).status, 0);
-  assert.equal(hook('ask-format-guard.cjs', { ...call, tool_name: 'Bash' }).status, 0);
-});
-
-
-test('ask-format-guard: an ask naming a plan file is held once (the gate is text); the first ask that passes is reminded once', () => {
-  const s = sid('ask-plan');
-  const gate = { session_id: s, tool_name: 'AskUserQuestion',
-    tool_input: { questions: [{ question: 'Chạy plan ~/.claude/plans/slug/261212-x.md?', options: [{ label: 'Chạy' }] }] } };
-  const held = hook('ask-format-guard.cjs', gate);
-  assert.equal(held.status, 2);
-  assert.match(held.stderr, /closing text of the turn/);
-  assert.equal(hook('ask-format-guard.cjs', gate).status, 0, 'said once: the same ask again passes');
-  const pick = { session_id: sid('ask-pick'), tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: 'Nhãn A hay B?' }] } };
-  const first = hook('ask-format-guard.cjs', pick);
-  assert.equal(first.status, 0);
-  assert.match(first.stdout, /only picks between options already shown/);
-  assert.equal(hook('ask-format-guard.cjs', pick).stdout.trim(), '', 'reminded once a session');
-});
 test('worker-stall: the checkout of a new worktree is no change; a file the worker writes later is', () => {
   const w = require('../core/scripts/worker-stall.cjs');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-born-'));
@@ -1144,4 +1099,44 @@ test('worker-start-receipt: the stall watch is one command, watch-worker.cjs, wh
   const bad = spawnSync(process.execPath, [script], { encoding: 'utf8' });
   assert.equal(bad.status, 5, 'no dispatch: refused');
   assert.match(fs.readFileSync(script, 'utf8'), /'--once'[\s\S]*'--deadline'[\s\S]*'--every', '120', '--checkpoint', '3000'/, 'the once check, then the loop');
+});
+
+test('worker-stall: a worker just dispatched into an old shared worktree runs until --idle-min has passed since the watch first saw it', () => {
+  const w = require('../core/scripts/worker-stall.cjs');
+  const o = { dispatch: 'ctx_fresh', idle: 10, errors: 3 };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-ws-'));
+  const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-seen-'));
+  try {
+    // A `--worktree current` dispatch: the repo folder was born long ago and a read-only worker writes nothing.
+    const old = Date.now() - 3 * 3600000;
+    fs.writeFileSync(path.join(dir, 'a.txt'), 'x');
+    fs.utimesSync(path.join(dir, 'a.txt'), new Date(old), new Date(old));
+    const now = Date.now();
+    const deps = { show: () => ({ state: 'ready', workspace: `id::${dir}` }), newErrors: () => 0, waitingAsk: () => 0,
+      lastMessage: () => 0, heldBy: () => '', born: old, stateDir, now };
+    assert.match(w.status(o, deps), /^running new-dispatch=0m state=ready$/);
+    assert.match(w.status(o, { ...deps, now: now + 11 * 60000 }), /^stale idle>10m/, 'quiet past --idle-min since first seen is stale');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(stateDir, { recursive: true, force: true });
+  }
+});
+
+test('worker-stall: the watch dates a dispatch on its first look, whatever that look returns, so early activity never doubles --idle-min', () => {
+  const w = require('../core/scripts/worker-stall.cjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-ws-'));
+  const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-seen-'));
+  try {
+    const now = Date.now();
+    const deps = { show: () => ({ state: 'ready', workspace: `id::${dir}` }), newErrors: () => 0, waitingAsk: () => 0,
+      lastMessage: () => now, heldBy: () => '', born: now - 3 * 3600000, stateDir, now };
+    assert.match(w.status({ dispatch: 'ctx_early', idle: 10, errors: 3 }, deps), /^running said=0m/);
+    assert.ok(fs.existsSync(path.join(stateDir, 'ctx_early.seen')), 'dated on the first look, which returned early');
+    // A paired-Orca worker with no message and no tail yet is dated the same way.
+    const remote = { show: () => ({ state: 'ready' }), newErrors: () => 0, waitingAsk: () => 0, lastMessage: () => 0, stateDir, now };
+    assert.match(w.status({ dispatch: 'ctx_remote', idle: 10, errors: 3, env: 'tebo' }, remote), /^running new-dispatch=0m/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(stateDir, { recursive: true, force: true });
+  }
 });

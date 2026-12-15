@@ -30,10 +30,20 @@ const STOPS = new RegExp(
   `(?:^|[^\\p{L}])(?<!(?:đừng|không|ko)(?:\\s+có)?\\s+)(?:dừng|tạm dừng|stop|huỷ|hủy|khoan|để sau|bỏ đi|chưa cần|khỏi)(?=$|[^\\p{L}])` +
   `|(?:^|[^\\p{L}])(?:đừng|chưa|không|ko|don['’]t|do not|not)\\s+(?:\\S+\\s+){0,2}${VERB}(?=$|[^\\p{L}])` +
   `|${RUN_VERB}\\s+(?:\\S+\\s+){0,2}(?:nhầm|sai|lỗi|fail|failed|conflict)(?=$|[^\\p{L}])`, 'iu');
+// A numbered answer ("1 đồng ý, 2 không", one item a line or a clause) answers the questions by number
+// (CLAUDE.md § Scope): it approves only when every item opens with an approval word; one item refused
+// or left vague is asked again.
+const ITEM = /^\d+\s*[.):]?\s+/;
+const REFUSAL = /^(?:không|ko|chưa|no|bỏ|thôi)(?=$|[^\p{L}])/iu;
+// Item markers ("1.", "2:", "3)") read as "1 ", so a dot or colon after a number splits no clause.
+const unmark = (t) => t.replace(/(^|[\n,;.])\s*(\d+)\s*[.):]\s+/g, '$1 $2 ').trim();
 function isApproval(text) {
-  const t = String(text || '').normalize('NFC').trim();
+  const t = unmark(String(text || '').normalize('NFC').trim());
   if (/^[\s\d,]+$/.test(t) && /\d/.test(t)) return true;
   const clauses = t.split(CLAUSE).map((c) => c.trim()).filter(Boolean);
+  if (clauses.length && clauses.every((c) => ITEM.test(c))) {
+    return clauses.every((c) => { const a = c.replace(ITEM, ''); return !STOPS.test(a) && !REFUSAL.test(a) && (OPENS_APPROVAL.test(a) || ONLY_RUN.test(a)); });
+  }
   if (!clauses.length || clauses.some((c) => STOPS.test(c))) return false;
   return ONLY_RUN.test(clauses[0]) || clauses.some((c) => OPENS_APPROVAL.test(c));
 }
@@ -57,14 +67,16 @@ function isRequest(t) {
   return asks.length > 0 && !isApproval(t) && !clauses.some((s) => !REQUEST.test(s) && WORK.test(s));
 }
 
-// True for a question or a request for an answer (CLAUDE.md § Mutation gate: only answered until the
-// user says go on).
+// True for a question or a request for an answer (CLAUDE.md § Scope: a question approves nothing). An
+// item of a numbered answer that is only a refusal ("2 không") answers, it does not ask.
 function isQuestion(text) {
   const t = text.toLowerCase();
   if (t.includes('?') || ANYWHERE.test(t) || isRequest(t)) return true;
   return t
+    .replace(/(^|[\n,;.])\s*(\d+)\s*[.):]\s+/g, '$1 $2 ')
     .split(/[.!,;:\n]+/)
     .map((s) => s.trim())
+    .filter((s) => !(ITEM.test(s) && REFUSAL.test(s.replace(ITEM, ''))))
     .some((s) => LEADING.test(s) || (TRAILING.test(s) && !NOT_ASKING.test(s)));
 }
 

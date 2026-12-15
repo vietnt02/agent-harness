@@ -29,7 +29,7 @@
  * `worker-start --help` is not a dispatch.
  * Said once (lib/block-once.cjs): a `worker-start` or `send` (new work for a worker) while this session's
  * approved plan is older than a user prompt (an interrupt included): the approval covered what was asked
- * before it. No approved plan says nothing here (a reviewer the user's question opens needs none):
+ * before it. A worker-start whose every spec has a read-only `Scope:` says nothing (readOnlyDispatch). No approved plan says nothing here (a reviewer the user's question opens needs none):
  * a content answer, a pick or an agreed view is no run approval, and a message that adds work sends the
  * plan back to draft (ntv-autopilot stages/plan.md § Run); the gate is asked again first. A plan whose
  * `approved:` line holds no time is judged on its status only.
@@ -281,6 +281,25 @@ function prodWriteAllowed(command, lines) {
   return false;
 }
 
+// A spec whose `Scope:` lets the worker only read (`chỉ đọc`, or a `được:` list with no write verb): a
+// reviewer or design critic the user asked for starts at once, with no plan and no run question
+// (ntv-autopilot stages/build.md § 2, Manifest). The scope is read up to its `KHÔNG` part.
+const WRITE_VERB = /(?:^|[^\p{L}])(?:edit|commit|push|sửa|merge|deploy|mở PR|ghi prod)(?=$|[^\p{L}])/iu;
+function readOnlySpec(spec) {
+  const m = /^[ \t]*Scope:[ \t]*(.*(?:\n[ \t]+.*)*)/m.exec(String(spec || ''));
+  if (!m) return false;
+  const scope = m[1].split(/KHÔNG/)[0];
+  if (/chỉ đọc|read[- ]only/i.test(scope)) return true;
+  const allowed = /được:(.*)/.exec(scope);
+  return !!allowed && !WRITE_VERB.test(allowed[1]);
+}
+
+// Every worker this command starts (codex included) has a read-only spec.
+function readOnlyDispatch(command, cwd) {
+  const specs = newSpecs(command, cwd, true);
+  return specs.length > 0 && specs.every(readOnlySpec);
+}
+
 // Why a new dispatch or send should wait for a gate: '' when an approved plan of this session is newer
 // than every user prompt. `plans` are the approved plans' texts; `lines` the transcript tail.
 const APPROVED_LINE = /^approved:.*$/gm;
@@ -423,7 +442,7 @@ function verdict(lines, input, ctx, { advisory = false } = {}) {
   return null;
 }
 
-module.exports = { gateGap, unpinnedClaudeModel, readsInbox, newSpecs, rootOf, unrelatedTasks, sprawlingTask, verdict, workerStarts, workerText, prodWrites, prodWriteAllowed, workerSession };
+module.exports = { gateGap, readOnlySpec, readOnlyDispatch, unpinnedClaudeModel, readsInbox, newSpecs, rootOf, unrelatedTasks, sprawlingTask, verdict, workerStarts, workerText, prodWrites, prodWriteAllowed, workerSession };
 if (require.main !== module) return;
 
 let raw = '';
@@ -462,20 +481,21 @@ process.stdin.on('end', () => {
     const sends = /(?:^|[;&|({\n]\s*|\b(?:then|do)\s+)(?:\w+=\S*\s+)*orca\s+orchestration\s+send\b/.test(inert(starts.cmd || command));
     if ((starts.segs.length && !onlyHelp(starts.segs)) || sends) {
       const { approvedPlans } = require('./lib/approved-plan.cjs');
+      const readOnly = !sends && readOnlyDispatch(command, cwd);
       let gap = '';
       try { gap = gateGap(approvedPlans(sessionId, cwd, transcript), tailLines(transcript)); } catch (_) { gap = ''; }
       const { firstTime: first, again: said } = require('./lib/block-once.cjs');
-      if (gap && first(sessionId, 'dispatch-split-guard-gate', command)) {
+      if (gap && !readOnly && first(sessionId, 'dispatch-split-guard-gate', command)) {
         process.stderr.write(`dispatch-split-guard: ${gap}. New work for a worker runs only after the user answers a run ` +
-          'question ("Chạy … không?") naming it; a content answer, a pick or an agreed view is no run approval, and a ' +
-          'message that adds work sends the plan back to `draft` (ntv-autopilot stages/plan.md § Run). Answer the user ' +
+          'question naming it (what approves: CLAUDE.md § Scope), and a message that adds work sends the plan back to `draft` ' +
+          '(ntv-autopilot stages/plan.md § Run). A worker whose Scope is read-only needs none. Answer the user ' +
           `first, gather the change into the plan, ask the gate. Answering a worker's question needs no gate.${said(sessionId)}\n`);
         process.exit(2);
       }
     }
     if (newSpecs(command, cwd).some((spec) => spec !== null && !readsInbox(spec))) {
       notes.push('the spec never asks the worker to read its inbox mid-turn, so a correction may land only after its ' +
-        'turn (ntv-autopilot stages/build.md § 2, ntv-autopilot adapters/orca.md). If you need to steer it, `send` the line: "chạy `orca orchestration check --peek` ' +
+        'turn (ntv-autopilot templates/spec.md, ntv-autopilot adapters/orca.md). If you need to steer it, `send` the line: "chạy `orca orchestration check --peek` ' +
         'trước mỗi commit, trước lệnh dài và sau khoảng mỗi 10 lệnh; có tin mới của coordinator thì làm theo trước".');
     }
     const { lintSpec } = require('./lib/artifact-lint.cjs');
