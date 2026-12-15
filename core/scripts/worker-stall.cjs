@@ -159,7 +159,7 @@ function agyLastStep(workspace, dir = AGY_CONVERSATIONS) {
   try { ({ DatabaseSync } = require('node:sqlite')); } catch (_) { return null; }
   const mtime = (p, emptyCounts = true) => { try { const st = fs.statSync(p); return emptyCounts || st.size > 0 ? st.mtimeMs : 0; } catch (_) { return 0; } };
   let born = 0;
-  try { born = deps.born !== undefined ? deps.born : fs.statSync(workspace).birthtimeMs || 0; } catch (_) { /* no birth time: scan all */ }
+  try { born = fs.statSync(workspace).birthtimeMs || 0; } catch (_) { /* no birth time: scan all */ }
   let files = [];
   try { files = fs.readdirSync(dir).filter((f) => f.endsWith('.db')); } catch (_) { return null; }
   const dbs = files.map((f) => path.join(dir, f)).map((p) => ({ p, m: Math.max(mtime(p), mtime(`${p}-wal`, false)) })).sort((a, b) => b.m - a.m);
@@ -303,7 +303,22 @@ function status(o, deps = {}) {
   if (said >= cutoff) return `running said=${Math.max(0, Math.floor((now - said) / 60000))}m${step} state=${state}`;
   if (born >= cutoff) return `running new-worktree=${Math.max(0, Math.floor((now - born) / 60000))}m${step} state=${state}`;
   if (last && last >= cutoff) return `running${step} state=${state}`;
+  // A worker dispatched into a worktree that already existed (`--worktree current`, a repo folder) and
+  // that only reads has no file, message or birth time newer than the cutoff yet: count its quiet from
+  // when this watch first saw the dispatch, which starts right after `worker-start`.
+  const seen = firstSeen(o.dispatch, deps.stateDir);
+  if (seen >= cutoff) return `running new-dispatch=${Math.max(0, Math.floor((now - seen) / 60000))}m${step} state=${state}`;
   return `stale idle>${o.idle}m${step}${(deps.heldBy || heldBy)(workspace)} state=${state}`;
+}
+
+// When a watch first saw a dispatch (wall clock), remembered beside the remote tails.
+function firstSeen(dispatch, dir) {
+  const now = Date.now();
+  const stateDir = dir || path.join(os.tmpdir(), 'claude-worker-stall');
+  const file = path.join(stateDir, `${String(dispatch).replace(/[^\w-]/g, '_')}.seen`);
+  try { const at = Number(fs.readFileSync(file, 'utf8')); if (at > 0) return at; } catch (_) { /* first run */ }
+  try { writeAtomic(stateDir, file, String(now)); } catch (_) { /* unwritable: judge on this run only */ }
+  return now;
 }
 
 // A worker on a paired Orca: no file times to read, so its newest message and its terminal tail decide.
@@ -334,7 +349,7 @@ function remoteStatus(o, state, termText, deps = {}) {
   return `stale idle>${o.idle}m state=${state}`;
 }
 
-module.exports = { args, status, remoteStatus, blockedPrompt, newErrors, waitingAsk, lastMessage, workerText, changedSince, agyLastStep, heldBy, minutesOf, API_ERROR, ASK_SENT };
+module.exports = { args, status, firstSeen, remoteStatus, blockedPrompt, newErrors, waitingAsk, lastMessage, workerText, changedSince, agyLastStep, heldBy, minutesOf, API_ERROR, ASK_SENT };
 if (require.main !== module) return;
 
 const o = args(process.argv.slice(2));
