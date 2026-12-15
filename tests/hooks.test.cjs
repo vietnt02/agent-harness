@@ -2211,6 +2211,29 @@ test('tier-c-guard: right after an interrupt, a correction that names an approva
   }
 });
 
+test('tier-c-guard: right after an interrupt a tier-C step is asked again, under an approved plan too', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'tierc-intplan-'));
+  const sid = `tcg-int-${process.pid}-${Date.now()}`;
+  const proj = path.join(home, '.claude', 'projects', 'slug');
+  fs.mkdirSync(proj, { recursive: true });
+  const t = path.join(proj, `${sid}.jsonl`);
+  const user = (content) => JSON.stringify({ type: 'user', message: { role: 'user', content } });
+  const said = JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'đang chạy' }] } });
+  const plans = path.join(home, '.claude', 'plans', 'slug');
+  fs.mkdirSync(plans, { recursive: true });
+  fs.writeFileSync(path.join(plans, 'p.md'), `---\nstatus: approved\nsession: ${sid}\n---\n\n## Actions\n1. unpause mdl_x\n`);
+  const run = (lines) => {
+    fs.writeFileSync(t, lines.join('\n') + '\n');
+    return spawnSync(process.execPath, [path.join(HOOKS_DIR, 'tier-c-guard.cjs')], { encoding: 'utf8',
+      input: JSON.stringify({ tool_name: 'Bash', session_id: sid, cwd: home, transcript_path: t, tool_input: { command: "ssh vps 'airflow dags unpause mdl_x'" } }),
+      env: { ...process.env, HOME: home, USERPROFILE: home } });
+  };
+  try {
+    assert.equal(run([user('chạy'), said]).status, 0, 'the approved plan covers it');
+    assert.equal(run([user('chạy'), said, user('[Request interrupted by user]'), user('đổi tên file thôi')]).status, 2, 'after an interrupt it is asked again');
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});
+
 test('merge-test-strategy: blocks gh/glab merge once with approved Test strategy, passes on rerun, no-plan, non-merge, or --help', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mts-home-'));
   const work = path.join(home, 'repo');
