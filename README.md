@@ -63,7 +63,7 @@ Harness không đụng:
 
 - Khi repo có thay đổi nội dung file: chỉ cần chạy `git pull`. Do các file được liên kết bằng symlink nên các thay đổi sẽ có hiệu lực ngay lập tức.
 - Khi repo có thêm file mới hoặc thư mục skill mới: chạy lại `./install.sh` (trên Windows: `node install.cjs`) để tạo symlink cho các item mới (skill `ntv-*` được nối vào cả `~/.claude/skills/` và `~/.gemini/config/skills/`).
-- Khi sửa `core/rules/agent-harness/communication-style.md` hoặc `~/.claude/rules/mine/*.md`: chạy lại `./install.sh` (trên Windows: `node install.cjs`) để bộ cài bơm bản cập nhật sang `~/.gemini/config/rules/` cho `agy`.
+- Khi sửa hay thêm một file trong `core/rules/agent-harness/` hoặc `~/.claude/rules/mine/*.md`: chạy lại `./install.sh` (trên Windows: `node install.cjs`) để bộ cài bơm bản cập nhật sang `~/.gemini/config/rules/` cho `agy`.
 
 ## Gỡ bỏ / Khôi phục
 

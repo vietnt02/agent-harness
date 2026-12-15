@@ -2,8 +2,8 @@
 
 Every playbook, principle and skill of pstack (plugin `pstack@cursor-plugins`, version `0.15.51`, commit `a19705b`, content `bbd3b86aadfe`), with
 whether this harness uses it. Read the file itself, verbatim, at the moment it applies: the paths are
-inside the plugin, whose install folder `node ~/.claude/scripts/pstack-path.cjs` prints. Almost every
-pstack skill cannot be invoked as a skill (`disable-model-invocation`): open it with Read. A playbook or
+inside the plugin, whose install folder `node ~/.claude/scripts/pstack-path.cjs` prints. Most pstack
+skills cannot be invoked (`disable-model-invocation`): Read them. A playbook or
 skill marked not used is still read for its method when the work needs it; the plan then says so
 (`stages/plan.md`). Installing or updating pstack (also when a path here does not resolve), and why
 the harness uses it this way:
@@ -36,7 +36,7 @@ all of them:
 | `autopilot-full` | run independent prs to merged with one owner per pr. a swarm verifies each code-ready head, and every later change to the patch gets a fresh check. | không dùng: `stages/plan.md` và `stages/ship.md` |
 | `autopilot-stack` | autopilot-full without the merge. build and verify prs for the operator to review and land, stacking a pr only on a pr it builds on. | không dùng: `stages/ship.md` (ship theo đợt) |
 | `babysit` | drive a pr or a stack to merge-ready: conflicts, review threads, ci. | không dùng: `stages/ship.md` |
-| `bug-fix` | reproduce a defect, root-cause it, and fix with runtime evidence. | dùng kèm ghi đè: subagent viết code → worker Orca (`stages/build.md` § 2); `/loop` → `watch.sh`; driver/`deslop` không có → `skip:`; "Opening a PR" → template PR/MR của repo |
+| `bug-fix` | reproduce a defect, root-cause it, and fix with runtime evidence. | dùng kèm ghi đè: subagent viết code → worker Orca (`stages/build.md` § 2); `/loop` → `watch.sh`; driver/`deslop` không có → `skip:` |
 | `eval` | test how a skill or prompt change affects agent behavior, blinded. | dùng kèm ghi đè: các bước `arena` của eval (Phase B, C) chạy khi plan có eval, trong trần chi phí của plan (`CLAUDE.md` § Verification); ngoài eval, arena chỉ khi user gọi |
 | `feature` | new or changed behavior, built from a named data shape. | dùng kèm ghi đè: arena chỉ khi user gọi; subagent viết code → worker Orca; không force push nhánh đã mở PR |
 | `hillclimb` | sustained, scientific improvement of one metric against a target, looping hypotheses with before/after measurement and one commit per accepted win. | dùng kèm ghi đè: như perf-issue |
@@ -79,7 +79,7 @@ all of them:
 | `principle-redesign-from-first-principles` | Integrating a new requirement into an existing design. Redesign as if it had been foundational from day one. | dùng |
 | `principle-separate-before-serializing-shared-state` | Concurrent actors might write the same file, branch, key, or object. Eliminate the sharing first. | dùng |
 | `principle-sequence-verifiable-units` | Multi-step work (sweeps, migrations, runs of similar edits) and how you stack commits and PRs. Break work into small units that each end in a check, verify each before the next, and order delivery so the sequence proves itself. | dùng |
-| `principle-subtract-before-you-add` | Sequencing an addition, refactor, or rewrite. Remove dead weight first, then build on the simpler base. | dùng |
+| `principle-subtract-before-you-add` | Sequencing an addition, refactor, or rewrite. Remove dead weight first, then build on the simpler base. | dùng kèm ghi đè: chỉ bỏ thứ hết mục đích (`purpose-and-numbers.md`) |
 | `principle-test-behavior-not-implementation` | Writing, changing, or keeping a test. Assert what the code's users can observe, so the test fails when that behavior breaks and keeps passing when only the internals change. | dùng kèm ghi đè: `ntv-test` chặt hơn thắng |
 | `principle-type-system-discipline` | Designing types or a signature in any typed language. Make illegal states unrepresentable, brand primitives, parse external data at boundaries. | dùng |
 

@@ -5,7 +5,7 @@ effort: high
 ui: chưa đo
 backend: tốt (job có trạng thái, thử lại: lần đúng nguyên nhân gốc; vòng đầu xử lý lỗi quá rộng)
 speed: builder 11–25 phút/lượt, sửa ~4 phút; giá ~1,5 lần hydrogen
-source: 10 phiên (13 lượt builder: trạng thái, ghi Base/D1/POS/Lark; 12 lượt reviewer)
+source: 11 phiên (13 lượt builder: trạng thái, ghi Base/D1/POS/Lark; 14 lượt reviewer)
 ---
 
 # gemini-neon
@@ -17,7 +17,7 @@ Làm **builder** khi checklist ở `stages/build.md` § 2 **Chọn model** có m
 - **Giao:** Việc checklist có câu "có" (ghi nơi không dựng lại được từ nguồn, trạng thái giữa các lần chạy, thử lại); review đường nhạy cảm (`stages/review.md`).
 - **Điểm mạnh:** Sửa tận gốc logic trạng thái và thử lại; tự kiểm giả định trên API thật; tự tìm lỗi cùng lớp ngoài finding, ca biên khi ghi; giữ phạm vi, `ask` đúng lúc.
 - **Điểm yếu:** Xử lý lỗi nó tự thêm ở vòng đầu quá rộng (mọi 403 là repo archive, rồi đè bản ghi dở), gộp bắt lỗi đọc và ghi; vòng 1 lọt timeout, biến môi trường kế thừa; test có khi yếu. Đắt hơn hydrogen: checklist không có câu "có" thì không giao, trừ khi hydrogen trượt 2 vòng.
-- **Reviewer:** 4–19 finding vòng 1, đúng, tái hiện chạy thật; bắt lỗi trích nguồn tinh vi, nhưng một lượt vẫn sót: so cơ học với nguồn; spec không cấm thì chạy cả bộ test (~20 phút).
+- **Reviewer:** 4–20 finding vòng 1, đúng, tái hiện chạy thật; bắt lỗi trích nguồn tinh vi, nhưng một lượt vẫn sót: so cơ học với nguồn; spec không cấm thì chạy cả bộ test (~20 phút).
 
 ## Phải nói rõ trong spec — câu chèn sẵn vào `--spec`
 
