@@ -16,9 +16,12 @@ const path = require('path');
 
 const METHOD = path.join(__dirname, '..', 'core', 'skills', 'ntv-autopilot', 'method.md');
 
-// The names method.md has a row for: the backticked first cell of each table row.
+// The names method.md has a row for: every backticked name in the first cell of a table row (a row may
+// group several: `a`, `b`).
 function mapNames(text) {
-  return new Set([...String(text).matchAll(/^\| `([a-z0-9-]+)` \|/gm)].map((m) => m[1]));
+  const names = [];
+  for (const m of String(text).matchAll(/^\|([^|\n]*)\|/gm)) for (const n of m[1].matchAll(/`([a-z0-9-]+)`/g)) names.push(n[1]);
+  return new Set(names);
 }
 
 // The playbooks and skills a plugin root holds.

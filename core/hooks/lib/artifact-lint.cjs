@@ -106,11 +106,14 @@ function methodNames(text) {
   return [...new Set(names)];
 }
 
-// The pstack names ntv-autopilot method.md has a row for (`| \`<name>\` |`), or null when unreadable:
-// a backticked code name on a `Nguyên tắc:` line (`retry-count`) is no pstack file.
+// The pstack names ntv-autopilot method.md has a row for (every backticked name in a row's first cell,
+// the same reading as tools/pstack-map.cjs mapNames), or null when unreadable: a backticked code name on a `Nguyên tắc:`
+// line (`retry-count`) is no pstack file.
 function knownMethodNames(methodPath) {
   try {
-    return new Set([...fs.readFileSync(methodPath, 'utf8').matchAll(/^\| `([a-z0-9-]+)` \|/gm)].map((m) => m[1]));
+    const names = [];
+    for (const m of fs.readFileSync(methodPath, 'utf8').matchAll(/^\|([^|\n]*)\|/gm)) for (const n of m[1].matchAll(/`([a-z0-9-]+)`/g)) names.push(n[1]);
+    return new Set(names);
   } catch (_) { return null; }
 }
 

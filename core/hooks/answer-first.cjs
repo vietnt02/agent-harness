@@ -4,8 +4,8 @@
  * no reply text yet. The harness records it as a `queued_command` attachment with
  * `origin.kind: "human"`; any assistant text block after it counts as the reply.
  * Never blocks; what it says comes back as additionalContext, so the reply can still put it right:
- * - A question or a request for an answer with no reply text yet (CLAUDE.md § Mutation gate: with no
- *   approved plan it is only answered, and nothing else runs, reads aside, until the user says go on;
+ * - A question or a request for an answer with no reply text yet (CLAUDE.md § Scope: a question approves
+ *   nothing; § Mutation gate: a change waits for an approved plan, reads aside;
  *   under this session's approved plan it is answered and the run goes on, halting only when it disputes
  *   what the plan decided or asks to stop, ntv-autopilot stages/plan.md § Run): answer it now in
  *   one line, and again where communication-style.md § Format
@@ -77,7 +77,7 @@ process.stdin.on('end', () => {
           (approvedPlan(sessionId, cwd, transcript)
             ? 'This session runs an approved plan: answer, then go on with it; halt after the step under way only if ' +
               'the message disputes what the plan decided or asks to stop (ntv-autopilot stages/plan.md § Run).'
-            : 'Until the user says go on, run nothing but reads that answer it: no write, plan or ask (CLAUDE.md § Mutation gate).')
+            : 'A question approves nothing (CLAUDE.md § Scope): answer it first; reads that answer it are free, and a change still waits for an approved plan (CLAUDE.md § Mutation gate).')
         : `answer-first: the user wrote mid-turn ("${quote}"). Not a question, so work goes on: ` +
           'follow it if it is an instruction, and acknowledge it in your next text.');
     }
