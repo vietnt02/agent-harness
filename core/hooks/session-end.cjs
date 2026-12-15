@@ -7,7 +7,7 @@
  * session id) and every such plan says `status: done` (ntv-autopilot stages/report.md), however that was
  * written. The turn is then sent back once for that set of plans: sum up the session's kaizen from its
  * transcript (skills/ntv-kaizen), and the repos those plans touched that still hold uncommitted files.
- * A mark per session and plan set keeps it to once (a new plan closing later reminds again);
+ * A mark per session and plan set (~/.claude/state/kaizen-reminded, kept across reboots) keeps it to once (a new plan closing later reminds again);
  * `stop_hook_active` (a turn already sent back) passes. A session with no plan is never reminded.
  * The transcript named is the agent's own: Agy's bridge passes it as `source_transcript_path`.
  * SessionStart compact|resume: the session's plans still open are named, to read again before acting: they
@@ -23,7 +23,8 @@ const crypto = require('crypto');
 const { execFileSync } = require('child_process');
 
 const PLANS_DIR = path.join(os.homedir(), '.claude', 'plans');
-const MARK_DIR = path.join(os.tmpdir(), 'claude-kaizen-reminded');
+// Beside the plans, not in the temp dir: a session resumes across a reboot, which empties $TMPDIR on macOS.
+const MARK_DIR = path.join(os.homedir(), '.claude', 'state', 'kaizen-reminded');
 const DIRTY_CAP = 20;
 
 const frontOf = (text) => (String(text).replace(/\r\n/g, '\n').match(/^---\n([\s\S]*?)\n---/) || ['', ''])[1];
