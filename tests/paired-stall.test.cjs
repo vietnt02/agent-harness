@@ -79,4 +79,9 @@ test('user-intent: a numbered answer approves only when every item says yes; a b
   assert.equal(asks('1 đồng ý, 2 không'), false);
   assert.equal(asks('2: không'), false);
   assert.equal(asks('làm được không'), true, 'a question still asks');
+  for (const x of ['1. đồng ý, 2. không', '1. đồng ý\n2. không', '1: đồng ý, 2: không', '1. đồng ý. 2. không', '1. đồng ý\n2. chọn A']) {
+    assert.equal(ok(x), false, `${x}: one item not a yes`);
+    assert.equal(asks(x), false, `${x}: an answer, not a question`);
+  }
+  assert.equal(ok('1. ok\n2. chạy'), true);
 });

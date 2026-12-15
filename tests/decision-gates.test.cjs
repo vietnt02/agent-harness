@@ -113,6 +113,9 @@ test('turn-guard: the report fields are checked only on the turn that closes a p
     assert.equal(closing.status, 2);
     assert.match(closing.stderr, /report lacks `Ngoài phạm vi:` and `CHƯA kiểm:`/);
     assert.equal(run(reply).status, 0, 'the same close is judged once');
+    fs.writeFileSync(path.join(dir, '261215-y.md'), `---\nstatus: done\nsession: ${sid}\n---\n# y\n`);
+    assert.equal(run('Hook này đọc nhãn `**Đã làm:**` ở đầu dòng.').status, 0, 'a cited label is no report');
+    assert.equal(run(reply).status, 2, 'the close is still judged on the real report');
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }

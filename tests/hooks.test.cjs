@@ -2428,6 +2428,20 @@ test('rules-budget gateAnswered: only the closing text of a turn, sent after the
     const read = rec('assistant', [{ type: 'tool_use', id: 'r1', name: 'Read', input: { file_path: '/h/.claude/plans/x/261212-a.md' } }]);
     fs.writeFileSync(t, [text('Gate: 261212-a.md. Gõ "chạy".'), rec('user', 'mục 2 là gì?'), read, text('Mục 2 là bước merge. Plan 261212-a.md: chạy không?'), rec('user', 'chạy')].join('\n') + '\n');
     assert.equal(rb.gateAnswered(t, '261212-a.md', 'chạy'), true, 'reading the plan spends no gate');
+    const realEdit = (id, from, to) => rec('assistant', [{ type: 'tool_use', id, name: 'Edit', input: { file_path: '/h/.claude/plans/x/261212-a.md', old_string: from, new_string: to } }]);
+    fs.writeFileSync(t, [text('Gate: 261212-a.md. Gõ "chạy".'), rec('user', 'chạy'), realEdit('e1', 'status: draft', 'status: approved'),
+      realEdit('e2', 'status: approved', 'status: draft'), text('Đã sửa mục 2.'), rec('user', 'chạy')].join('\n') + '\n');
+    assert.equal(rb.gateAnswered(t, '261212-a.md', 'chạy'), false, 'an Edit from approved back to draft spends the answer');
+    const sedBack = rec('assistant', [{ type: 'tool_use', id: 's1', name: 'Bash', input: { command: "sed -i '' 's/status: approved/status: draft/' ~/.claude/plans/x/261212-a.md" } }]);
+    fs.writeFileSync(t, [text('Gate: 261212-a.md. Gõ "chạy".'), rec('user', 'chạy'), sedBack, text('Về draft.'), rec('user', 'chạy')].join('\n') + '\n');
+    assert.equal(rb.gateAnswered(t, '261212-a.md', 'chạy'), false, 'a shell edit back to draft spends the answer');
+    fs.writeFileSync(t, [text('Gate: 261212-a.md. Gõ "chạy".'), rec('user', 'chạy'), read].join('\n') + '\n');
+    assert.equal(rb.gateAnswered(t, '261212-a.md', 'chạy'), true, 'reading the plan after the answer keeps it');
+    const cat = rec('assistant', [{ type: 'tool_use', id: 'c1', name: 'Bash', input: { command: 'cat ~/.claude/plans/x/261212-a.md' } }]);
+    fs.writeFileSync(t, [text('Gate: 261212-a.md. Gõ "chạy".'), rec('user', 'chạy'), cat].join('\n') + '\n');
+    assert.equal(rb.gateAnswered(t, '261212-a.md', 'chạy'), true, 'a shell read keeps it');
+    fs.writeFileSync(t, [text('Gate: 261212-a.md. Gõ "chạy".'), rec('user', 'đổi mục 2'), write, done, rec('user', 'chạy')].join('\n') + '\n');
+    assert.equal(rb.gateAnswered(t, '261212-a.md', 'chạy'), false, 'a gate the user answered with a change, then a write: spent');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
