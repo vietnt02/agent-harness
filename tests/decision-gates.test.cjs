@@ -117,3 +117,18 @@ test('turn-guard: the report fields are checked only on the turn that closes a p
     fs.rmSync(home, { recursive: true, force: true });
   }
 });
+
+test('dispatch-split-guard: a dispatch is read-only only when every worker it starts is, a codex worker included', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ro-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'ro.md'), 'Scope: chỉ đọc. KHÔNG: sửa repo.\n');
+    fs.writeFileSync(path.join(dir, 'rw.md'), 'Scope:\n  repo · wt · src/ · được: edit, commit, push nhánh\n');
+    const start = (agent, spec) => `orca orchestration worker-start --agent ${agent} --spec-file ${spec}`;
+    assert.equal(split.readOnlyDispatch(start('codex', 'ro.md'), dir), true, 'a read-only codex reviewer');
+    assert.equal(split.readOnlyDispatch(start('antigravity', 'ro.md'), dir), true);
+    assert.equal(split.readOnlyDispatch(`${start('antigravity', 'ro.md')} && ${start('codex', 'rw.md')}`, dir), false, 'a writing codex worker beside it');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
