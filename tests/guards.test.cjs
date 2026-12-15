@@ -103,7 +103,7 @@ test('statusline-agy: 1-3 lines Orca reads as ready, effort said once, Node modu
   // agy's `types.StatusLineData`: every key below is a json tag in agy 1.5.25's own binary (read on TEBO
   // 2026-12-07: display_name, effort, current_dir, context_window_size, current_usage, input_tokens,
   // remaining_fraction, reset_in_seconds, tool_confirmation_pending). The model name has the form agy prints
-  // in its banner ("Gemini 4 Hydrogen (High)", a real worker's banner in nudges.test.cjs). Assumed (giả
+  // in its banner ("Gemini 4 Hydrogen (High)"). Assumed (giả
   // định): the nesting the script reads, and the quota bucket name `gemini-5h`; no stdin capture yet.
   const payload = {
     model: { display_name: 'Gemini 4 Neon (High)', effort: 'high' },

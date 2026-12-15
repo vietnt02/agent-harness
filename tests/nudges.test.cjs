@@ -1067,6 +1067,8 @@ test('worker-start-receipt: the stall watch is one command, watch-worker.cjs, wh
   const r = require('../core/hooks/worker-start-receipt.cjs');
   const line = r.watchLines(['ctx_aa11'], ' --environment mac')[0];
   assert.match(line, /`node ~\/\.claude\/scripts\/watch-worker\.cjs --dispatch ctx_aa11 --environment mac`/);
+  const two = r.watchLines(['ctx_aa11', 'ctx_bb22'], ' --environment mac');
+  assert.match(two[1], /watch-worker\.cjs --dispatch ctx_bb22 --environment mac`/, 'each dispatch of one command gets its own watch line');
   assert.doesNotMatch(line, /watch\.sh --once/, 'no flag of watch.sh is left to type by hand');
   assert.match(line, /TaskStop/);
   const script = path.join(__dirname, '..', 'core', 'scripts', 'watch-worker.cjs');
