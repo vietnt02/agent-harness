@@ -56,7 +56,7 @@ test('artifact-lint: Hợp đồng đầu ra changing data requires Phạm vi d�
   assert.deepEqual(lint.lintPlan(withOutput('')), [], 'empty Hợp đồng đầu ra section needs no Phạm vi dòng:');
 });
 
-test('rules-budget: a plan set to approved is noted unless its quote answers an ask (or follows one naming the plan); each approval is judged once', () => {
+test('rules-budget: a plan set to approved is noted unless its quote answers the closing text naming it; an ask box is no gate; each approval is judged once', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'art-appr-'));
   const M0 = 'Vấn đề: v\nPlaybook: skip: việc nhỏ\nNguyên tắc: không: một giá trị';
   try {
@@ -83,25 +83,21 @@ test('rules-budget: a plan set to approved is noted unless its quote answers an 
     assert.match(context(edit(S1, approved(S1, 'tôi chờ được, cứ làm đi'))), /was answered with "tôi chờ được, cứ làm đi"/);
     assert.equal(context(edit(S1, approved(S1, 'tôi chờ được, cứ làm đi'))), '', 'the same approval is judged once');
 
-    // The final gate naming the plan, answered in its box.
-    fs.writeFileSync(t, ask('a1', `Chạy plan ${plan} theo autopilot?`) + answer('a1', 'Chạy (Recommended)'));
+    const gate = (text) => line({ type: 'assistant', message: { content: [{ type: 'text', text }] } });
+    // The final gate: the closing text naming the plan, answered in words.
+    fs.writeFileSync(t, gate(`Plan: ${plan}. Gõ "chạy".`) + said('chạy'));
     const S2 = sid('appr2');
-    assert.equal(context(edit(S2, approved(S2, 'Chạy (Recommended)'))), '');
-    assert.match(context(edit(S2, approved(S2, 'Chạy plan'))), /is set to status: approved/, 'a quote from the gate\'s question text');
-    // The design gate is asked before the plan exists: an answer in any ask box counts.
-    fs.writeFileSync(t, ask('d1', 'Chốt thiết kế này?') + answer('d1', 'Chốt (Recommended)'));
+    assert.equal(context(edit(S2, approved(S2, 'chạy'))), '');
+    assert.match(context(edit(S2, approved(S2, 'Gõ'))), /is set to status: approved/, 'a quote from the gate text itself');
+    // An ask box naming the plan is no gate (communication-style.md: no ask box).
+    fs.writeFileSync(t, ask('a1', `Chạy plan ${plan} theo autopilot?`) + answer('a1', 'Chạy (Recommended)'));
     const S3 = sid('appr3');
-    assert.equal(context(edit(S3, approved(S3, 'Chốt (Recommended)'))), '', 'the design gate');
-    // An answer to another question counts only as the last ask's exact answer, never Claude's question text.
-    fs.writeFileSync(t, ask('m1', 'Lùi Reel sang 7/12?') + answer('m1', 'tôi chờ được, cứ làm đi') + ask('m2', 'Lineup tuần này?') + answer('m2', 'Giữ'));
-    const S7 = sid('appr7');
-    assert.match(context(edit(S7, approved(S7, 'tôi chờ được, cứ làm đi'))), /is set to status: approved/, 'an older, unrelated ask');
-    assert.match(context(edit(S7, approved(S7, 'Lineup tuần'))), /is set to status: approved/, 'a quote from the last ask\'s question text');
-    // A plain message counts only after an ask naming the plan.
-    fs.appendFileSync(t, said('ok chốt plan, chạy đi'));
+    assert.match(context(edit(S3, approved(S3, 'Chạy (Recommended)'))), /is set to status: approved/, 'an answered ask box');
+    // A plain message counts only after a gate naming the plan.
+    fs.writeFileSync(t, said('ok chốt plan, chạy đi'));
     const S4 = sid('appr4');
-    assert.match(context(edit(S4, approved(S4, 'ok chốt plan, chạy đi'))), /is set to status: approved/, 'no ask named the plan before');
-    fs.writeFileSync(t, ask('a2', `Chạy plan ${plan}?`) + answer('a2', 'Chưa chạy') + said('ok chốt plan, chạy đi'));
+    assert.match(context(edit(S4, approved(S4, 'ok chốt plan, chạy đi'))), /is set to status: approved/, 'no gate named the plan before');
+    fs.writeFileSync(t, gate(`Plan ${plan}: chạy không?`) + said('ok chốt plan, chạy đi'));
     const S5 = sid('appr5');
     assert.equal(context(edit(S5, approved(S5, 'ok chốt plan, chạy đi'))), '', 'the user\'s own words after the gate');
     fs.writeFileSync(plan, approved(S5, 'ok chốt plan, chạy đi'));

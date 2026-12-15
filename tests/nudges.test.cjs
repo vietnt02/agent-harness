@@ -250,19 +250,18 @@ test('dispatch-split-guard: a codex worker needs no ritual line; a full claude i
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('turn-guard: a report missing Ngoài phạm vi: or CHƯA kiểm: is sent back once; advice is never read (kaizen fixtures)', () => {
+test('turn-guard: a report missing Ngoài phạm vi: or CHƯA kiểm: is found by its labels; advice is never read (kaizen fixtures)', () => {
+  const { reportGap } = require('../core/hooks/turn-guard.cjs');
   const stop = (active, msg) => hook('turn-guard.cjs', { hook_event_name: 'Stop', stop_hook_active: active, last_assistant_message: msg });
   // Two sentences of advice the old prose check sent back as leftovers (kaizen 261204).
   assert.equal(stop(false, '# Mục tiêu knowledge base\n\nWiki nội bộ thường chết vì không ai đọc thì cũng không ai phát hiện chỗ đã sai, và tài liệu lệch dần với thực tế.').status, 0);
   assert.equal(stop(false, '# Đề xuất\n\nĐo theo mốc trước, phần đo tỷ lệ để sau.').status, 0);
   const bare = '# Xong\n\n**Claude đã làm:**\n- Merge !12, deploy xanh.\n\nREADME của job X còn lệch.';
-  const sent = stop(false, bare);
-  assert.equal(sent.status, 2, 'a report without its fields is sent back');
-  assert.match(sent.stderr, /lacks `Ngoài phạm vi:` and `CHƯA kiểm:`/);
-  assert.equal(stop(true, bare).status, 0, 'never twice in a row');
+  assert.deepEqual(reportGap(bare), ['Ngoài phạm vi', 'CHƯA kiểm'], 'a report without its fields');
+  assert.equal(stop(false, bare).status, 0, 'a report on a turn that closes no plan is not sent back');
   const full = '# Xong\n\n**Claude đã làm:**\n- Merge !12, deploy xanh.\n\n**Ngoài phạm vi:**\n- README của job X còn lệch (trong câu hỏi cuối khối).\n\n**CHƯA kiểm:** không';
-  assert.equal(stop(false, full).status, 0, 'both fields: passes');
-  assert.equal(stop(false, '**Claude đã làm:** x\n- Ngoài phạm vi: không\n```\nCHƯA kiểm: không\n```').status, 2, 'a field inside a code block does not count');
+  assert.deepEqual(reportGap(full), [], 'both fields: passes');
+  assert.deepEqual(reportGap('**Claude đã làm:** x\n- Ngoài phạm vi: không\n```\nCHƯA kiểm: không\n```'), ['CHƯA kiểm'], 'a field inside a code block does not count');
 });
 
 test('answer-first: a mid-turn question is answered now and again in the last text', () => {
@@ -851,50 +850,6 @@ test('user-intent: a request for an answer waits like a question; a work order d
   ]) assert.equal(isQuestion(t), false, t);
 });
 
-test('ask-format-guard: a question longer than one line (sentences, a list, a draft) is held once', () => {
-  const { runOnQuestions } = require('../core/hooks/ask-format-guard.cjs');
-  const runOn = 'Bản báo cáo tuần đã có đủ số liệu. Hai biểu đồ còn thiếu nhãn trục. Gửi bản này trước không?';
-  const bulleted = 'Báo cáo tuần:\n- Số liệu đã đủ.\n- Hai biểu đồ còn thiếu nhãn trục.\n- Gửi bản này trước không?';
-  const oneLine = 'Plan ~/.claude/plans/x/261125-bao-cao.md: gửi bản báo cáo tuần trước khi đủ nhãn trục?';
-  assert.deepEqual(runOnQuestions({ questions: [{ question: runOn }] }), [runOn]);
-  assert.deepEqual(runOnQuestions({ questions: [{ question: bulleted }] }), [bulleted], 'a list belongs in the message before the ask');
-  assert.equal(runOnQuestions({ questions: [{ question: '(a) Gửi bản nháp.\n(b) Chờ thêm số liệu?' }] }).length, 1, 'lettered lines too');
-  assert.equal(runOnQuestions({ questions: [{ question: 'Gửi tin này cho chị Lan không?\n\n"Dạ chị ơi, em kiểm xong rồi. Chị xem giúp em nhé."' }] }).length, 1,
-    'a draft belongs in the message before the ask');
-  assert.deepEqual(runOnQuestions({ questions: [{ question: oneLine }] }), [], 'one line naming the plan and what it decides passes');
-  assert.deepEqual(runOnQuestions({ questions: [{ question: 'Gửi báo cáo tuần cho nhóm kho không?' }] }), [], 'one sentence passes');
-  assert.deepEqual(runOnQuestions({ questions: [{ question: 'Cho Claude đọc file môi trường, nhãn "Cho phép đọc. Chỉ 5 câu."?' }] }), [], 'a quoted phrase is no sentence');
-  assert.deepEqual(runOnQuestions({ questions: [{ question: 'Dựng bảng tạm theo kế hoạch dưới đây (nhánh mới, bản nháp; chưa merge) được không?' }] }), [],
-    'a semicolon inside a parenthesised aside ends no sentence');
-  assert.equal(runOnQuestions({ questions: [{ question: 'Số dư đầu kỳ lấy từ đâu? (Trả lời câu này là đồng ý dựng tab mới. Claude mở PR, chưa merge.)' }] }).length, 1,
-    'an aside that runs sentences is context and counts');
-  assert.deepEqual(runOnQuestions({ questions: [{ question: 'II. Kế hoạch thu tiền tháng này là số nào?' }] }), [], 'a roman-numeral label is no sentence');
-  assert.deepEqual(runOnQuestions({}), []);
-  const call = { hook_event_name: 'PreToolUse', tool_name: 'AskUserQuestion', session_id: sid('ask-format'), tool_input: { questions: [{ question: 'Gửi báo cáo tuần cho nhóm kho không?' }, { question: runOn }] } };
-  const held = hook('ask-format-guard.cjs', call);
-  assert.equal(held.status, 2);
-  assert.match(held.stderr, /go in the text of your reply/);
-  assert.equal(hook('ask-format-guard.cjs', call).status, 0, 'the same ask sent again passes');
-  // A one-line pick passes (an ask naming a plan is the plan-gate case, tested below).
-  assert.equal(hook('ask-format-guard.cjs', { ...call, tool_input: { questions: [{ question: 'Nhãn A hay B?' }] } }).status, 0);
-  assert.equal(hook('ask-format-guard.cjs', { ...call, tool_name: 'Bash' }).status, 0);
-});
-
-
-test('ask-format-guard: an ask naming a plan file is held once (the gate is text); the first ask that passes is reminded once', () => {
-  const s = sid('ask-plan');
-  const gate = { session_id: s, tool_name: 'AskUserQuestion',
-    tool_input: { questions: [{ question: 'Chạy plan ~/.claude/plans/slug/261212-x.md?', options: [{ label: 'Chạy' }] }] } };
-  const held = hook('ask-format-guard.cjs', gate);
-  assert.equal(held.status, 2);
-  assert.match(held.stderr, /closing text of the turn/);
-  assert.equal(hook('ask-format-guard.cjs', gate).status, 0, 'said once: the same ask again passes');
-  const pick = { session_id: sid('ask-pick'), tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: 'Nhãn A hay B?' }] } };
-  const first = hook('ask-format-guard.cjs', pick);
-  assert.equal(first.status, 0);
-  assert.match(first.stdout, /only picks between options already shown/);
-  assert.equal(hook('ask-format-guard.cjs', pick).stdout.trim(), '', 'reminded once a session');
-});
 test('worker-stall: the checkout of a new worktree is no change; a file the worker writes later is', () => {
   const w = require('../core/scripts/worker-stall.cjs');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-born-'));

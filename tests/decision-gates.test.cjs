@@ -15,11 +15,8 @@ const user = (text, timestamp) => ({ type: 'user', timestamp, message: { content
 const result = (id) => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id }] } });
 const said = (blocks) => ({ type: 'assistant', message: { id: 'm', content: blocks } });
 
-test('turn-guard: Ngoài phạm vi goes into the block ask only inside an approved block', () => {
-  assert.match(turn.reportNote(['Ngoài phạm vi'], true), /block's one ask/);
-  const answering = turn.reportNote(['Ngoài phạm vi'], false);
-  assert.doesNotMatch(answering, /block's one ask/);
-  assert.match(answering, /adds no ask/);
+test('turn-guard: Ngoài phạm vi of a final report goes into its closing questions', () => {
+  assert.match(turn.reportNote(['Ngoài phạm vi']), /report's closing questions/);
 });
 
 test('worker-start-receipt: a worker on a paired Orca is stopped by closing its terminal there', () => {
