@@ -1,31 +1,34 @@
 # Ship: merge và production
 
-**Merge và production** (§ Ship, dưới): coordinator đọc toàn bộ diff từ lần đọc trước tới
-đúng SHA sẽ merge và chạy check của repo trên SHA đó. "Đã deploy/đã ghi" chỉ nhận khi đọc lại đích
-(n8n: workflow trên instance; DAG: trạng thái task). Còn `CHƯA kiểm` về hành vi chạy trên production: không
-merge, kiểm thật trước hay hỏi user. Lệnh ghi production không giao worker.
+Lệnh ghi production không giao worker. Revert hay sửa tiếp khi production sai: `CLAUDE.md`
+§ Irreversible actions; một thay đổi chạy trên runtime khác còn `CHƯA kiểm` thì không merge (`CLAUDE.md`
+§ Verification and claims).
 
-**Gate và ship theo đợt** (repo mà push lên nhánh chính chạy pipeline, có deploy hay không; `lessons.md`):
+## Trước merge
 
-- Trước mỗi push sau draft đầu (draft đầu push ngay): `git fetch`, merge `origin/<base>` nếu thiếu, test local,
-  rồi mới push, để CI chạy một lần trên đúng bản sẽ merge (hook `push-base-reminder`). Ở
-  gate vẫn kiểm `git merge-base --is-ancestor origin/<base> <head>`; thiếu thì trả người làm merge base.
-- Đọc test nào thật sự đã chạy (số ca, file được chọn), không chỉ exit code.
-- Gộp các PR sẵn sàng lên một nhánh local từ base mới nhất, test một lần, kết luận từng PR; PR conflict
-  chỉ bỏ PR đó, phần còn lại vẫn đi.
-- Đóng băng đợt lúc bắt đầu check: PR tới sau vào đợt kế. Trước khi đóng băng, không PR nào trong đợt
-  chứa head đang giữ lại (`git merge-base --is-ancestor <head-giữ> <head-PR>`).
-- Mỗi đợt một lần push lên nhánh chính, qua một PR/MR tích hợp, để pipeline chạy một lần trên đúng bản gộp.
-- PR/MR kế tiếp (đợt sau, hay của phiên khác) chỉ merge khi pipeline nhánh chính của lần merge trước đã xanh;
-  đỏ thì dừng loạt, chỉ PR sửa hay revert chỗ đỏ được merge. Giao phiên khác merge thì chép câu này vào tin.
+- Coordinator đọc toàn bộ diff từ lần đọc trước tới đúng SHA sẽ merge và chạy check của repo trên SHA đó.
+  Đọc test nào thật sự đã chạy (số ca, file được chọn), không chỉ exit code.
+- Head phải chứa base mới nhất, để CI chạy một lần trên đúng bản sẽ merge: trước mỗi push sau draft đầu,
+  `git fetch`, merge `origin/<base>` nếu thiếu, test local, rồi mới push (hook `push-base-reminder` nhắc); ở gate kiểm
+  `git merge-base --is-ancestor origin/<base> <head>`, thiếu thì trả người làm merge base.
+- **Ship theo đợt** (repo mà push lên nhánh chính chạy pipeline, `lessons.md`):
+  - gộp các PR sẵn sàng lên một nhánh local từ base mới nhất, test một lần, kết luận từng PR; PR
+    conflict chỉ bỏ PR đó;
+  - đóng băng đợt lúc bắt đầu check, PR tới sau vào đợt kế; trước khi đóng băng, một PR bị giữ lại khỏi
+    đợt thì không PR nào trong đợt được chứa commit của nó
+    (`git merge-base --is-ancestor <head-PR-giữ-lại> <head-PR-trong-đợt>` phải sai, đúng thì bỏ cả PR đó);
+  - mỗi đợt một lần push lên nhánh chính, qua một PR/MR tích hợp;
+  - PR/MR kế tiếp, của đợt sau hay phiên khác, chỉ merge khi pipeline nhánh chính của lần merge trước đã
+    xanh; đỏ thì dừng loạt, chỉ PR sửa hay revert chỗ đỏ được merge. Giao phiên khác merge thì spec của
+    nó chép câu này.
 
-## Ship
+## Sau merge
 
-- Once a deploy is green, read what now runs on production (the deployed code, workflow or config)
-  and open both the changed page and one outside the change that shares its platform (a report beside
-  the new one) before reporting done. Either page still off from what it should show once the deploy
-  reports green, a "loading"/"updating" state included → take the faster way back to right: cause not
-  yet proven on that runtime's logs, or the fix ships slower than a revert → revert first and debug on
-  the reverted state; cause proven and the fix ships as fast (a revert that goes through the same
-  pipeline is no faster) → fix forward, checked as `stages/build.md` § 7 (Verify) asks. Never wait one out on a revertible
-  deploy.
+- "Đã deploy" hay "đã ghi" chỉ nhận khi đọc lại đích: thứ đang chạy trên production (code, workflow trên
+  instance n8n, trạng thái task của DAG).
+- Mở cả trang đổi lẫn một trang ngoài thay đổi chung nền tảng (một báo cáo cạnh báo cáo mới) trước khi báo
+  xong. Trang nào còn sai sau khi deploy báo xanh, kể cả trạng thái "loading"/"updating": làm theo
+  `CLAUDE.md` § Irreversible actions: nguyên nhân chưa chứng minh trên log của runtime đó, hay bản sửa ra
+  chậm hơn một lần revert, thì revert trước và gỡ lỗi trên bản đã revert; nguyên nhân đã chứng minh và
+  bản sửa ra không chậm hơn revert (so thời gian thật; revert cũng đi qua cùng pipeline) thì sửa tiếp, kiểm như
+  `stages/build-self.md` § Checks beyond `CLAUDE.md`. Không bao giờ ngồi chờ một deploy revert được.

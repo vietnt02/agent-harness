@@ -28,20 +28,16 @@ cùng `stages/build.md` trước manifest hay spec đầu tiên của phiên.
   reviewer mới chỉ đọc bản sửa (`stages/review.md`).
 - **Cổng "head chứa base" đặt ở gate thì mỗi nhánh chậm base trả CI hai lần** → merge base trước mỗi lần
   push lên nhánh sắp merge (`stages/ship.md`).
-
 - **Code tham khảo bị chép làm đặc tả**, schema chỉ lộ khi dữ liệu đã lên kho →
   `Hợp đồng đầu ra` chốt trước gate (`stages/plan.md`).
 
 ## Máy và ship
 
-- **Đỉnh RAM đến từ các lệnh nặng chạy cùng lúc** (build, cả bộ test, cài deps), còn chờ theo ngưỡng
-  tải thì không biết bao giờ tới lượt → lệnh nặng chờ lượt qua slot dùng chung
-  (`~/.claude/scripts/heavy.cjs`), slot nhả ngay khi lệnh xong (`stages/build.md` § 2).
-- **Dev server hay lệnh watch chạy suốt task**, giữ slot thì chặn mọi lệnh nặng khác tới khi nó tắt → dev
-  server và lệnh watch không qua slot; RAM của nó do chốt áp lực bộ nhớ chặn (`stages/build.md` § 2).
-- **RAM của máy phụ thuộc loại lệnh worker đang chạy hơn số worker**: nhiều worker chỉ chờ model thì
-  nhẹ, vài worker cùng build thì nặng → không cap cố định theo số worker; lệnh nặng qua slot, chỉ ngừng
-  giao thêm khi áp lực bộ nhớ ở mức 4 (`stages/build.md` § 2).
+- **RAM của máy phụ thuộc loại lệnh đang chạy hơn số worker**: đỉnh đến từ các lệnh nặng chạy cùng lúc
+  (build, cả bộ test, cài deps), nhiều worker chỉ chờ model thì nhẹ, và chờ theo ngưỡng tải thì không biết
+  bao giờ tới lượt → lệnh nặng chờ lượt qua slot dùng chung, nhả ngay khi xong; dev server và lệnh watch
+  (chạy suốt task, giữ slot là chặn mọi lệnh khác) không qua slot; không cap theo số worker, chỉ ngừng
+  giao thêm khi áp lực bộ nhớ ở mức 4 (`stages/build.md` § 2, `~/.claude/knowledge/may-local.md`).
 - **Mỗi lần push lên nhánh deploy là một lần build production** → mỗi đợt một lần push, qua một PR tích
   hợp (`stages/ship.md`).
 - **Mỗi PR xanh trên base của nó, nhưng bản gộp của nhiều PR merge liền nhau chưa từng chạy CI**, và

@@ -7,7 +7,7 @@ song.
 
 Trong ranh giới đó, bot theo `autonomous-run` và `principle-never-block-on-the-human` của pstack
 (`method.md`): việc revert được thì làm, không hỏi; lỗi gặp giữa chừng mà revert được thì sửa bằng PR
-riêng. Thứ chỉ người quyết thì báo qua kênh của bot, không tự làm: câu hỏi kiến trúc (bản sửa thứ hai
-cùng một giả định trượt cùng cổng), quyết định business, và mọi bước tầng C. Mỗi lượt chạy ghi nhật ký
+riêng. Thứ chỉ người quyết thì báo qua kênh của bot, không tự làm: câu hỏi kiến trúc (sửa trên bản sửa,
+`stages/build.md` § 1), quyết định business, và mọi bước tầng C. Mỗi lượt chạy ghi nhật ký
 quyết định theo `show-me-your-work` (mỗi quyết định: chọn gì, vì sao, bằng chứng), để user đọc lại vì
 sao bot đã làm như vậy.

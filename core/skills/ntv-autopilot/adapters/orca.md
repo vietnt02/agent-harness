@@ -6,8 +6,11 @@ tin, gỡ lỗi: `orca skills get orchestration`. Máy và Settings đang dùng:
 
 ## Giao worker
 
-- Worker tên `w<N>-<việc>` (`stages/build.md` § 2) đi vào `--task-title` và mọi báo cáo; `--name`,
-  `--display-name` chỉ thêm khi `--worktree new-child|new-top-level`.
+- Tên worker (`stages/build.md` § 2) đi vào `--task-title` và mọi báo cáo; `--name`, `--display-name`
+  chỉ thêm khi `--worktree new-child|new-top-level`.
+- Orca không chạy (`orca status --json`) mà việc cần Orca: báo user, không tự làm thay.
+- Lệnh shell ở máy ghép cặp: `node ~/.claude/scripts/paired-exec.cjs --environment <tên> --worktree
+  path:<dir> --command "<lệnh>"` (đủ output), không giao worker cho việc đó.
 - **Worktree:** repo có quy ước worktree trong `AGENTS.md`/`docs/` thì theo quy ước đó (thường
   `git worktree add` rồi `--worktree path:<abs>`; `path:` chỉ nhận worktree của repo đã có trong Orca,
   `orca worktree ps --json`: repo mới thì `orca repo add --path <repo>` trước); không có thì
