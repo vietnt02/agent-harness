@@ -365,7 +365,7 @@ test('worker-stall: a worker waiting on its ask is running, not stale; a reply e
   const page = (messages) => () => ({ result: { transcript: { messages, limited: false, nextCursor: 'c' } } });
   try {
     const later = Date.now() + 11 * 60000;
-    const deps = (msgs) => ({ show: () => ({ state: 'ready', workspace: `id::${dir}` }), now: later,
+    const deps = (msgs) => ({ show: () => ({ state: 'ready', workspace: `id::${dir}` }), now: later, seen: 0,
       newErrors: (d) => w.newErrors(d, page(msgs), state), waitingAsk: (d) => w.waitingAsk(d, state) });
     assert.match(w.status(o, deps([asked, said])), /^running waiting-coordinator 1\dm state=ready$/);
     assert.match(w.status(o, deps([])), /^running waiting-coordinator/, 'still waiting on the next run');
@@ -801,7 +801,7 @@ test('worker-stall: an idle worker names the process holding its worktree, never
   assert.equal(w.minutesOf('1-02:03:04'), 1440 + 120 + 3);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stall-held-'));
   try {
-    const line = w.status({ dispatch: 'ctx_held', idle: 10, errors: 3, askMax: 60 }, {
+    const line = w.status({ dispatch: 'ctx_held', idle: 10, errors: 3, askMax: 60 }, { seen: 0,
       show: () => ({ state: 'running', workspace: `wt1::${dir}` }),
       newErrors: () => 0,
       waitingAsk: () => false,

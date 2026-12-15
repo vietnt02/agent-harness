@@ -20,7 +20,7 @@ test('worker-stall: --environment is read as the paired server', () => {
 test('worker-stall: a paired-server worker runs while its tail changes, and is stale once tail and messages stand still', () => {
   const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'stall-remote-'));
   const o = { dispatch: 'ctx_r1', idle: 2, errors: 3, askMax: 60, env: 'tebo-vietnt' };
-  const base = { stateDir, waitingAsk: () => false, lastMessage: () => 0 };
+  const base = { stateDir, waitingAsk: () => false, lastMessage: () => 0, seen: 0 };
   const t0 = Date.parse('2026-12-09T06:00:00Z');
   assert.match(stall.remoteStatus(o, 'running', 'sleep 900', { ...base, now: t0 }), /^running tail=0m/);
   assert.match(stall.remoteStatus(o, 'running', 'sleep 900', { ...base, now: t0 + 60000 }), /^running tail=1m/);
@@ -56,7 +56,7 @@ test('worker-stall: a tail first seen after the messages went quiet is dated by 
   const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'stall-remote3-'));
   const o = { dispatch: 'ctx_r4', idle: 2, errors: 3, askMax: 60, env: 'tebo-vietnt' };
   const t0 = Date.parse('2026-12-09T06:00:00Z');
-  const deps = (now) => ({ stateDir, waitingAsk: () => false, lastMessage: () => t0, now });
+  const deps = (now) => ({ stateDir, waitingAsk: () => false, lastMessage: () => t0, now, seen: 0 });
   assert.match(stall.remoteStatus(o, 'running', 'sleep 300', deps(t0 + 60000)), /^running said=1m/);
   assert.match(stall.remoteStatus(o, 'running', 'sleep 300', deps(t0 + 2.5 * 60000)), /^stale idle>2m/);
 });
