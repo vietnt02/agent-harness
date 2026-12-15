@@ -61,7 +61,7 @@ const SKILL_BUDGETS = {
   'adapters/pstack.md': 3660,
   'adapters/models/gemini-argon.md': 2100,
   'adapters/models/gemini-carbon.md': 1680,
-  'adapters/models/gemini-hydrogen.md': 2980,
+  'adapters/models/gemini-hydrogen.md': 2890,
   'adapters/models/gemini-neon.md': 1770,
   'adapters/models/gpt-luna.md': 1840,
   'adapters/models/gpt-sol.md': 1850,
