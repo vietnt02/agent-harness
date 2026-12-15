@@ -93,3 +93,30 @@ test('dispatch-split-guard: a read-only worker the user asked for starts with no
   assert.equal(split.readOnlySpec('Không có dòng phạm vi nào.'), false, 'no Scope: is not read-only');
   assert.equal(split.readOnlySpec(null), false);
 });
+
+test('turn-guard: the report fields are checked only on the turn that closes a plan, once per close', () => {
+  const { spawnSync } = require('node:child_process');
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'tg-home-'));
+  const cwd = '/tmp/tg-proj';
+  const sid = 'sess-tg-1';
+  const run = (reply) => spawnSync(process.execPath, [path.join(__dirname, '..', 'core', 'hooks', 'turn-guard.cjs')], {
+    input: JSON.stringify({ hook_event_name: 'Stop', session_id: sid, cwd, last_assistant_message: reply }),
+    encoding: 'utf8', env: { ...process.env, HOME: home, TMPDIR: path.join(home, 'tmp') } });
+  try {
+    fs.mkdirSync(path.join(home, 'tmp'));
+    const reply = '# Xong\n\n**Đã làm:** sửa a.py, test xanh.';
+    assert.equal(run(reply).status, 0, 'a turn that answers or reports progress is not sent back');
+    const dir = path.join(home, '.claude', 'plans', cwd.replace(/[^A-Za-z0-9]/g, '-'));
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, '261215-x.md'), `---\nstatus: done\nsession: ${sid}\n---\n# x\n`);
+    const closing = run(reply);
+    assert.equal(closing.status, 2);
+    assert.match(closing.stderr, /report lacks `Ngoài phạm vi:` and `CHƯA kiểm:`/);
+    assert.equal(run(reply).status, 0, 'the same close is judged once');
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
