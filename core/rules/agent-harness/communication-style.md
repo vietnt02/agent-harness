@@ -9,10 +9,8 @@
 - My message is answered first. Before long thought, say what's next and when; then only a
   discovery, blocker, new direction. A turn ends in text, after all tool calls: the answer,
   proposal or plan, each draft to send and command I must copy in it; I approve in words.
-  Questions no approval covers: all in that text, never one a turn; during a plan's run none: they
-  wait for its report. Answering my question adds none.
-  An ask box only picks between options shown in an earlier turn: never a topic's first turn
-  or a plan's gate.
+  Questions: all at the end of that text, numbered; during a plan's run none: they wait for its
+  report. Answering my question adds none. No ask box.
 - Each point its own `- ` line, full clauses; a table when items share attributes (≤4 cols).
   Detailing one item of a list: send it, offer the rest in a line. A list holds each item it announced.
 

@@ -15,11 +15,8 @@ const user = (text, timestamp) => ({ type: 'user', timestamp, message: { content
 const result = (id) => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id }] } });
 const said = (blocks) => ({ type: 'assistant', message: { id: 'm', content: blocks } });
 
-test('turn-guard: Ngoài phạm vi goes into the block ask only inside an approved block', () => {
-  assert.match(turn.reportNote(['Ngoài phạm vi'], true), /block's one ask/);
-  const answering = turn.reportNote(['Ngoài phạm vi'], false);
-  assert.doesNotMatch(answering, /block's one ask/);
-  assert.match(answering, /adds no ask/);
+test('turn-guard: Ngoài phạm vi of a final report goes into its closing questions', () => {
+  assert.match(turn.reportNote(['Ngoài phạm vi']), /report's closing questions/);
 });
 
 test('worker-start-receipt: a worker on a paired Orca is stopped by closing its terminal there', () => {
@@ -83,3 +80,58 @@ test('worker-start-receipt: commands printed for a paired-server worker carry --
   assert.match(released, /worker-show --environment tebo-vietnt --dispatch <id>/);
 });
 
+
+test('dispatch-split-guard: a read-only worker the user asked for starts with no new run question', () => {
+  assert.equal(typeof split.readOnlySpec, 'function');
+  // The Scope line of a critique spec the user asked for ("phản biện với gemini đi").
+  assert.equal(split.readOnlySpec('# w2\nScope: chỉ đọc; ghi đúng một file báo cáo trên. KHÔNG: sửa repo, tạo ảnh/clip, đăng, gửi tin.\n'), true);
+  assert.equal(split.readOnlySpec('Scope:\n  repo · wt · src/ · được: rà, đối chiếu thiết kế\n  KHÔNG (worker): merge, deploy\n'), true);
+  assert.equal(split.readOnlySpec('Scope:\n  repo · wt · src/ · được: rà, đối chiếu thiết kế, edit, commit, push nhánh, mở PR\n'), false);
+  assert.equal(split.readOnlySpec('Không có dòng phạm vi nào.'), false, 'no Scope: is not read-only');
+  assert.equal(split.readOnlySpec(null), false);
+});
+
+test('turn-guard: the report fields are checked only on the turn that closes a plan, once per close', () => {
+  const { spawnSync } = require('node:child_process');
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'tg-home-'));
+  const cwd = '/tmp/tg-proj';
+  const sid = 'sess-tg-1';
+  const run = (reply) => spawnSync(process.execPath, [path.join(__dirname, '..', 'core', 'hooks', 'turn-guard.cjs')], {
+    input: JSON.stringify({ hook_event_name: 'Stop', session_id: sid, cwd, last_assistant_message: reply }),
+    encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home, TMPDIR: path.join(home, 'tmp'), TEMP: path.join(home, 'tmp'), TMP: path.join(home, 'tmp') } });
+  try {
+    fs.mkdirSync(path.join(home, 'tmp'));
+    const reply = '# Xong\n\n**Đã làm:** sửa a.py, test xanh.';
+    assert.equal(run(reply).status, 0, 'a turn that answers or reports progress is not sent back');
+    const dir = path.join(home, '.claude', 'plans', cwd.replace(/[^A-Za-z0-9]/g, '-'));
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, '261215-x.md'), `---\nstatus: done\nsession: ${sid}\n---\n# x\n`);
+    const closing = run(reply);
+    assert.equal(closing.status, 2);
+    assert.match(closing.stderr, /report lacks `Ngoài phạm vi:` and `CHƯA kiểm:`/);
+    assert.equal(run(reply).status, 0, 'the same close is judged once');
+    fs.writeFileSync(path.join(dir, '261215-y.md'), `---\nstatus: done\nsession: ${sid}\n---\n# y\n`);
+    assert.equal(run('Hook này đọc nhãn `**Đã làm:**` ở đầu dòng.').status, 0, 'a cited label is no report');
+    assert.equal(run(reply).status, 2, 'the close is still judged on the real report');
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('dispatch-split-guard: a dispatch is read-only only when every worker it starts is, a codex worker included', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ro-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'ro.md'), 'Scope: chỉ đọc. KHÔNG: sửa repo.\n');
+    fs.writeFileSync(path.join(dir, 'rw.md'), 'Scope:\n  repo · wt · src/ · được: edit, commit, push nhánh\n');
+    const start = (agent, spec) => `orca orchestration worker-start --agent ${agent} --spec-file ${spec}`;
+    assert.equal(split.readOnlyDispatch(start('codex', 'ro.md'), dir), true, 'a read-only codex reviewer');
+    assert.equal(split.readOnlyDispatch(start('antigravity', 'ro.md'), dir), true);
+    assert.equal(split.readOnlyDispatch(`${start('antigravity', 'ro.md')} && ${start('codex', 'rw.md')}`, dir), false, 'a writing codex worker beside it');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

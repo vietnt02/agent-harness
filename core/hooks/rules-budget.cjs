@@ -7,9 +7,9 @@
  * this session never read, is noted back as context (lib/artifact-lint.cjs): the gate comes after the
  * write, so a note lands in time; never a blocking error.
  * A plan of this session set to `status: approved` whose `approved:` quote is neither the user's message
- * after a gate naming the plan (the closing text of a turn, or an ask) nor their answer in that ask is noted back once per approval
- * (Edit/Write before it runs, a shell write after the Bash call): only a yes to the final gate, or the user's own
- * words to run it, approve a plan (ntv-autopilot stages/plan.md § Approve); a reply to another point
+ * after the gate of the plan (the closing text of a turn naming it, shown after the plan was last written) is noted back once per approval
+ * (Edit/Write before it runs, a shell write after the Bash call): only the answer to the final gate
+ * approves a plan (ntv-autopilot stages/plan.md § Approve); a reply to another point
  * of the same message is none.
  * PreToolUse(Edit|Write|MultiEdit) setting a plan to `status: done` while a `## Done when` line holds no
  * result (`→ đạt: <evidence>` or `→ bạn ok: "<words>"`) is denied: a plan is done only when every claim is
@@ -78,47 +78,61 @@ function planProblem(file, after, transcript) {
   return parts.length ? `plan ${path.basename(file)} ${parts.join('; ')}. Fix it before the final gate.` : null;
 }
 
-// The answers in an AskUserQuestion result (`"<question>"="<answer>"`), never the question text.
-const askAnswers = (content) => {
-  const text = typeof content === 'string' ? content : JSON.stringify(content);
-  return [...text.matchAll(/"=\\?"((?:[^"\\]|\\.)*)\\?"/g)].map((m) => m[1]);
-};
-
-// True when the `approved:` quote is the user's answer to an AskUserQuestion naming `planBase`, or their
-// message after one; or, for the design gate (stages/design.md: asked before the plan file exists, so it
-// cannot name it), exactly the answer to the last ask answered before the write. With no quote: an ask
-// naming the plan was answered. Unreadable: true (fail-open).
+// True when the `approved:` quote is the user's answer to the gate of plan `planBase`: the closing text
+// of a turn naming it, shown after the plan was last written (an ask box is no gate). With no quote:
+// that gate was answered. Unreadable: true (fail-open).
 function gateAnswered(transcript, planBase, quote) {
   let text;
   try { text = fs.readFileSync(transcript, 'utf8'); } catch { return true; }
   const norm = (x) => String(x).replace(/\s+/g, ' ').trim().toLowerCase();
   const q = quote ? norm(quote) : '';
-  const asks = new Set();
-  const anyAsk = new Set();
-  let lastAnswers = [];
+  // The gate is the closing text of a turn that names the plan (stages/plan.md step 5), shown after the
+  // plan was last written: `closing` is the latest assistant text since the last tool call, `gate`
+  // whether the turn the user answers ended on one. A write to the plan spends the gate; one that does
+  // not approve it (back to draft, an edit) also spends an answer already given, so a reopened plan
+  // needs a new gate. Reading the plan spends nothing.
+  let closing = '';
+  let gate = false;
+  let answered = false;
+  const READS = /^\s*(?:\w+=\S*\s+)*(?:cat|head|tail|grep|rg|wc|ls|less|more|bat|nl|diff|sed\s+-n|Get-Content|gc|type)\b/;
+  // What the write leaves, not what it replaces: an Edit's new text, a Write's content, a shell command
+  // whose last status written is `approved` (`s/status: draft/status: approved/`).
+  const setsApproved = (input) => {
+    const out = [input.new_string, input.content, ...(input.edits || []).map((e) => e && e.new_string), input.command]
+      .filter((x) => typeof x === 'string').join('\n');
+    return out.lastIndexOf('status: approved') > out.lastIndexOf('status: draft');
+  };
+  const writesPlan = (b) => {
+    if (b?.type !== 'tool_use') return false;
+    const input = b.input || {};
+    if (b.name === 'Bash') return String(input.command || '').includes(planBase) && !READS.test(String(input.command || ''));
+    return /^(?:Write|Edit|MultiEdit|NotebookEdit)$/.test(b.name || '') && String(input.file_path || '').includes(planBase);
+  };
   for (const line of text.split('\n')) {
     let rec;
     try { rec = JSON.parse(line); } catch { continue; }
     const content = rec?.message?.content;
-    if (rec?.type === 'user' && typeof content === 'string') {
-      if (asks.size && (!q || norm(content).includes(q))) return true;
+    if (rec?.type === 'assistant') {
+      for (const b of Array.isArray(content) ? content : []) {
+        if (b?.type === 'text') { closing = String(b.text || ''); continue; }
+        if (b?.type !== 'tool_use') continue;
+        closing = '';
+        if (writesPlan(b)) {
+          gate = false;
+          if (!setsApproved(b.input || {})) answered = false;
+        }
+      }
       continue;
     }
-    for (const b of Array.isArray(content) ? content : []) {
-      // The final gate is the closing text of a turn naming the plan (stages/plan.md step 5).
-      if (rec?.type === 'assistant' && b?.type === 'text' && String(b.text || '').includes(planBase)) asks.add(`text:${planBase}`);
-      if (b?.type === 'tool_use' && b.name === 'AskUserQuestion') {
-        anyAsk.add(b.id);
-        if (JSON.stringify(b.input || {}).includes(planBase)) asks.add(b.id);
-      }
-      if (b?.type === 'tool_result' && anyAsk.has(b.tool_use_id)) {
-        lastAnswers = askAnswers(b.content).map(norm);
-        if (asks.has(b.tool_use_id) && (!q || lastAnswers.some((x) => x.includes(q)))) return true;
-      }
-      if (rec?.type === 'user' && b?.type === 'text' && asks.size && (!q || norm(b.text).includes(q))) return true;
-    }
+    if (rec?.type !== 'user') continue;
+    const typed = typeof content === 'string' ? content
+      : (Array.isArray(content) ? content.filter((b) => b?.type === 'text').map((b) => b.text || '').join(' ') : '');
+    if (!typed.trim()) continue;
+    if (closing) gate = closing.includes(planBase);
+    closing = '';
+    if (gate && (!q || norm(typed).includes(q))) answered = true;
   }
-  return !!q && lastAnswers.includes(q);
+  return answered;
 }
 
 const isDone = (text) => /^status:\s*done\s*$/m.test(String(text || '').split(/\n---\s*\n/)[0]);
@@ -144,10 +158,10 @@ function approvalProblem(file, before, after, transcript, sessionId) {
   const mark = (/^approved:.*$/m.exec(after) || ['(no approved line)'])[0];
   if (sessionId && !firstTold(sessionId, `approve:${path.resolve(file)}`, mark)) return null;
   if (gateAnswered(transcript, path.basename(file), quote)) return null;
-  return `plan ${path.basename(file)} is set to status: approved, but no gate naming it (a closing text or an ask) ` +
+  return `plan ${path.basename(file)} is set to status: approved, but no gate naming it (the closing text of a turn) ` +
     (quote ? `was answered with "${quote}" ` : 'was answered ') +
-    'before. Only a yes to its final gate, or the user\'s own words to run this plan, approve it (ntv-autopilot stages/plan.md § Approve); ' +
-    'a reply to another point of a message is none. Unless the user did approve it, put it back to status: draft and show the final gate.';
+    'after the plan was last written. Only the user\'s answer to its final gate approves it (ntv-autopilot stages/plan.md § Approve; ' +
+    'what the user\'s words approve: CLAUDE.md § Scope). Unless the user did approve it, put it back to status: draft and show the final gate.';
 }
 
 // This session's plans written in the last NOTE_FRESH_MS that are approved without their gate, each

@@ -633,20 +633,19 @@ const post = (convo, command, result, extra = {}) => payload('cliPost', convo,
 {
   const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
   const convo = conversation('cli', false);
-  const badReport = '# Xong\n\n**Antigravity đã làm:** sửa xong.';
-  const english = 'I finished updating every file in the repository and verified that all automated tests pass without errors or warnings.';
+  const english = 'I finished updating every file in the repository and verified that all automated tests pass without errors or warnings, so the change is ready for review now.';
   const runStop = (step, content, continuationActive) => {
     fs.appendFileSync(convo.transcript, JSON.stringify({ type: 'PLANNER_RESPONSE', step_index: step, content }) + '\n');
     return bridgeFull(payload('cli', convo, undefined, { terminationReason: 'NO_TOOL_CALL', continuationActive }), tmp, 'Stop');
   };
-  const turn1 = runStop(1, badReport, false);
+  const turn1 = runStop(1, english, false);
   const contEng = runStop(3, english, true);
   fs.appendFileSync(convo.transcript, JSON.stringify({ type: 'USER_INPUT', step_index: 4, content: '<USER_REQUEST>\nlàm tiếp\n</USER_REQUEST>' }) + '\n');
-  const turn2 = runStop(5, badReport, false);
-  const ok = turn1.decision === 'continue' && /report lacks/.test(turn1.reason) &&
+  const turn2 = runStop(5, english, false);
+  const ok = turn1.decision === 'continue' && /in English/.test(turn1.reason) &&
     contEng.decision === 'allow' &&
-    turn2.decision === 'continue' && /report lacks/.test(turn2.reason);
-  report(ok, 'Stop (F8): continuationActive skips both reportGap and isEnglishReply; new user turn checks reportGap again',
+    turn2.decision === 'continue' && /in English/.test(turn2.reason);
+  report(ok, 'Stop (F8): continuationActive skips the Stop checks; a new user turn is checked again',
     ok ? '' : `turn1=${turn1.decision}, contEng=${contEng.decision}:${contEng.reason.slice(0, 80)}, turn2=${turn2.decision}`);
 }
 {
@@ -892,22 +891,6 @@ const post = (convo, command, result, extra = {}) => payload('cliPost', convo,
     ok ? '' : `forced=${forced.decision}: ${forced.reason.slice(0, 120)}, plain=${plain.decision}`);
 }
 
-// Part B.4: ask-format-guard on ask_question.
-{
-  const tmp = fs.mkdtempSync(path.join(root, 'tmp-'));
-  const convo = conversation('cli', false);
-  // agy shows the text it writes before an ask: the reply above the asks carries what decides them.
-  fs.appendFileSync(convo.transcript, JSON.stringify({ type: 'PLANNER_RESPONSE', step_index: 5, content: 'Hai phương án: A giữ nguyên, B đổi lịch.' }) + '\n');
-  const multi = { name: 'ask_question', args: { questions: [{ question: 'Câu một là bối cảnh dài. Câu hai hỏi chọn gì?', options: ['A', 'B'] }] } };
-  const single = { name: 'ask_question', args: { questions: [{ question: 'Chọn phương án nào?', options: ['A', 'B'] }] } };
-  const first = bridgeFull(payload('cli', convo, multi), tmp);
-  const second = bridgeFull(payload('cli', convo, multi), tmp);
-  const okSingle = bridgeFull(payload('cli', convo, single), tmp);
-  const ok = first.decision === 'deny' && /ask-format-guard/.test(first.reason) &&
-    second.decision === 'allow' && okSingle.decision === 'allow';
-  report(ok, 'ask-format-guard: blocks multi-sentence ask_question once, passes rerun and single-line ask',
-    ok ? '' : `first=${first.decision}, second=${second.decision}, single=${okSingle.decision}`);
-}
 
 // Part B.5 + F4: orca-restart-nudge captures baseline runtimeId on mid-turn PreInvocation(1) after worker-start, then nudges immediately on Turn 2 restart.
 {
