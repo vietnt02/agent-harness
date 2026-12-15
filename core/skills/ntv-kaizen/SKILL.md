@@ -71,8 +71,9 @@ the loop this stops.
    read from the transcript and `worker-list`: per worker its model and effort, its answers to the
    builder checklist (`ntv-autopilot` `stages/build.md` § 2), review rounds until it passed, and the
    kind of each finding (wrong logic, missed edge case, off the spec). It is data, not a mistake, and adds nothing to `counts.md`.
-   A kaizen session writes no such file: it adds the same counts to `adapters/models/<model>.md` in its own PR
-   (as an evaluation file is applied, below), so it leaves no kaizen file behind.
+   A kaizen session writes no such file: before its PR merges, it adds the same counts to
+   `adapters/models/<model>.md` in that PR (an action of its plan, as an evaluation file is applied below),
+   so its session end has nothing left to write.
 4. Never offer to apply a kaizen; Viet opens a session for that. A harness defect met during other
    work gets no fix, PR or ask to open one in that session.
 5. In a kaizen session no kaizen file is written: what step 2 would file, met there, is fixed in that
