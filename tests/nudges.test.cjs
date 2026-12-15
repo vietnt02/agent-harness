@@ -101,6 +101,9 @@ test('main-checkout-guard: said once per repo and git subcommand; a repo with no
     assert.equal(run(`git -C ${D} merge -q --ff-only feat`).status, 0, 'no remote: merge --ff-only of a branch is upkeep');
     assert.equal(run(`git -C ${D} reset --hard HEAD~1`).status, 2, 'another git subcommand is told');
     assert.equal(run(`git -C ${D} merge feat`).status, 2, 'a plain merge is told');
+    const made = run(`mkdir -p ${D}/sub && git -C ${D}/sub revert --no-edit HEAD`);
+    assert.equal(made.status, 2, 'a dir the command makes inside the repo is that repo');
+    assert.match(made.stderr, /this repo has no remote/, 'judged by its nearest existing ancestor');
     // Another repo in the same session is its own reminder.
     const other = fs.mkdtempSync(path.join(os.tmpdir(), 'nudge-mcg-other-'));
     try {

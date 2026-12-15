@@ -2250,6 +2250,10 @@ test('merge-test-strategy: blocks gh/glab merge once with approved Test strategy
     assert.equal(run('gh pr merge 49 -R $R --merge').status, 0, 'split out: passes');
     assert.equal(run('gh pr checks 49 -R $R; gh pr merge 49 -R $R --merge && gh pr view 49 -R $R').status, 0, 'other reads around it: passes');
     assert.equal(run('gh pr merge 49 --squash --delete-branch -R $R').status, 0, 'its own flags changed: the same PR, passes');
+    assert.equal(run('gh pr merge -m 51 -R $R').status, 2, 'gh -m is --merge, no value: PR 51 is told');
+    assert.equal(run('gh pr merge -s -d 51 -R $R').status, 0, 'the same PR 51 with other flags passes');
+    assert.equal(run('glab mr merge -m "msg" 7 --yes').status, 2);
+    assert.equal(run('glab mr merge 7 -s --squash-message x').status, 0, 'glab -m takes a value: the MR is still 7');
     assert.equal(run('gh pr merge 50 -R $R --merge').status, 2, 'another PR: told');
 
     const ghToken = run('GH_TOKEN=$(gh auth token --user x) gh pr merge 1');

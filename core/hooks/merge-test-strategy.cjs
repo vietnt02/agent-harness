@@ -32,9 +32,12 @@ function mergeWords(raw) {
 }
 const hasMerge = (raw) => mergeWords(raw) !== null;
 
-// Options of `gh pr merge` / `glab mr merge` whose value is the next word, never the PR operand.
-const MERGE_VALUE = new Set(['-R', '--repo', '-t', '--subject', '-b', '--body', '-F', '--body-file', '-A', '--author-email',
-  '--match-head-commit', '-m', '--message', '--squash-message', '--sha']);
+// Options whose value is the next word, never the PR operand, per tool (`-m` is `--merge` for gh,
+// `--message` for glab; read from each `--help`).
+const MERGE_VALUE = {
+  gh: new Set(['-R', '--repo', '-t', '--subject', '-b', '--body', '-F', '--body-file', '-A', '--author-email', '--match-head-commit']),
+  glab: new Set(['-R', '--repo', '-m', '--message', '--squash-message', '--sha']),
+};
 
 // What a merge is about: its tool, repo (`-R`/`--repo`, else the directory) and PR/MR (number, URL or
 // branch; none: the current branch). Flags such as `--squash` or `--delete-branch` do not change it.
@@ -46,7 +49,7 @@ function mergeTarget(words, cwd) {
     const a = args[i];
     const eq = /^(--repo)=(.*)$/.exec(a);
     if (eq) { repo = eq[2]; continue; }
-    if (MERGE_VALUE.has(a)) { if (a === '-R' || a === '--repo') repo = args[i + 1] || ''; i++; continue; }
+    if ((MERGE_VALUE[words[0]] || MERGE_VALUE.gh).has(a)) { if (a === '-R' || a === '--repo') repo = args[i + 1] || ''; i++; continue; }
     if (!a.startsWith('-') && !target) target = a;
   }
   return `${words[0]}\0${repo || cwd || ''}\0${target || '(current branch)'}`;
