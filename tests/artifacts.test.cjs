@@ -218,7 +218,7 @@ test('agy bridge: it runs the shared registry, and every hook the registry names
   assert.deepEqual(scripts.filter((s) => !s || !fs.existsSync(path.join(REPO, 'core', 'hooks', s))), []);
 });
 
-test('agy bridge Stop: continuationActive skips Stop checks; old runtime nudges reportGap once per user turn; a dispatched worker never', () => {
+test('agy bridge Stop: continuationActive skips Stop checks; an old runtime sends a user turn back once; a report closing no plan is not judged; a dispatched worker never', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'art-agy-'));
   try {
     fs.cpSync(HOOKS, path.join(home, '.claude', 'hooks'), { recursive: true });

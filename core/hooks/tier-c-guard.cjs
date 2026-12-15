@@ -614,10 +614,12 @@ process.stdin.on('end', () => {
     if (data.permission_mode === 'bypassPermissions' || !data.transcript_path) process.exit(0);
     const { prompt, askAnswered, sinceInterrupt } = latestHuman(tailRecords(data.transcript_path));
     if (prompt === null || askAnswered || /<command-name>/.test(prompt)) process.exit(0);
-    if (approvedPlan(data.session_id, data.cwd, data.transcript_path)) process.exit(0);
     const approves = isApproval(prompt);
-    const asking = isQuestion(prompt);
     const afterInterrupt = sinceInterrupt < POST_INTERRUPT_PROMPTS && !approves;
+    // An approved plan covers its tier-C steps, except right after an interrupt (CLAUDE.md § Mutation
+    // gate: every tier-C step is asked again, Standing permission included).
+    if (!afterInterrupt && approvedPlan(data.session_id, data.cwd, data.transcript_path)) process.exit(0);
+    const asking = isQuestion(prompt);
     if (!asking && !afterInterrupt) process.exit(0);
     const quote = prompt.replace(/\s+/g, ' ').slice(0, 160);
     process.stderr.write(

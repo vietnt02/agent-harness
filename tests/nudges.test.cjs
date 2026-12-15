@@ -300,16 +300,16 @@ test('answer-first: under an approved plan of this session a mid-turn question i
       JSON.stringify({ type: 'attachment', attachment: { type: 'queued_command', prompt: 'sao lại dùng opus để review nhỉ', origin: { kind: 'human' } } })].join('\n'));
     const home = path.join(dir, 'home');
     const payload = { hook_event_name: 'PreToolUse', transcript_path: t, session_id: 'af-s1', cwd: dir };
-    assert.match(context(hook('answer-first.cjs', payload, home)), /Until the user says go on/, 'no plan: only answered');
+    assert.match(context(hook('answer-first.cjs', payload, home)), /A question approves nothing/, 'no plan: only answered');
     const plans = path.join(home, '.claude', 'plans', dir.replace(/[^A-Za-z0-9]/g, '-'));
     fs.mkdirSync(plans, { recursive: true });
     fs.writeFileSync(path.join(plans, 'p.md'), '---\nstatus: draft\nsession: af-s1\n---\n');
-    assert.match(context(hook('answer-first.cjs', payload, home)), /Until the user says go on/, 'a draft plan approves nothing');
+    assert.match(context(hook('answer-first.cjs', payload, home)), /A question approves nothing/, 'a draft plan approves nothing');
     fs.writeFileSync(path.join(plans, 'p.md'), '---\nstatus: approved\nsession: af-s1\n---\n');
     const out = context(hook('answer-first.cjs', payload, home));
     assert.match(out, /answer, then go on with it/);
-    assert.doesNotMatch(out, /Until the user says go on/);
-    assert.match(context(hook('answer-first.cjs', { ...payload, session_id: 'other' }, home)), /Until the user says go on/,
+    assert.doesNotMatch(out, /A question approves nothing/);
+    assert.match(context(hook('answer-first.cjs', { ...payload, session_id: 'other' }, home)), /A question approves nothing/,
       'another session\'s plan does not count');
     // The shell moved into a repo: the plan is still found by the transcript's launch-dir folder.
     const launch = path.join(home, '.claude', 'projects', dir.replace(/[^A-Za-z0-9]/g, '-'));
