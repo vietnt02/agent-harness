@@ -474,3 +474,13 @@ test('fieldValue: a bullet ending in a colon starts the block; a fenced block is
   assert.equal(lint.fieldValue('Lệnh test của repo:\n```sh\n# chạy trong worktree\n\nKEY: 1 node --test\n```\nDocs của repo phải đọc: README.md', 'Lệnh test của repo'),
     '```sh\n# chạy trong worktree\n\nKEY: 1 node --test\n```');
 });
+
+test('artifact-lint knownMethodNames: every name in a grouped first cell of method.md counts, as pstack-map reads it', () => {
+  const { knownMethodNames } = require('../core/hooks/lib/artifact-lint.cjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kmn-'));
+  try {
+    const f = path.join(dir, 'method.md');
+    fs.writeFileSync(f, '| Tên | Ở harness này |\n|---|---|\n| `a-b`, `c` | dùng |\n| `d` | dùng kèm ghi đè: `x.md` |\n');
+    assert.deepEqual([...knownMethodNames(f)], ['a-b', 'c', 'd']);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
