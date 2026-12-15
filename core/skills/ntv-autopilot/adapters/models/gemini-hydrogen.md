@@ -5,7 +5,7 @@ effort: high
 ui: được (vòng sửa theo finding sạch; vòng đầu dời, tách giao diện sót hệ quả khi spec không liệt kê thứ phải giữ)
 backend: được (sửa code kèm test; job có trạng thái chưa đo, giao neon)
 speed: nhanh (builder ~14 phút/lượt, sửa sau review 9–14 phút; reviewer 4–29 phút)
-source: 29 phiên (28 lượt builder, 58 lượt reviewer, 1 lượt tạo ảnh); công bố của Google: https://antigravity.google/blog/gemini-4-hydrogen-in-google-antigravity
+source: 30 phiên (28 lượt builder, 60 lượt reviewer, 1 lượt tạo ảnh); công bố của Google: https://antigravity.google/blog/gemini-4-hydrogen-in-google-antigravity
 ---
 
 # gemini-hydrogen

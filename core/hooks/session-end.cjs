@@ -116,7 +116,8 @@ function reminder(plans, transcript, dirty) {
     'what a hook, script, skill or reworded sentence must fix: a harness defect met, a serious break no hook stops yet ' +
     '(its fix is a hook, never a sentence), a rule sentence two fair readings of which lead to two different actions. ' +
     'A clear rule broken without such harm, or an intent misread, is no file. A session that dispatched workers also ' +
-    'writes its worker evaluation file. In a kaizen session fix them there instead (ntv-kaizen step 5). The report says ' +
+    'writes its worker evaluation file. A kaizen session writes no file at all: it fixes them there (ntv-kaizen step 5) ' +
+    'and adds its worker counts to ntv-autopilot adapters/models/<model>.md in its own PR. The report says ' +
     'how many files were written, or that the transcript held none.' +
     (dirty.length ? `\n\n${dirty.join('\n\n')}\nFile phiên này tạo ra (output lệnh, file tạm): chuyển sang scratchpad của phiên. ` +
       'File không rõ của ai: không đụng, ghi một dòng Ngoài phạm vi: cho user.' : '')
