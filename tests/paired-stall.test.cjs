@@ -70,3 +70,13 @@ test('user-intent: a report or a correction opening with "chạy" approves nothi
   for (const t of ['chạy nhầm repo rồi', 'chạy sai rồi, dừng lại', 'chạy job hôm qua bị lỗi', 'chạy thử thì thấy lỗi X']) assert.ok(!isApproval(t), t);
   for (const t of ['chạy', 'Chạy.', 'chạy plan', 'ok chạy', 'chạy luôn']) assert.ok(isApproval(t), t);
 });
+
+test('user-intent: a numbered answer approves only when every item says yes; a bare "không" for an item is an answer, not a question', () => {
+  const { isApproval: ok, isQuestion: asks } = require('../core/hooks/lib/user-intent.cjs');
+  assert.equal(ok('1 đồng ý, 2 ok'), true);
+  assert.equal(ok('1. đồng ý\n2. chạy đi'), true);
+  assert.equal(ok('1 đồng ý, 2 không'), false, 'one item refused: ask again, never run it');
+  assert.equal(asks('1 đồng ý, 2 không'), false);
+  assert.equal(asks('2: không'), false);
+  assert.equal(asks('làm được không'), true, 'a question still asks');
+});
