@@ -9,7 +9,7 @@
 const fs = require('fs');
 
 const PLAN_HEADINGS = ['Goal', 'Hợp đồng đầu ra', 'Business impact', 'Method', 'Actions', 'Files and repos', 'Done when',
-  'Test strategy', 'Prerequisites', 'Defaults', 'Không làm', 'Open questions'];
+  'Test strategy', 'Prerequisites', 'Không làm', 'Open questions'];
 const PLAN_FIELDS = ['Vấn đề', 'Playbook', 'Nguyên tắc'];
 const SPEC_FIELDS = ['Lệnh test của repo', 'Docs của repo phải đọc', 'Mâu thuẫn'];
 
@@ -60,7 +60,8 @@ function items(section) {
   }
   return out;
 }
-const LINE_FIELDS = { Prerequisites: ['kiểm:', 'sẵn:'], 'Done when': ['tầng:', 'ai kiểm:'] };
+// A Prerequisites line's `→` carries the check's result: one without it is a point still unchecked.
+const LINE_FIELDS = { Prerequisites: ['kiểm:', '→', 'sẵn:'], 'Done when': ['tầng:', 'ai kiểm:'] };
 const DONE_MARK = /→\s*(?:đạt|bạn ok)\s*:/;
 
 // The Done when items of a plan with no result yet (`→ đạt:` evidence, or `→ bạn ok:` the user's words).
