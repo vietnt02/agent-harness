@@ -2386,7 +2386,9 @@ test('plan lint: Prerequisites and Done when lines carry their fields; done need
   const okPre = '- login · kiểm: whoami → ok · sẵn: có';
   assert.deepEqual(lint.lintPlan(plan(okDone, okPre)).filter((x) => /line/.test(x)), [], 'every field present, a wrapped line included');
   assert.ok(lint.lintPlan(plan('- a · ai kiểm: Claude', okPre)).some((x) => /tầng: ai kiểm: on 1 Done when line/.test(x)));
-  assert.ok(lint.lintPlan(plan(okDone, '- login · kiểm: whoami')).some((x) => /kiểm: sẵn: on 1 Prerequisites line/.test(x)));
+  assert.ok(lint.lintPlan(plan(okDone, '- login · kiểm: whoami')).some((x) => /kiểm: → sẵn: on 1 Prerequisites line/.test(x)));
+  // A check named without its result is a point still unchecked (ntv-autopilot stages/plan.md step 5).
+  assert.ok(lint.lintPlan(plan(okDone, '- login · kiểm: whoami · sẵn: có')).some((x) => /kiểm: → sẵn: on 1 Prerequisites line/.test(x)));
   assert.deepEqual(lint.doneGap(plan(okDone, okPre)), []);
   assert.equal(lint.doneGap(plan('- b · tầng: số · ai kiểm: bạn (xem)', okPre)).length, 1);
   const file = path.join(os.homedir(), '.claude', 'plans', 'slug', 'p.md');
