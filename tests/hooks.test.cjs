@@ -2452,6 +2452,12 @@ test('rules-budget gateAnswered: only the closing text of a turn, sent after the
     assert.equal(rb.gateAnswered(t, '261212-a.md', 'chạy'), true, 'a shell read keeps it');
     fs.writeFileSync(t, [text('Gate: 261212-a.md. Gõ "chạy".'), rec('user', 'đổi mục 2'), write, done, rec('user', 'chạy')].join('\n') + '\n');
     assert.equal(rb.gateAnswered(t, '261212-a.md', 'chạy'), false, 'a gate the user answered with a change, then a write: spent');
+    // One shell call that approves the plan, then edits another file whose new text holds `status: draft`.
+    const bundled = rec('assistant', [{ type: 'tool_use', id: 'b1', name: 'Bash', input: { command:
+      "f=~/.claude/plans/x/261212-a.md; python3 - \"$f\" <<'EOF'\nt=open(p).read().replace('status: draft', 'status: approved')\nEOF\n" +
+      "head -3 $f; python3 - <<'EOF'\nedit('stages/plan.md', 'back to `status: draft`, the gate shown again')\nEOF" } }]);
+    fs.writeFileSync(t, [text('Gate: 261212-a.md. Gõ "chạy".'), rec('user', 'chạy'), bundled].join('\n') + '\n');
+    assert.equal(rb.gateAnswered(t, '261212-a.md', 'chạy'), true, 'only the part of a shell call that writes the plan counts');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
