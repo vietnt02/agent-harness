@@ -6,7 +6,7 @@
 
 | Thay đổi | Review |
 |---|---|
-| Chữ agent tự nạp ở `agent-harness` (`CLAUDE.md`, `rules/`, skill, câu nhắc của hook), dù ai viết | Claude subagent `general-purpose`, context mới, effort high; code harness (hook, script, test) theo các dòng dưới, PR có cả hai: hai reviewer |
+| Chữ agent tự nạp ở `agent-harness` (`CLAUDE.md`, `rules/`, skill, câu nhắc của hook), dù ai viết | Claude subagent `general-purpose`, context mới, effort high; code harness (hook, script, test) theo các dòng dưới, PR có cả hai: hai reviewer, cùng PR |
 | Doc kể lại một sự cố hay cuộc điều tra | Không có reviewer |
 | Doc nói một dự án hay code của nó chạy thế nào, cách vận hành | Review đối chiếu với code đó |
 | Việc nhỏ (`SKILL.md`), kể cả khi chạm dữ liệu người khác đọc | Không có reviewer; so output trên bản sao thay thế (`SKILL.md`) |

@@ -6,9 +6,9 @@ decides.
 ## Purpose decides whether a thing stays
 
 - Judge an existing design as an outsider: that it exists, is written down or an agent built it is
-  no reason to keep it. Its purpose is the only reason to keep it, and only my word or a decision
-  record ends a purpose.
-- A purpose comes from me, or a decision record, commit or PR with my yes beside it. Find it
+  no reason to keep it. Its purpose is the only reason to keep it, and only my word, or a decision
+  record with my yes, ends a purpose.
+- A purpose comes from me, or a decision record, commit or PR with my yes (`CLAUDE.md`). Find it
   before you propose to drop, shrink or replace anything; none found: ask me why it exists in the
   message that would propose it, never a removal proposed on usage alone.
 - A purpose I state is input to the design: never test it against usage data, never weigh it

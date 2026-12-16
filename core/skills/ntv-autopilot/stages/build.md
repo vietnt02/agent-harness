@@ -100,7 +100,7 @@ sẵn của `templates/spec.md`; các câu "Phải nói rõ trong spec" của fi
    adapter), giao trước một track (nhiều kiểu lời gọi nhất, cỡ vừa); câu hỏi của nó thành luật trong spec
    chung, chỗ thư viện thiếu sửa một lần, rồi mới giao các track còn lại. Vì: câu hỏi lặp và lần dời hai
    lượt tốn hơn thời gian chờ thí điểm.
-3. **Gộp PR**: các track phụ thuộc nhau mà repo có cổng chạy toàn bộ test, hay các nhánh phải lên
+3. **Gộp PR**: các track cùng repo của một khối việc (`stages/ship.md`), các track phụ thuộc nhau mà repo có cổng chạy toàn bộ test, hay các nhánh phải lên
    production cùng nhau, hay cùng kích hoạt một pipeline tính tiền: worker commit, coordinator gộp vào
    một nhánh tích hợp và mở một PR, để pipeline chạy một lần. Gộp nhánh, không gộp worker; không
    `--no-verify`.

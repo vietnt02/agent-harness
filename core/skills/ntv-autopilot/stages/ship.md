@@ -12,7 +12,7 @@ Lệnh ghi production không giao worker. Revert hay sửa tiếp khi production
   `git fetch`, merge `origin/<base>` nếu thiếu, test local, rồi mới push (hook `push-base-reminder` nhắc); ở gate kiểm
   `git merge-base --is-ancestor origin/<base> <head>`, thiếu thì trả người làm merge base.
 - Một khối việc một nhánh, một PR mỗi repo; user sửa phạm vi giữa chừng: hỏi hết điểm còn mở, rồi thêm
-  commit vào PR chưa merge, hay gom vào một PR mới mỗi repo nếu đã merge.
+  commit vào PR chưa merge, hay gom vào một PR mới mỗi repo nếu đã merge. Đợt chỉ một PR: merge thẳng.
 - **Ship theo đợt** (mọi repo có CI, `lessons.md`):
   - gộp các PR sẵn sàng lên một nhánh local từ base mới nhất, test một lần, kết luận từng PR; PR
     conflict chỉ bỏ PR đó;

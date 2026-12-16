@@ -184,7 +184,8 @@ function mainCheckoutWrite(command, cwd) {
     for (const cd of cds) {
       if (!inScope(scope, cd.scope)) continue;
       const vars = { ...cd.vars };
-      for (const k of cd.loops) if (Object.hasOwn(each, k)) vars[k] = each[k];
+      // Only the loop the `cd` stood in (the same word list), never an inner one reusing its name.
+      for (const [k, list] of Object.entries(cd.loops)) if (each[k] && each[k].list === list) vars[k] = each[k].word;
       dir = cdTarget(cd.words, cd.chdir === undefined ? dir : cdTarget(['cd', cd.chdir], dir, vars, made), vars, made);
     }
     return dir;
@@ -243,7 +244,7 @@ function mainCheckoutWrite(command, cwd) {
       continue;
     }
     if (['cd', 'pushd', 'popd'].includes(words[0])) {
-      const loops = Object.keys(loopVars).filter((k) => Array.isArray(loopVars[k]));
+      const loops = Object.fromEntries(Object.entries(loopVars).filter(([, v]) => Array.isArray(v)));
       cds.push({ scope: raw.scope, words, chdir: words.chdir, vars, loops, names: varNames(raw.join(' ')) });
       continue;
     }
@@ -267,7 +268,7 @@ function mainCheckoutWrite(command, cwd) {
     const own = Object.fromEntries(Object.entries(loopVars).filter(([k, v]) => !Array.isArray(v) || named.has(k)));
     const looped = Object.values(own).some(Array.isArray);
     for (const each of variants(own)) {
-      const loopWords = Object.fromEntries(Object.keys(own).filter((k) => Array.isArray(own[k])).map((k) => [k, each[k]]));
+      const loopWords = Object.fromEntries(Object.keys(own).filter((k) => Array.isArray(own[k])).map((k) => [k, { list: own[k], word: each[k] }]));
       let at = looped ? dirIn(raw.scope, loopWords) : here;
       if (looped && words.chdir !== undefined) at = cdTarget(['cd', words.chdir], at, each, made);
       const dir = gitWrites(git, at, each, looped);
