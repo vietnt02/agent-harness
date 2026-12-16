@@ -105,9 +105,21 @@ function gateAnswered(transcript, planBase, quote) {
   // What the write leaves, not what it replaces: an Edit's new text, a Write's content, a shell command
   // whose last status written is `approved` (`s/status: draft/status: approved/`).
   const setsApproved = (input) => {
-    const out = [input.new_string, input.content, ...(input.edits || []).map((e) => e && e.new_string), input.command]
+    const out = [input.new_string, input.content, ...(input.edits || []).map((e) => e && e.new_string), planPart(input.command)]
       .filter((x) => typeof x === 'string').join('\n');
     return out.lastIndexOf('status: approved') > out.lastIndexOf('status: draft');
+  };
+  // The part of a shell command that writes the plan: the line naming it and the heredoc that line opens,
+  // so another file's edit bundled into the same call (its text naming `status: draft`) is not read as the plan's.
+  const planPart = (command) => {
+    if (typeof command !== 'string') return command;
+    const lines = command.split('\n');
+    const at = lines.findIndex((l) => l.includes(planBase));
+    if (at < 0) return command;
+    const tag = (lines[at].match(/<<-?\s*['"]?(\w+)['"]?/) || [])[1];
+    if (!tag) return lines[at];
+    const end = lines.findIndex((l, i) => i > at && l.trim() === tag);
+    return lines.slice(at, end < 0 ? lines.length : end + 1).join('\n');
   };
   const writesPlan = (b) => {
     if (b?.type !== 'tool_use') return false;
