@@ -128,6 +128,11 @@ test('rules-budget: a plan write is noted for a missing field and for a method f
     // A draft naming no session, or another one, is told this session's id: hooks find a plan by it.
     assert.match(context(write(PLAN('Vấn đề: v').replace('session: S', 'session: unknown'))), new RegExp(`session: unknown.*${S}`));
     assert.doesNotMatch(context(write(PLAN('Vấn đề: v'))), /session:/, 'the right id: nothing about it');
+    assert.match(context(write(PLAN('Vấn đề: v').replace('session: S\n', ''))), /session: \(none\)/, 'no session line at all');
+    for (const status of ['approved', 'done']) {
+      const other = PLAN('Vấn đề: v').replace('status: draft', `status: ${status}`).replace('session: S', 'session: another');
+      assert.doesNotMatch(context(write(other)), /session:/, `a ${status} plan of another session is not this session's draft`);
+    }
     assert.match(context(write(PLAN('Vấn đề: v'))), /lacks Playbook:, Nguyên tắc:/);
     assert.match(context(write(PLAN(METHOD))), /names bug-fix, principle-fix-root-causes .* without a Read/);
     const read = (p) => JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Read', input: { file_path: p } }] } });

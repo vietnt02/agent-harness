@@ -1037,8 +1037,8 @@ test('main-checkout-guard: a variable naming a linked worktree survives commands
       `for d in ${gate.split(path.sep).join('/')} ${gate.split(path.sep).join('/')}; do git -C "$d" checkout -q --detach HEAD; done`,
       // The same loop reaching each worktree by `cd`, in a subshell or not, relative or absolute.
       `cd ${tmp.split(path.sep).join('/')} && for d in gate gate; do (cd $d && git checkout -q --detach HEAD); done`,
-      `for d in ${gate.split(path.sep).join('/')}; do (cd "$d" && git checkout -q --detach HEAD); done`,
-      `for d in ${gate.split(path.sep).join('/')}; do cd $d && git checkout -q --detach HEAD; done`,
+      `for d in ${gate.split(path.sep).join('/')} ${gate.split(path.sep).join('/')}; do (cd "$d" && git checkout -q --detach HEAD); done`,
+      `for d in ${gate.split(path.sep).join('/')} ${gate.split(path.sep).join('/')}; do cd $d && git checkout -q --detach HEAD; done`,
     ]) assert.equal(writes(c), false, c);
     for (const c of [
       `${G}; unset G; git -C $G checkout -q --detach HEAD`,
@@ -1047,6 +1047,8 @@ test('main-checkout-guard: a variable naming a linked worktree survives commands
       `W=${tmp.split(path.sep).join('/')}; for w in gate main; do git -C $W/$w checkout -q --detach HEAD; done`,
       `cd ${tmp.split(path.sep).join('/')} && for d in gate main; do (cd $d && git checkout -q --detach HEAD); done`,
       `for d in $(ls); do (cd $d && git checkout x); done`,
+      // An inner loop reusing the name does not stand in for the outer word the `cd` took.
+      `for d in ${main.split(path.sep).join('/')}; do cd $d; for d in ${gate.split(path.sep).join('/')}; do git checkout -q --detach HEAD; done; done`,
       `for w in $(ls); do git -C $w checkout x; done`,
       'for w in *; do git -C $w checkout x; done',
       `${G}; declare G=.; git -C $G checkout x`,
