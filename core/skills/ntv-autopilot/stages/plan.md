@@ -33,7 +33,7 @@ it lists (`CLAUDE.md` § Mutation gate, Standing permission).
      `CLAUDE.md` § Irreversible actions. Name each tier C step in full ("merge `x` → deploys the VPS"); a force
      push carries `force push: <branch>`. One writing a decision or rule into a shared doc (ADR,
      `knowledge/`) carries Claude's reading of it in its own words, shown at the gate; a fact (what
-     happened, what a source shows; a rule the user states is a rule) needs only its source.
+     happened, what a source shows) needs only its source; a rule the user states is still a rule.
    - **Files and repos** it touches.
    - **Done when**: one line per claim, at the layer of its claim (`CLAUDE.md` § Verification and
      claims): `tầng:` (a page shown, a stored value, a job run on real data) and `ai kiểm:` Claude
@@ -121,10 +121,11 @@ action the user approves by name in reply to the Report's questions (`stages/rep
 - Never stop the plan to wait for an answer, unless a mid-run message halts it (below). A question the plan or the user's words already answer is no
   question; reads, probes and checks never need a yes. Whatever surfaces: a fix that makes a
   listed action's output do what the plan approved (`CLAUDE.md` § Mutation gate, Fixes need no
-  ask) → fix, check, one-line report; a serious point, a fix included (adds work the user did not
-  name, drops or reverses work against their words; a guess at their intent; touches system design; changes risk: a secret, access, a machine setting, what others
-  use; changes what users see, the cost or work by hand; an unlisted tier-C step; a new decision or rule
-  for a shared doc) → park it, asked in the Report; any other point Claude decides, reported under
+  ask) → fix, check, one-line report; a serious point (adds work the user did not name; drops or
+  reverses work against their words; a guess at their intent; touches system design; changes risk: a
+  secret, access, a machine setting, what others use; changes what users see, the cost or work by hand;
+  an unlisted tier-C step; a new decision or rule for a shared doc) → park it, asked in the Report, a fix
+  too if it hits any item but the first; any other point Claude decides, reported under
   `Quyết định thay bạn`. A run the plan depends on:
   `stages/build-self.md` § Waiting.
 - The user interrupts (stops the turn): stop; the tier-C steps left are asked again (`CLAUDE.md`).
