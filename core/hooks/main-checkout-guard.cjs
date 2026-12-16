@@ -168,15 +168,26 @@ function cdTarget(words, base, vars = {}, made = new Set()) {
 // from the one the `cd`s before it lead to in its own shell (a `cd` inside `(…)` or `$(…)` ends
 // there), else the hook's cwd; a directory that cannot be known counts as a main checkout. The
 // script of `bash -c`/`eval` is read the same way.
+// The names a command's text expands (`$X`, `${X}`).
+const varNames = (text) => [...text.matchAll(/\$\{?(\w+)/g)].map((m) => m[1]);
+
 function mainCheckoutWrite(command, cwd) {
   const cds = [];
   const sets = [];
   const made = new Set(); // paths a `worktree add` or `mkdir` earlier in the command makes
   const mkdirs = new Set(); // those `mkdir` makes: plain dirs, part of whatever repo holds them
   const inScope = (scope, of) => scope === of || scope.startsWith(`${of}.`);
-  const dirIn = (scope) => {
+  // The dir a command in `scope` stands in, each `cd` before it taken in turn; `each` gives one word of
+  // every `for` loop a `cd` stood inside, so a `cd $d` in a loop is judged once per word like `git -C $d`.
+  const dirIn = (scope, each = {}) => {
     let dir = cwd;
-    for (const cd of cds) if (inScope(scope, cd.scope)) dir = cd.dir;
+    for (const cd of cds) {
+      if (!inScope(scope, cd.scope)) continue;
+      const vars = { ...cd.vars };
+      // Only the loop the `cd` stood in (the same word list), never an inner one reusing its name.
+      for (const [k, list] of Object.entries(cd.loops)) if (each[k] && each[k].list === list) vars[k] = each[k].word;
+      dir = cdTarget(cd.words, cd.chdir === undefined ? dir : cdTarget(['cd', cd.chdir], dir, vars, made), vars, made);
+    }
     return dir;
   };
   // The literal variables a command in `scope` sees; a value that cannot be known unsets its name.
@@ -233,7 +244,8 @@ function mainCheckoutWrite(command, cwd) {
       continue;
     }
     if (['cd', 'pushd', 'popd'].includes(words[0])) {
-      cds.push({ scope: raw.scope, dir: cdTarget(words, here, vars, made) });
+      const loops = Object.fromEntries(Object.entries(loopVars).filter(([, v]) => Array.isArray(v)));
+      cds.push({ scope: raw.scope, words, chdir: words.chdir, vars, loops, names: varNames(raw.join(' ')) });
       continue;
     }
     // `for X in …` and `select X in …` rebind only X.
@@ -251,11 +263,15 @@ function mainCheckoutWrite(command, cwd) {
     const git = gitWrite(raw, words);
     if (!git) continue;
     // Only the loop variables this git command names vary; any other loop is no concern of it.
-    const named = new Set([...raw.join(' ').matchAll(/\$\{?(\w+)/g)].map((m) => m[1]));
+    // A `cd` before it in its shell counts as part of it: the loop variable a `cd $d` names varies too.
+    const named = new Set([varNames(raw.join(' ')), ...cds.filter((cd) => inScope(raw.scope, cd.scope)).map((cd) => cd.names)].flat());
     const own = Object.fromEntries(Object.entries(loopVars).filter(([k, v]) => !Array.isArray(v) || named.has(k)));
     const looped = Object.values(own).some(Array.isArray);
     for (const each of variants(own)) {
-      const dir = gitWrites(git, here, each, looped);
+      const loopWords = Object.fromEntries(Object.keys(own).filter((k) => Array.isArray(own[k])).map((k) => [k, { list: own[k], word: each[k] }]));
+      let at = looped ? dirIn(raw.scope, loopWords) : here;
+      if (looped && words.chdir !== undefined) at = cdTarget(['cd', words.chdir], at, each, made);
+      const dir = gitWrites(git, at, each, looped);
       if (dir !== false) return { dir, sub: git.sub || null };
     }
   }

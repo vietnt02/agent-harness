@@ -30,7 +30,7 @@ const context = (r) => (r.stdout.trim() ? JSON.parse(r.stdout).hookSpecificOutpu
 
 const PLAN = (method) => ['---', 'status: draft', 'session: S', '---', '', '# t', '', '## Goal', 'g', '## Hợp đồng đầu ra', 'không đổi hợp đồng', '## Business impact', 'b',
   '## Method', method, '## Actions', 'a', '## Files and repos', 'f', '## Done when', 'd', '## Test strategy', 't',
-  '## Prerequisites', 'p', '## Defaults', 'x', '## Không làm', 'k', '## Open questions', '(không còn)', ''].join('\n');
+  '## Prerequisites', 'p', '## Không làm', 'k', '## Open questions', '(không còn)', ''].join('\n');
 const METHOD = 'Vấn đề: v\nPlaybook: `bug-fix`\nNguyên tắc: `principle-fix-root-causes` → sửa ở loader';
 const SPEC = 'Lệnh test của repo: python ci/pytest_by_change.py (CLAUDE.md:102)\nDocs của repo phải đọc: docs/testing.md\n' +
   'Mâu thuẫn: worker_done ghi "Mâu thuẫn: không" hoặc file:dòng';
@@ -121,9 +121,18 @@ test('rules-budget: a plan write is noted for a missing field and for a method f
     const plan = path.join(home, '.claude', 'plans', 'C--x', '261205-t.md');
     fs.mkdirSync(path.dirname(plan), { recursive: true });
     const t = path.join(home, 't.jsonl');
-    const write = (content) => hook('rules-budget.cjs', { hook_event_name: 'PreToolUse', session_id: sid('plan'), transcript_path: t,
-      tool_name: 'Write', tool_input: { file_path: plan, content } }, home);
+    const S = sid('plan');
+    const write = (content) => hook('rules-budget.cjs', { hook_event_name: 'PreToolUse', session_id: S, transcript_path: t,
+      tool_name: 'Write', tool_input: { file_path: plan, content: content.replace('session: S', `session: ${S}`) } }, home);
     fs.writeFileSync(t, JSON.stringify({ type: 'user', message: { content: 'viết plan' } }) + '\n');
+    // A draft naming no session, or another one, is told this session's id: hooks find a plan by it.
+    assert.match(context(write(PLAN('Vấn đề: v').replace('session: S', 'session: unknown'))), new RegExp(`session: unknown.*${S}`));
+    assert.doesNotMatch(context(write(PLAN('Vấn đề: v'))), /session:/, 'the right id: nothing about it');
+    assert.match(context(write(PLAN('Vấn đề: v').replace('session: S\n', ''))), /session: \(none\)/, 'no session line at all');
+    for (const status of ['approved', 'done']) {
+      const other = PLAN('Vấn đề: v').replace('status: draft', `status: ${status}`).replace('session: S', 'session: another');
+      assert.doesNotMatch(context(write(other)), /session:/, `a ${status} plan of another session is not this session's draft`);
+    }
     assert.match(context(write(PLAN('Vấn đề: v'))), /lacks Playbook:, Nguyên tắc:/);
     assert.match(context(write(PLAN(METHOD))), /names bug-fix, principle-fix-root-causes .* without a Read/);
     const read = (p) => JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Read', input: { file_path: p } }] } });

@@ -64,13 +64,20 @@ function contentAfter(current, tool, input) {
 const isPlan = (f) => samePath(path.dirname(path.dirname(f)), PLANS_DIR) && f.endsWith('.md');
 
 // The note for a plan write: missing headings or fields, and method files never read; null when fine.
-function planProblem(file, after, transcript) {
+function planProblem(file, after, transcript, sessionId) {
   if (!isPlan(file)) return null;
   const missing = lintPlan(after);
+  // Hooks find this session's plan by its `session:`; a draft is told the id it lacks.
+  const front = (String(after).match(/^---\r?\n([\s\S]*?)\r?\n---/) || [])[1] || '';
+  const named = (front.match(/^session:[ \t]*(.*)$/m) || [])[1]?.trim() || '';
+  const draft = /^status:[ \t]*draft[ \t]*$/m.test(front);
   const known = knownMethodNames(METHOD_MAP);
   const unread = unreadMethod(methodNames(after).filter((n) => !known || known.has(n)), transcript);
   const parts = [];
   if (missing.length) parts.push(`lacks ${missing.join(', ')} (ntv-autopilot templates/plan.md)`);
+  if (sessionId && draft && named !== sessionId) {
+    parts.push(`says session: ${named || '(none)'}, but this session is ${sessionId} (\`$CLAUDE_CODE_SESSION_ID\`): write that id`);
+  }
   if (unread.length) {
     parts.push(`names ${unread.join(', ')} in Playbook:/Nguyên tắc: without a Read of its file this session: ` +
       'read it (path in ntv-autopilot method.md) and check the choice against it, or drop the name');
@@ -254,7 +261,7 @@ process.stdin.on('end', () => {
       process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: deny } }));
       process.exit(0);
     }
-    const notes = [planProblem(file, after, transcript), approvalProblem(file, current, after, transcript, sid), noPlanNudge(file, sid, transcript, agentId)].filter(Boolean);
+    const notes = [planProblem(file, after, transcript, sid), approvalProblem(file, current, after, transcript, sid), noPlanNudge(file, sid, transcript, agentId)].filter(Boolean);
     if (notes.length) {
       process.stdout.write(JSON.stringify({
         hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: `rules-budget: ${notes.join(' Also: ')}` },

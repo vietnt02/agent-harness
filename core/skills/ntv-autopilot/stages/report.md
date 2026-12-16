@@ -2,8 +2,8 @@
 
 One report per block, in the fields of `templates/report.md`, in this order:
 - `**Đã làm:**` what each action did, what was checked and how, what was not.
-- `**Quyết định thay bạn:**` each choice Claude made alone by the one test in `stages/plan.md` step 3,
-  Defaults, one line with its reason; a choice failing that test was parked, not made. Also each finding
+- `**Quyết định thay bạn:**` each point Claude decided mid-run (not serious, `stages/plan.md` § Run),
+  one line with its reason; a serious point was parked, not decided. Also each finding
   not fixed, with its reason (`stages/review.md`).
 - `**Đã park:**` each item, why, and the exact command or decision it needs.
 - `**Ngoài phạm vi:**` and `**CHƯA kiểm:**` (`templates/report.md`).

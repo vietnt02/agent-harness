@@ -1035,12 +1035,20 @@ test('main-checkout-guard: a variable naming a linked worktree survives commands
       // A loop over literal worktree names: each word is judged.
       `W=${path.dirname(gate).split(path.sep).join('/')}; for w in gate; do git -C $W/$w fetch -q origin; git -C $W/$w checkout -q --detach HEAD; done`,
       `for d in ${gate.split(path.sep).join('/')} ${gate.split(path.sep).join('/')}; do git -C "$d" checkout -q --detach HEAD; done`,
+      // The same loop reaching each worktree by `cd`, in a subshell or not, relative or absolute.
+      `cd ${tmp.split(path.sep).join('/')} && for d in gate gate; do (cd $d && git checkout -q --detach HEAD); done`,
+      `for d in ${gate.split(path.sep).join('/')} ${gate.split(path.sep).join('/')}; do (cd "$d" && git checkout -q --detach HEAD); done`,
+      `for d in ${gate.split(path.sep).join('/')} ${gate.split(path.sep).join('/')}; do cd $d && git checkout -q --detach HEAD; done`,
     ]) assert.equal(writes(c), false, c);
     for (const c of [
       `${G}; unset G; git -C $G checkout -q --detach HEAD`,
       `${G}; read G; git -C $G checkout -q --detach HEAD`,
       `${G}; for G in a; do git -C $G checkout x; done`,
       `W=${tmp.split(path.sep).join('/')}; for w in gate main; do git -C $W/$w checkout -q --detach HEAD; done`,
+      `cd ${tmp.split(path.sep).join('/')} && for d in gate main; do (cd $d && git checkout -q --detach HEAD); done`,
+      `for d in $(ls); do (cd $d && git checkout x); done`,
+      // An inner loop reusing the name does not stand in for the outer word the `cd` took.
+      `for d in ${main.split(path.sep).join('/')}; do cd $d; for d in ${gate.split(path.sep).join('/')}; do git checkout -q --detach HEAD; done; done`,
       `for w in $(ls); do git -C $w checkout x; done`,
       'for w in *; do git -C $w checkout x; done',
       `${G}; declare G=.; git -C $G checkout x`,
@@ -2380,7 +2388,9 @@ test('plan lint: Prerequisites and Done when lines carry their fields; done need
   const okPre = '- login · kiểm: whoami → ok · sẵn: có';
   assert.deepEqual(lint.lintPlan(plan(okDone, okPre)).filter((x) => /line/.test(x)), [], 'every field present, a wrapped line included');
   assert.ok(lint.lintPlan(plan('- a · ai kiểm: Claude', okPre)).some((x) => /tầng: ai kiểm: on 1 Done when line/.test(x)));
-  assert.ok(lint.lintPlan(plan(okDone, '- login · kiểm: whoami')).some((x) => /kiểm: sẵn: on 1 Prerequisites line/.test(x)));
+  assert.ok(lint.lintPlan(plan(okDone, '- login · kiểm: whoami')).some((x) => /kiểm: → sẵn: on 1 Prerequisites line/.test(x)));
+  // A check named without its result is a point still unchecked (ntv-autopilot stages/plan.md step 5).
+  assert.ok(lint.lintPlan(plan(okDone, '- login · kiểm: whoami · sẵn: có')).some((x) => /kiểm: → sẵn: on 1 Prerequisites line/.test(x)));
   assert.deepEqual(lint.doneGap(plan(okDone, okPre)), []);
   assert.equal(lint.doneGap(plan('- b · tầng: số · ai kiểm: bạn (xem)', okPre)).length, 1);
   const file = path.join(os.homedir(), '.claude', 'plans', 'slug', 'p.md');

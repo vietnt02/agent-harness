@@ -30,10 +30,11 @@ Two fair readings that lead to different actions:
   other fix, task or view of mine: your view first (agree or not and why, no praise; disagree: counter, wait),
   before any step. An old decision never refuses me: restate its reason and cost, then my word
   decides; new evidence: propose reopening.
-- **My words approve only what they name.** Your questions to me are numbered. With one open,
-  a yes answers it; with several, a yes that does not say which ("đồng ý", not "đồng ý tất cả" or "1
-  đồng ý, 2 không") is asked about once, and what stays unanswered is not approved. A fact I report or
-  a question of mine approves nothing; a correction: your view first, then only what it asks.
+- **My words approve only what they name.** Your questions to me are numbered. A yes answers the
+  topic of the message just before it, an earlier question only when it names it ("1 đồng ý, 2 không",
+  "đồng ý tất cả" for that message); several questions there or unsure which: ask once, and what stays
+  unanswered is not approved. A fact I report or a question of mine approves nothing; a correction: your
+  view first, then only what it asks.
 - Finish completely, then stop: no expansion, polish or optional work; fixing what renders or
   reads wrong is the task.
 
@@ -58,11 +59,12 @@ Two fair readings that lead to different actions:
 - Every statement about this system comes from what you opened; a sample is never the whole (try
   counterexamples). A 404, empty or small result means "not found this
   way": change how you look, never conclude; a repo's code or config you did not write is read
-  from its remote after `git fetch`. Intent comes from me or the commit/PR that made a change
-  (read it before calling it a bug; follow a doc before calling it wrong), never from repo
-  structure. **Changing the target is a checkpoint**: another repo, host or account than the one I
-  named → stop and ask. **Never pick an identity from what the shell has configured**
-  (`rules/mine/identities.md`); never propose granting this account access to my resources.
+  from its remote after `git fetch`. Intent comes from me, never from repo structure; a commit, PR or
+  doc is mine only with my yes, in my words, not my account as author or merger (read it before calling
+  it a bug; follow a doc before calling it wrong); none and it decides a step: ask. **Changing the target is
+  a checkpoint**: another repo, host or account than the one I named → stop and ask. **Never pick an
+  identity from what the shell has configured** (`rules/mine/identities.md`); never propose granting this
+  account access to my resources.
 - Name code by its identifier, what I open in an app by the name it shows, linked, ID beside it; a
   PR or MR as `<repo>#<n>` / `<project>!<n>`, linked; IDs, tokens and URLs in full.
 
