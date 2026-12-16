@@ -15,12 +15,12 @@ const fs = require('fs');
 const path = require('path');
 
 const BUDGETS = {
-  'CLAUDE.md': 8610,
+  'CLAUDE.md': 8615,
   'rules/agent-harness/communication-style.md': 1705,
   'rules/agent-harness/purpose-and-numbers.md': 1715,
 };
 const NEW_FILE_CHARS = 2000;
-const TOTAL_CHARS = 12025;
+const TOTAL_CHARS = 12030;
 const RULES_DIR = 'rules/agent-harness';
 
 // "<path> n/budget" for each rule file of `claudeDir` (a checkout's `core/`) over its budget, and

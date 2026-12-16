@@ -77,7 +77,7 @@ process.stdin.on('end', () => {
           (approvedPlan(sessionId, cwd, transcript)
             ? 'This session runs an approved plan: answer, then go on with it; halt after the step under way only if ' +
               'the message disputes what the plan decided or asks to stop (ntv-autopilot stages/plan.md § Run).'
-            : 'A question approves nothing (CLAUDE.md § Scope): answer it first; reads that answer it are free, and a change still waits for an approved plan or a light step's yes (CLAUDE.md § Mutation gate).')
+            : 'A question approves nothing (CLAUDE.md § Scope): answer it first; reads that answer it are free, and a change still waits for an approved plan or the yes to a light step (CLAUDE.md § Mutation gate).')
         : `answer-first: the user wrote mid-turn ("${quote}"). Not a question, so work goes on: ` +
           'follow it if it is an instruction, and acknowledge it in your next text.');
     }
