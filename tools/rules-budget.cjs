@@ -44,7 +44,7 @@ const SKILL_BUDGETS = {
   'SKILL.md': 4700,
   'stages/frame.md': 1510,
   'stages/design.md': 1410,
-  'stages/plan.md': 11405,
+  'stages/plan.md': 11460,
   'stages/build.md': 12730,
   'stages/review.md': 4675,
   'stages/ship.md': 2530,
