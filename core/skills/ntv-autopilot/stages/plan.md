@@ -109,7 +109,7 @@ On a yes to the final gate, with no question left open: set `status: approved` a
 `approved: "<the user's exact reply>" <yyyy-mm-dd HH:MM> UTC+7`. The approval holds for this session
 only. Words in the approval that say who builds ("tự làm": Claude in this session; "giao worker": an
 Orca worker) go into the plan and its `## Manifest` before the first step. Words that change scope,
-and any change to scope later: back to `status: draft`, the gate shown again; the one exception is an
+and any change to scope later: back to `status: draft`, the gate shown again (only what changed); the one exception is an
 action the user approves by name in reply to the Report's questions (`stages/report.md`).
 
 ## Run

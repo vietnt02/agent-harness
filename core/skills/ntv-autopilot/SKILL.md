@@ -29,6 +29,11 @@ next one starts from. An ordinary block starts at `stages/plan.md`; `stages/fram
   updating pstack: `adapters/pstack.md`.
 - Rules born from what broke, each with its mechanism: `lessons.md`; read it before the first
   manifest or spec of a session.
+- **Three levels** (the one definition): (1) **light**: one step, undone by one step, writing no data
+  others read and sending nothing (turning on a workflow that calls an existing job counts): one question
+  naming the step, its effect and its way back; the user's yes runs it, no plan file, one-line report. A
+  tier-C step asked so is its tier-C ask. (2) A follow-up of a block this session planned joins that plan
+  (a done one back to draft): its new actions, a gate listing only them. (3) Anything else: the full plan.
 - **Small work** (the one definition; repo code, not text an agent loads; a rename or changed existing
   value, an existing field carried through, a find & replace; no new logic branch or computation; no
   money, access, private data or send): Claude does it reading only `stages/plan.md`, `stages/ship.md`.
