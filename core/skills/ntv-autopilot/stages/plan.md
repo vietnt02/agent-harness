@@ -98,7 +98,7 @@ it lists (`CLAUDE.md` § Mutation gate, Standing permission).
    With no question open and Hợp đồng đầu ra complete (a worker build: its design), that turn's text is
    the final gate: the plan's full path, the actions by group with each tier C step, the
    prerequisites with their results, Done when (what the user will check), what is not
-   done, and the words that run it. A changed plan shows its gate again; an unchanged one, only if the
+   done, and the words that run it. A changed plan shows its gate again (only what changed); an unchanged one, only if the
    user asks.
    The plan runs only on the user's answer to its gate, sent after the gate was shown: an order given
    before the plan was written opens the plan, never runs it; a reply to another point is no yes.
@@ -109,7 +109,7 @@ On a yes to the final gate, with no question left open: set `status: approved` a
 `approved: "<the user's exact reply>" <yyyy-mm-dd HH:MM> UTC+7`. The approval holds for this session
 only. Words in the approval that say who builds ("tự làm": Claude in this session; "giao worker": an
 Orca worker) go into the plan and its `## Manifest` before the first step. Words that change scope,
-and any change to scope later: back to `status: draft`, the gate shown again (only what changed); the one exception is an
+and any change to scope later: back to `status: draft`, the gate shown again; the one exception is an
 action the user approves by name in reply to the Report's questions (`stages/report.md`).
 
 ## Run

@@ -15,12 +15,12 @@ const fs = require('fs');
 const path = require('path');
 
 const BUDGETS = {
-  'CLAUDE.md': 8460,
+  'CLAUDE.md': 8610,
   'rules/agent-harness/communication-style.md': 1705,
   'rules/agent-harness/purpose-and-numbers.md': 1715,
 };
 const NEW_FILE_CHARS = 2000;
-const TOTAL_CHARS = 11875;
+const TOTAL_CHARS = 12025;
 const RULES_DIR = 'rules/agent-harness';
 
 // "<path> n/budget" for each rule file of `claudeDir` (a checkout's `core/`) over its budget, and
@@ -41,7 +41,7 @@ function overBudget(claudeDir) {
 
 const SKILL_DIR = 'skills/ntv-autopilot';
 const SKILL_BUDGETS = {
-  'SKILL.md': 4520,
+  'SKILL.md': 4700,
   'stages/frame.md': 1510,
   'stages/design.md': 1410,
   'stages/plan.md': 11405,

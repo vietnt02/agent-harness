@@ -50,7 +50,7 @@ const BYPASS_NOTE =
   'finished chain (CLAUDE.md § Mutation gate, Standing permission): run it to the end; steps that bring an ' +
   'approved change to its target need no new ask; never wait on a schedule or controller to do a step you ' +
   'can do now; tier C outside the plan is asked the moment you know it. An order of the user opens a plan and ' +
-  'its gate, not a change; a fact, a question or an opinion opens nothing: answer it (CLAUDE.md § Scope).';
+  'its gate (or a light step\'s question), not a change; a fact, a question or an opinion opens nothing: answer it (CLAUDE.md § Scope).';
 
 const VI_LETTERS = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/gi;
 
