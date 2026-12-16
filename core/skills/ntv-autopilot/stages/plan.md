@@ -6,7 +6,7 @@ it lists (`CLAUDE.md` § Mutation gate, Standing permission).
 ## Write the plan (this turn)
 
 1. Path: `~/.claude/plans/<cwd-slug>/<yymmdd>-<topic>.md`, `<cwd-slug>` the session's launch dir with every character outside `[A-Za-z0-9]` as `-`.
-2. Front matter: `status: draft`, `session: <id>`, `cwd: <path>`.
+2. Front matter: `status: draft`, `session: <id>` (`$CLAUDE_CODE_SESSION_ID`), `cwd: <path>`.
 3. Body, only what the conversation agreed (no new scope); work already under way in the open
    block goes in too, under the headings of `templates/plan.md`:
    - **Goal**: one or two lines.
@@ -31,7 +31,8 @@ it lists (`CLAUDE.md` § Mutation gate, Standing permission).
      the switch; the cost (money, waiting, work by hand); the risk and the way back.
    - **Actions**: one line each: what, its target (repo, branch, table, host), its tier per
      `CLAUDE.md` § Irreversible actions. Name each tier C step in full ("merge `x` → deploys the VPS"); a force
-     push carries `force push: <branch>`.
+     push carries `force push: <branch>`. One writing a decision or rule into a shared doc (ADR,
+     `knowledge/`) carries Claude's reading of it, settled by the user's yes; a fact needs only its source.
    - **Files and repos** it touches.
    - **Done when**: one line per claim, at the layer of its claim (`CLAUDE.md` § Verification and
      claims): `tầng:` (a page shown, a stored value, a job run on real data) and `ai kiểm:` Claude
@@ -59,20 +60,16 @@ it lists (`CLAUDE.md` § Mutation gate, Standing permission).
      goes into Prerequisites, a failure goes to the user at once, and a declined plan deletes what it
      made. Any other uncertain step is an open question.
    - **Manifest**, when the plan has workers or a review step: `stages/build.md` § 2.
-   - **Defaults**: each reversible technical choice Claude made that the plan relies on, one line
-     with its reason; the user may override any at the gate. An irreversible or user-visible
-     choice (a name others will read, a send time) is an open question, not a default, unless the
-     user's yes answered a question that named that choice: then `chốt làm`, with the question and
-     the reply. What Claude decides alone in a plan (the one test): a technical detail the user never
-     saw named, or one Claude chose that the run changes for a reason it found, if it can be undone and changes nothing
-     users see, the cost or work by hand; else an open question (mid-run: parked). `stages/report.md` reports these under `Quyết định thay bạn`.
+   - **Look wider, decide nothing**: search past what the user named (what else the change touches, a
+     cause deeper in the design, a step worth adding). Each find and each system design choice (how
+     parts connect, a shared contract, where a job or data lives, a machine setting) is an open question
+     with one recommendation; an action only on the user's answer. Only technique inside a settled action
+     (branch name, merge style, command) Claude picks, written in that action.
    - **Không làm**: work the user decided not to do, one line each with their words. A plan holds only what
      is done and what is not: nothing waits for "later", since no later session reads it back. Work wanted after another step is an action, placed after that step.
    - **Open questions**, numbered, asked now and never left for the end of the run, since an
      approved plan runs with nobody to ask:
-     - every choice of this block, or of a block it builds on, that changes what users see, the
-       cost, work by hand or how far a rule reaches, and any behaviour change Claude settled earlier
-       that the user has not seen;
+     - every find above, and any behaviour change Claude settled earlier that the user has not seen;
      - a ticket's technical criterion that costs work without making the result better or safer: ask
        to drop it, with the reason (met mid-run: park that part).
    Every action carries `chốt làm` or `chốt không làm`; anything else, including a content review
@@ -91,9 +88,12 @@ it lists (`CLAUDE.md` § Mutation gate, Standing permission).
    holding a question or request: that turn only answers it; its other answers go into the plan
    (`chốt làm` or `chốt không làm`, the question removed from Open questions, a prerequisite it changes
    checked again). What the user's words approve: `CLAUDE.md` § Scope.
+   No gate with a point unchecked: free reads first; one that costs money (`CLAUDE.md`), needs the
+   user's access or shows only after the run is an open question saying so. All settled: write the
+   plan and show the gate, unasked.
    With no question open and Hợp đồng đầu ra complete (a worker build: its design), that turn's text is
    the final gate: the plan's full path, the actions by group with each tier C step, the
-   prerequisites with their results, Done when (what the user will check), the defaults, what is not
+   prerequisites with their results, Done when (what the user will check), what is not
    done, and the words that run it. A changed plan shows its gate again; an unchanged one, only if the
    user asks.
    The plan runs only on the user's answer to its gate, sent after the gate was shown: an order given
@@ -117,8 +117,11 @@ action the user approves by name in reply to the Report's questions (`stages/rep
 - Never stop the plan to wait for an answer, unless a mid-run message halts it (below). A question the plan or the user's words already answer is no
   question; reads, probes and checks never need a yes. Whatever surfaces: a fix that makes a
   listed action's output do what the plan approved (`CLAUDE.md` § Mutation gate, Fixes need no
-  ask) → fix, check, one-line report; anything else, an action the plan does not list or one needing
-  intent the plan does not state → park it and continue with the rest. A run the plan depends on:
+  ask) → fix, check, one-line report; a serious point (adds, drops or reverses work against the
+  user's words; touches system design; changes risk: a secret, access, a machine setting, what others
+  use; changes what users see, the cost or work by hand; an unlisted tier-C step; a new decision or rule
+  for a shared doc) → park it, asked in the Report; any other point Claude decides, reported under
+  `Quyết định thay bạn`. A run the plan depends on:
   `stages/build-self.md` § Waiting.
 - The user interrupts (stops the turn): stop; the tier-C steps left are asked again (`CLAUDE.md`).
 - A message sent mid-run without stopping is read by what it says: a question is answered and the run

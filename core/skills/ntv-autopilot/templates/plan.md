@@ -6,7 +6,7 @@ missing heading or field.
 ```
 ---
 status: draft
-session: <id>
+session: <$CLAUDE_CODE_SESSION_ID>
 cwd: <path>
 ---
 
@@ -29,7 +29,6 @@ Nguyên tắc: `<pstack principle>` → <the choice it decided>; … | không: <
 - <need> · kiểm: <check> → <result> · sẵn: có | trước duyệt | sau duyệt, trước bước <N> | không chờ
 ## Tried first         (only when a step's success no read can show)
 ## Manifest            (only when workers or a review step)
-## Defaults
 ## Không làm
 ## Open questions
 ```
