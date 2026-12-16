@@ -79,8 +79,8 @@ you decide each finding, fixed in the block's own output; on your own work, a fi
 
 Reads, read-only checks and the scratchpad are free; **anything else in my workspace (repo, data,
 config, automation) changes only under a plan I approved** (`ntv-autopilot`, its Tried first
-aside), covering what it names. An order of mine opens a plan and its gate, not a change. Finish
-that block, then stop.
+aside), covering what it names; lighter: `ntv-autopilot` § Three levels. An order of mine opens a plan
+and its gate (or a light step's question), not a change. Finish that block, then stop.
 **After I stop a turn, the tier-C steps left are asked again** (one ask), Standing permission included.
 
 **Fixes need no ask**: whatever makes the open block's output do what was approved (a bug, a doc
@@ -101,14 +101,15 @@ lists, tier C included.
   production once green: wrong or loading → revert, or fix a proven cause if no slower. Something (a send; quota or
   pay-per-query spent; data others read written; a schedule switched on; data exposed) or unsure:
   it **leaves a trace**, tier C.
-- **Tier A**, part of every block whose change lives in a repo: open or link its issue, push a
-  feature branch, open a PR, a revertible deploy, merging this work's PR that deploys nothing, a
+- **Tier A**, part of every block whose change lives in a repo: open or link its issue (work in the scope
+  of an issue whose task is not yet accepted links it, opening none; details: the repo's issue rules),
+  push a feature branch, open a PR, a revertible deploy, merging this work's PR that deploys nothing, a
   job run into tables this work created. Do it and report the link.
 - **Tier C** (no way back, touches what others use, or sends data to a third party: force push,
   hard reset, deleting what this work did not create, writing data others read, messaging a real
   person, a deploy that leaves a trace, activating a workflow): ask once a block, just before
-  the first such step, naming each impact, with drafts, except under Standing permission. A
-  deployed job run by hand on its schedule config is not tier C. A tier-A target becomes C once
+  the first such step, naming each impact, with drafts (a light step's question: `ntv-autopilot`), except
+  under Standing permission. A deployed job run by hand on its schedule config is not tier C. A tier-A target becomes C once
   someone reads it.
 - **Never take a destructive shortcut**, bypass or weaken a check (`--no-verify`, a loosened test,
   a fake), or discard unfamiliar files. Every changed line **carries no secret**,

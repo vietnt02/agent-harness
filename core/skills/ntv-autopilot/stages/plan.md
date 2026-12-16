@@ -98,8 +98,8 @@ it lists (`CLAUDE.md` § Mutation gate, Standing permission).
    With no question open and Hợp đồng đầu ra complete (a worker build: its design), that turn's text is
    the final gate: the plan's full path, the actions by group with each tier C step, the
    prerequisites with their results, Done when (what the user will check), what is not
-   done, and the words that run it. A changed plan shows its gate again; an unchanged one, only if the
-   user asks.
+   done, and the words that run it. A changed plan shows its gate again (a follow-up joined to it,
+   `SKILL.md` § Three levels: only its new actions); an unchanged one, only if the user asks.
    The plan runs only on the user's answer to its gate, sent after the gate was shown: an order given
    before the plan was written opens the plan, never runs it; a reply to another point is no yes.
 
