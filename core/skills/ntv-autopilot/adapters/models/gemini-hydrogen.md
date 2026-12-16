@@ -5,7 +5,7 @@ effort: high
 ui: được (vòng sửa theo finding sạch; vòng đầu dời, tách giao diện sót hệ quả khi spec không liệt kê thứ phải giữ)
 backend: được (sửa code kèm test; job có trạng thái chưa đo, giao neon)
 speed: nhanh (builder ~14 phút/lượt, sửa sau review 9–14 phút; reviewer 4–29 phút)
-source: 35 phiên (28 lượt builder, 68 lượt reviewer, 3 lượt tạo ảnh, 3 lượt phản biện, 1 nghiên cứu web); công bố của Google: https://antigravity.google/blog/gemini-4-hydrogen-in-google-antigravity
+source: 36 phiên (28 lượt builder, 70 lượt reviewer, 3 lượt tạo ảnh, 3 lượt phản biện, 1 nghiên cứu web); công bố của Google: https://antigravity.google/blog/gemini-4-hydrogen-in-google-antigravity
 ---
 
 # gemini-hydrogen
@@ -18,7 +18,7 @@ Vai: bảng `stages/build.md` § 2 **Chọn model**. Spawn: `--agent antigravity
 - **Không giao:** Việc checklist có một câu "có"; vòng sửa dài phải nén context thì chia worker.
 - **Điểm yếu:** Bám spec, gửi thiết kế trước khi sửa, nhưng vòng 1 lọt lỗi biên (timeout, rớt tin, nhân đôi, trap, symlink), lệch runbook, sai mã nguồn trích; sửa gọn trong một vòng. Vòng đầu dời, tách giao diện sót hệ quả (mất bộ lọc, dòng con, lệch số): hợp đồng liệt kê thứ giữ nguyên, số phải khớp.
 - **Builder:** 4/6 lượt mới cần 2 vòng (~700 dòng; guard, timeout, trap, symlink, trích nguồn); nhiều finding do thiết kế của coordinator.
-- **Reviewer (n=68):** finding chặn merge đều đúng, kèm output thô, chèn lỗi tay khi spec đòi; sót chuyển động ở video thưa khung, lỗi chỉ có trên hệ thật bị cấm chạy, tiền đề sai; chạy cả bộ test nếu spec không cấm. Một lần (n=1) đo trên file đã bị thay giữa chừng. Review code hook (n=2 vòng): vòng nào cũng tìm ra lỗi thật; vòng 2 chỉ ra test vẫn xanh khi chèn đúng lỗi mà test đó canh.
+- **Reviewer (n=70):** finding chặn merge đều đúng, kèm output thô, chèn lỗi tay khi spec đòi; sót chuyển động ở video thưa khung, lỗi chỉ có trên hệ thật bị cấm chạy, tiền đề sai; chạy cả bộ test nếu spec không cấm. Một lần (n=1) đo trên file đã bị thay giữa chừng. Review code hook (n=4 vòng, 2 phiên): vòng 1 nào cũng tìm ra lỗi thật, vòng 2 kiểm bản sửa bằng chèn lỗi; vòng 2 chỉ ra test vẫn xanh khi chèn đúng lỗi mà test đó canh.
 - **Nghiệm thu media (n=2):** hai lần tự mở file vượt trần media (một lần spec chưa cấm, một lần dù spec ghi "chỉ mở nếu cần"): spec liệt kê đúng file (`../antigravity.md`); một lần đo sai độ dài chi tiết, báo sai một điểm.
 - **Tạo ảnh (n=3):** ảnh đạt; một lần lưu sai thư mục rồi dừng không báo; spec có bước `cp` và `ls` thì đúng.
 - **Phản biện, nghiên cứu (n=4):** phủ đủ câu hỏi, số liệu đúng nguồn; một lần ghi số "đã mở nguồn" mà nguồn không có, và dùng blog tổng hợp như nguồn đã kiểm.
