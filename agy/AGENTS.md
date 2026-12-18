@@ -1,6 +1,6 @@
 # Agy
 
-File toàn cục (`< 24 KB`) Agy (Antigravity, lệnh `agy`) nạp ở mọi phiên, chỉ giữ phần riêng của Agy. Luật làm việc dùng chung với Claude Code nằm ở `~/.gemini/config/rules/`: `CLAUDE.md` (cùng một file với `~/.claude/CLAUDE.md`), `communication-style.md` và phần riêng của người dùng `mine-*.md`; mọi câu "`CLAUDE.md` § …" trong skill và hook trỏ vào file đó. Khi xung đột: yêu cầu của bạn (hoặc spec) quyết định làm gì; luật chung thắng `AGENTS.md` của repository, file đó chỉ quyết định cách làm ở chỗ luật chung không nói.
+File toàn cục (`< 24 KB`) Agy (Antigravity, lệnh `agy`) nạp ở mọi phiên, chỉ giữ phần riêng của Agy. Luật làm việc dùng chung với Claude Code nằm ở `~/.gemini/config/rules/`: `CLAUDE.md` (cùng một file với `~/.claude/CLAUDE.md`), `communication-style.md` và phần riêng của người dùng `mine-*.md`; mọi câu "`CLAUDE.md` § …" trong skill và hook trỏ vào file đó. Khi xung đột, `CLAUDE.md` thắng mọi file luật khác, kể cả của repository (`AGENTS.md`, `CLAUDE.md`, `docs/`); trong khuôn khổ đó, yêu cầu của bạn (hoặc spec) quyết định làm gì, và luật của repository là mặc định ở chỗ `CLAUDE.md` không nói.
 
 ## Định danh
 
