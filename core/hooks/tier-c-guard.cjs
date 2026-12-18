@@ -29,10 +29,17 @@ function airflowTierC(command, depth = 0) {
       if (hit) return hit;
       continue;
     }
-    if (baseExe(w[0]) !== 'airflow' || w[1] !== 'dags') continue;
-    const sub = w[2] || '';
+    // A remote shell (`ssh host '<cmd>'`): the quoted remote command is read as a script.
+    if (baseExe(w[0]) === 'ssh' && depth < 3) {
+      const hit = w.slice(1).filter((a) => /\s/.test(a)).map((a) => airflowTierC(a, depth + 1)).find(Boolean);
+      if (hit) return hit;
+    }
+    // `airflow` anywhere in the words covers wrappers that run it (`docker exec <c> airflow`, `kubectl exec … --`, `sudo`).
+    const at = w.findIndex((a, k) => baseExe(a) === 'airflow' && w[k + 1] === 'dags');
+    if (at < 0) continue;
+    const sub = w[at + 2] || '';
     if (/^(pause|unpause|backfill)$/.test(sub)) return `airflow dags ${sub}`;
-    if (sub === 'trigger' && w.slice(3).some((a) => a === '-c' || a === '--conf' || /^(?:-c|--conf)=/.test(a))) {
+    if (sub === 'trigger' && w.slice(at + 3).some((a) => a === '-c' || a === '--conf' || /^(?:-c|--conf)=/.test(a))) {
       return 'airflow dags trigger --conf';
     }
   }

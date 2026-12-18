@@ -40,7 +40,7 @@ function isSecretGlob(glob) {
     const base = path.posix.basename(p.replace(/\\/g, '/'));
     if (!base || SAFE_FILE.test(base)) return false;
     const probe = base.replace(/\*+/g, 'x').replace(/\?/g, 'x');
-    return isSecretPath(base) || (/\.(?:env|pem)$/i.test(base) && !/^\.env\.(example|sample|template|dist)$/i.test(base)) ||
+    return isSecretPath(base) || /(^|\*)\.?env(\*|\.\*|$)/i.test(base) || (/\.(?:env|pem)$/i.test(base) && !/^\.env\.(example|sample|template|dist)$/i.test(base)) ||
       (/^(?:\.env\.|credentials.*json$|id_(?:rsa|ed25519))/i.test(base) && isSecretPath(probe));
   });
 }
