@@ -972,6 +972,28 @@ test('main-checkout-guard: a repo in the session scratchpad is a fixture, made o
   }
 });
 
+test('main-checkout-guard: a repo in the Orca chat scratch dir (ORCA_CHAT_SCRATCH_DIR) is a fixture; a sibling chat dir is not', () => {
+  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'orca-chat-'));
+  const chat = path.join(root, 'chat-scratch', 'abc');
+  const other = path.join(root, 'chat-scratch', 'abcd');
+  const before = process.env.ORCA_CHAT_SCRATCH_DIR;
+  try {
+    for (const d of [path.join(chat, 'snap'), path.join(other, 'snap')]) {
+      execFileSync('git', ['init', '-q', d]);
+      execFileSync('git', ['-C', d, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'x', '--allow-empty']);
+    }
+    process.env.ORCA_CHAT_SCRATCH_DIR = chat;
+    const writes = (command) => mainCheckoutGuard.writesMainCheckout(command, root);
+    assert.equal(writes(`cd "${path.join(chat, 'snap')}" && git checkout -q -- .`), false, 'a repo the chat session made');
+    assert.equal(writes(`cd "${path.join(other, 'snap')}" && git checkout -q -- .`), true, 'another chat dir sharing the prefix');
+    delete process.env.ORCA_CHAT_SCRATCH_DIR;
+    assert.equal(writes(`cd "${path.join(chat, 'snap')}" && git checkout -q -- .`), true, 'no Orca chat: gated as before');
+  } finally {
+    if (before === undefined) delete process.env.ORCA_CHAT_SCRATCH_DIR; else process.env.ORCA_CHAT_SCRATCH_DIR = before;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('main-checkout-guard: a dir mkdir makes, an absolute -C after an unknown cd, and Windows paths are judged where they lead', () => {
   const { fromMsys, inScratchpad, writesMainCheckout } = mainCheckoutGuard;
   assert.equal(fromMsys('/c/Users/TEBO/repo', 'win32'), 'C:/Users/TEBO/repo');
