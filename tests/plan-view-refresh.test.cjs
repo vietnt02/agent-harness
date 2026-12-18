@@ -91,6 +91,29 @@ test('no tab for the plan, a failing Orca, or no Orca at all: silent, exit 0', {
   assert.deepStrictEqual([r.status, r.stdout], [0, '']);
 });
 
+test('agy: a plan written with a file tool reaches the hook through the bridge; the bridge registers those tools', { skip: process.platform === 'win32' }, () => {
+  const agy = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'settings', 'agy-hooks.shared.json'), 'utf8'))['claude-bridge'];
+  const matcher = new RegExp(`^(?:${agy.PostToolUse[0].matcher})$`);
+  for (const tool of ['write_to_file', 'replace_file_content', 'multi_replace_file_content', 'write_file', 'edit_file', 'run_command']) assert.ok(matcher.test(tool), tool);
+  const env = setup((pages) => [{ browserPageId: 'p1', url: url(path.join(pages, 'plan-261218-demo-0000.html')) }]);
+  const bridge = path.join(__dirname, '..', 'agy', 'claude-hook-bridge.cjs');
+  const t0 = Date.now();
+  const r = spawnSync(process.execPath, [bridge, 'PostToolUse'], {
+    input: JSON.stringify({ conversationId: 'agy-pvr', toolCall: { name: 'replace_file_content', args: { TargetFile: env.plan } } }),
+    encoding: 'utf8', timeout: 30000,
+    env: { ...process.env, HOME: env.home, USERPROFILE: env.home, PLAN_VIEW_ORCA: env.bin } });
+  const ms = Date.now() - t0;
+  assert.strictEqual(r.status, 0, r.stderr);
+  assert.deepStrictEqual(calls(env).filter((a) => a[0] === 'goto').map((a) => arg(a, '--page')), ['p1']);
+  // A file that is not a plan costs the bridge no Orca call.
+  const before = calls(env).length;
+  spawnSync(process.execPath, [bridge, 'PostToolUse'], {
+    input: JSON.stringify({ conversationId: 'agy-pvr', toolCall: { name: 'write_to_file', args: { TargetFile: path.join(env.home, 'notes.md') } } }),
+    encoding: 'utf8', timeout: 30000, env: { ...process.env, HOME: env.home, USERPROFILE: env.home, PLAN_VIEW_ORCA: env.bin } });
+  assert.strictEqual(calls(env).length, before);
+  assert.ok(ms < 10000, `bridge took ${ms} ms`);
+});
+
 test('plan paths in a command: ~, $HOME and absolute forms; only files under ~/.claude/plans/<slug>/', () => {
   const env = setup(() => []);
   const prev = process.env.HOME;
