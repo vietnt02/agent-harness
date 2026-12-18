@@ -28,8 +28,9 @@ quay lại được. **Gỡ khi:** nền tảng có cơ chế duyệt và chạy
     án có được, mất và "Chọn khi"; không có lựa chọn thật thì không thành câu hỏi;
   - điểm yếu nhất của plan và chỗ kiểm nó;
   - các bước làm theo kết quả mỗi bước đem lại; chỉ đánh dấu chỗ khác thường, không lặp nhãn ở mọi bước;
-  - user sẽ thấy gì để biết việc chạy đúng (ảnh trang, số khớp nguồn, tin thử đã nhận) và ai xem; lúc
-    chạy ghi `→ đạt: <bằng chứng user mở được>`;
+  - user sẽ thấy gì để biết việc chạy đúng (ảnh trang, số khớp nguồn, tin thử đã nhận) và ai xem;
+  - lúc chạy, mỗi kết quả ở phần này và mỗi cách kiểm kỹ thuật ở phần cho agent ghi `→ đạt: <bằng chứng>`
+    ngay tại dòng của nó (bằng chứng đúng tầng; ở phần user đọc là thứ user mở được);
   - việc user phải làm trước (đăng nhập, cấp quyền), nếu có;
   - việc user quyết không làm, kèm lời của user;
   - hình khi có thứ để thấy (storyboard, bảng dữ liệu mẫu, mockup, sơ đồ luồng);
