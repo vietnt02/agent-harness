@@ -751,6 +751,27 @@ test('worker-start-receipt: a send to a running worker says the receipt is only 
 });
 
 
+test('secret-file-guard: a print sent into a regular file prints nothing; a print to the terminal, stderr or tee still blocks', () => {
+  const guard = require('../core/hooks/secret-file-guard.cjs');
+  const E = '.e' + 'nv';
+  const checker = guard.loadChecker();
+  const run = (x) => guard.decide({ tool_name: 'Bash', tool_input: { command: x }, transcript_path: '/t' }, { checker, userTexts: () => [] });
+  for (const c of [
+    `grep -E "^(A|B)=" ${E} > out.txt`,
+    `grep K ${E} >> "$R/.dev.vars"`,
+    `rm -rf x; mkdir x; grep -E "^(A)=" "$W/../../a/${E}" > "$R/.dev.vars"; ls "$R"; cat "$R/f.ts"`,
+    `grep K ${E} 1>/tmp/x`,
+  ]) assert.equal(run(c), '', c);
+  for (const c of [
+    `grep K ${E}`,
+    `cat ${E} | tee out`,
+    `grep K ${E} > /dev/stdout`,
+    `grep K ${E} >&2`,
+    `grep K ${E} 2>/tmp/err`,
+    `grep K ${E} > /dev/tty`,
+  ]) assert.match(run(c), /would print a secret file/, c);
+});
+
 test('secret-file-guard: closed blocklist blocks printing secret files or loaded vars and passes other uses', () => {
   const guard = require('../core/hooks/secret-file-guard.cjs');
   const E = '.e' + 'nv';
