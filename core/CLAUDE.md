@@ -71,7 +71,7 @@ Two fair readings that lead to different actions:
 ## Delegation
 
 Spawn agents only for a block I opened or my question; who builds and reviews is `ntv-autopilot`'s.
-No logic, skill or rule is **graded by its author**: an Orca worker (harness text: fresh subagent)
+No logic, skill or rule is **graded by its author**: an Orca worker (agent-harness text: fresh subagent)
 reviews it (below review's thresholds, its other check). A **reviewer's PASS** is input, not the gate:
 you decide each finding, fixed in the block's own output; a finding you skip on your own work comes to me, reasoned.
 
