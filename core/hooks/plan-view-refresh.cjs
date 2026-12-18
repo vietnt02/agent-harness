@@ -31,7 +31,8 @@ function planPathsIn(command) {
   const out = new Set();
   if (readOnly(String(command || ''))) return [];
   for (const m of String(command || '').matchAll(/(?:~|\$HOME|\$\{HOME\}|[A-Za-z]:)?[^\s'"`;|&<>]*[\\/]\.claude[\\/]plans[\\/][^\s'"`;|&<>]+?\.md/g)) {
-    const p = m[0].replace(/^(?:~|\$HOME|\$\{HOME\})(?=[\\/])/, os.homedir());
+    // `P=~/.claude/plans/…` assigns the path to a variable: the path starts after `P=`.
+    const p = m[0].replace(/^\w+=/, '').replace(/^(?:~|\$HOME|\$\{HOME\})(?=[\\/])/, os.homedir());
     if (isPlan(p) && fs.existsSync(p)) out.add(path.resolve(p));
   }
   return [...out];

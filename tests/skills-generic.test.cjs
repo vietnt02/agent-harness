@@ -73,11 +73,13 @@ test('skills and the agy rules hold no machine, repo or incident specifics', () 
   assert.deepEqual(hits, [], `move these to ~/.claude/knowledge/, the repo they describe, or drop them:\n${hits.join('\n')}`);
 });
 
-test('no tracked file names what the local denylist holds', { skip: !fs.existsSync(DENYLIST) && 'no local denylist' }, () => {
+test('no tracked or new file names what the local denylist holds', { skip: !fs.existsSync(DENYLIST) && 'no local denylist' }, () => {
   const names = fs.readFileSync(DENYLIST, 'utf8').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
   // `-` and `_` split words, so `name-api` and `name_db` still hit.
   const words = names.map((n) => new RegExp(`(?<![\\p{L}\\d])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\d])`, 'iu'));
-  const tracked = execFileSync('git', ['-C', REPO, 'ls-files'], { encoding: 'utf8' }).split('\n').filter(Boolean);
+  // New files too (untracked, not ignored): the run before the first commit must see them, not only after the push.
+  const files = (args) => execFileSync('git', ['-C', REPO, 'ls-files', ...args], { encoding: 'utf8' }).split('\n').filter(Boolean);
+  const tracked = [...files([]), ...files(['--others', '--exclude-standard'])];
   const hits = [];
   for (const rel of tracked) {
     if (words.some((w) => w.test(rel))) hits.push(`${rel} (path)`);
