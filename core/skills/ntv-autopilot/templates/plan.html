@@ -47,18 +47,18 @@ cwd: {thư mục mở phiên}
 
 <h2>Sẽ làm</h2>
 <ol class="steps">
-  <li data-step="1">Viết job đọc bảng doanh thu và dựng tin tóm tắt <div class="dt"><code>jobs/weekly_report.py</code></div></li>
-  <li data-step="2">Chạy thử trên số tuần trước, so tổng với bảng gốc</li>
+  <li data-step="1">Có một bản tin tóm tắt số tuần, dựng tự động từ bảng doanh thu</li>
+  <li data-step="2">Bản tin của tuần trước ra đúng số như bảng gốc</li>
   <li data-step="3">Gửi bản thử cho riêng user
     <blockquote data-send="user (tin riêng)">Báo cáo tuần 51: doanh thu 1,2 tỷ (+8%), 3 khách mới…</blockquote></li>
   <li data-step="4" data-tier="C">Bật lịch gửi thứ Hai 8:00 vào nhóm bán hàng: từ đó mọi người trong nhóm nhận tin mỗi tuần</li>
 </ol>
 
-<h2>Kiểm thế nào</h2>
+<h2>Bạn sẽ thấy gì để biết nó chạy đúng</h2>
 <table>
-  <tr><th>Khẳng định</th><th>Kiểm</th><th>Tầng</th><th>Ai</th></tr>
-  <tr><td>Tổng trong tin khớp bảng gốc</td><td>So tổng từng nhóm với query riêng trên số tuần trước</td><td>dữ liệu thật</td><td>agent</td></tr>
-  <tr><td>Tin đọc rõ trên điện thoại</td><td>Bản thử ở bước 3</td><td>tin đã gửi</td><td>user</td></tr>
+  <tr><th>Kết quả</th><th>Bằng chứng</th><th>Ai xem</th></tr>
+  <tr><td>Số trong tin đúng</td><td>Bảng so số tuần trước: tin và bảng gốc, từng nhóm khách</td><td>agent, gửi bạn ảnh bảng so</td></tr>
+  <tr><td>Tin đọc rõ trên điện thoại</td><td>Tin thử ở bước 3</td><td>bạn</td></tr>
 </table>
 
 <h2>Trước và sau</h2>
@@ -67,12 +67,13 @@ cwd: {thư mục mở phiên}
   <tr><td>Nhóm bán hàng</td><td>Chờ một người xuất file thứ Hai</td><td>Nhận tin lúc 8:00</td></tr>
 </table>
 
-<p><b>Cần sẵn:</b> quyền gửi vào nhóm của bot (kiểm: gọi API danh sách nhóm của bot, thấy nhóm) · có.</p>
 <p><b>Không làm:</b> báo cáo theo ngày ("tuần là đủ").</p>
 
 <details class="trust">
-  <summary>Cho agent: thiết kế, thư mục, worker</summary>
-  <p><b>Thiết kế:</b> job đọc bảng bằng client có sẵn của repo; tin dựng từ một template; lịch bằng scheduler của repo.</p>
+  <summary>Cho agent: thiết kế, cách kiểm, thư mục, worker</summary>
+  <p><b>Thiết kế:</b> job <code>jobs/weekly_report.py</code> đọc bảng bằng client có sẵn của repo; tin dựng từ một template; lịch bằng scheduler của repo.</p>
+  <p><b>Cách kiểm:</b> bước 2 so tổng từng nhóm khách với một query riêng trên dữ liệu thật của tuần trước.</p>
+  <p><b>Cần sẵn:</b> quyền gửi vào nhóm của bot (kiểm: gọi API danh sách nhóm của bot, thấy nhóm) · có.</p>
   <p><b>Thư mục:</b> <code>{đường dẫn tuyệt đối của repo hay worktree}</code></p>
   <p><b>Worker:</b> không, coordinator tự làm.</p>
 </details>

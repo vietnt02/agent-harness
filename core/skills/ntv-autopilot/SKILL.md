@@ -20,18 +20,21 @@ quay lại được. **Gỡ khi:** nền tảng có cơ chế duyệt và chạy
   - bước không quay lại được hay chạm người khác: phần tử có `data-tier="C"`, chữ nêu từng tác động;
   - force push: `data-force-push="<nhánh>"`;
   - tin sẽ gửi: `<blockquote data-send="<nơi gửi>">` chữ nguyên văn sẽ gửi.
-- **Phần user đọc**: soạn theo nội dung của việc, để đọc một lần là quyết được. Có đủ các ý sau, thứ tự
-  và hình thức tuỳ việc:
+- **Phần user đọc**: soạn theo nội dung của việc và theo kết quả, để đọc một lần là quyết được; không
+  file, lệnh, tên hàm hay chữ kỹ thuật nào ngoài phần cho agent. Có đủ các ý sau, thứ tự và hình thức tuỳ
+  việc:
   - đầu trang: việc gì đổi cho ai, cách làm, chi phí, đường lui, rủi ro chính;
   - các quyết định của user lên trước, đánh số; mỗi câu là một lựa chọn thật, đề xuất trước, mỗi phương
     án có được, mất và "Chọn khi"; không có lựa chọn thật thì không thành câu hỏi;
   - điểm yếu nhất của plan và chỗ kiểm nó;
-  - các bước làm bằng lời thường; chỉ đánh dấu chỗ khác thường, không lặp nhãn ở mọi bước;
-  - mỗi khẳng định kiểm thế nào: kiểm gì, ở tầng nào, ai kiểm; lúc chạy ghi `→ đạt: <bằng chứng>`;
-  - thứ cần sẵn (đăng nhập, quyền, quota) và kết quả kiểm hôm nay;
+  - các bước làm theo kết quả mỗi bước đem lại; chỉ đánh dấu chỗ khác thường, không lặp nhãn ở mọi bước;
+  - user sẽ thấy gì để biết việc chạy đúng (ảnh trang, số khớp nguồn, tin thử đã nhận) và ai xem; lúc
+    chạy ghi `→ đạt: <bằng chứng user mở được>`;
+  - việc user phải làm trước (đăng nhập, cấp quyền), nếu có;
   - việc user quyết không làm, kèm lời của user;
   - hình khi có thứ để thấy (storyboard, bảng dữ liệu mẫu, mockup, sơ đồ luồng);
-  - cuối trang, phần cho agent: thiết kế, file, thư mục, worker và model.
+  - cuối trang, phần cho agent, gập sẵn: thiết kế, file, lệnh, thư mục, cách kiểm kỹ thuật, thứ cần sẵn
+    và kết quả kiểm hôm nay, worker và model.
 - Trước khi trình: đọc mọi thứ đọc được; bước nào chạy thử an toàn được (tạo mới, xoá được, không tốn
   tiền, không chạm ai) thì chạy thử luôn và ghi kết quả. Chỉ điều chỉ user quyết mới thành câu hỏi.
   Việc khó đảo ngược (schema, migration, contract công khai, dữ liệu người khác đọc): thêm một thiết kế
@@ -101,7 +104,8 @@ quay lại được. **Gỡ khi:** nền tảng có cơ chế duyệt và chạy
 
 ## 7. Báo cáo
 
-- Theo thứ tự: `**Đã làm:**` (từng việc, đã kiểm gì, cách nào), `**Quyết định thay bạn:**`,
+- Theo kết quả (`CLAUDE.md` § Cách nói), theo thứ tự: `**Đã làm:**` (cái giờ chạy được, ai thấy gì đổi,
+  bằng chứng user mở được; chi tiết kỹ thuật một dòng cuối), `**Quyết định thay bạn:**`,
   `**Đã park:**` (vì sao, cần lệnh hay quyết định gì), `**Ngoài phạm vi:**`, `**CHƯA kiểm:**`; câu hỏi
   đánh số ở cuối, đề xuất trước.
 - `status: done` khi mọi bước đã chạy, mọi khẳng định có `→ đạt:` hay `→ bạn ok:`, và `CHƯA kiểm:` là
