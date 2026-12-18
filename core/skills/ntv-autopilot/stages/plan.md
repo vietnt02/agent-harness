@@ -103,13 +103,13 @@ it lists (`CLAUDE.md` § Mutation gate, Standing permission).
    user's access or shows only after the run is an open question saying so. All settled: show the
    final gate, unasked.
    With every question answered (`→ bạn:`) and `Hợp đồng đầu ra:` complete (a worker build: its `Thiết kế:`), that turn's
-   text is the final gate: the plan's full path, the steps by group with each tier C step, the
-   prerequisites with their results, the `ai kiểm: bạn` lines (what the user will check), what is not
-   done, and the words that run it.
+   text is the final gate, short since the page holds the rest: the plan's full path and the page's
+   `file://` link, each tier C step with its impact (or "không có"), each answer it rests on in one line,
+   and the words that run it.
    Each gate (a question round or the final gate): `node ~/.claude/scripts/view.cjs plan <file>`; in Orca,
    the page in a browser tab beside the chat (`orca tab create --worktree path:<cwd> --url <file:// link>`
-   once per plan; hook `plan-view-refresh` reloads it on each plan write); the text gate above stays, with
-   the page's `file://` link, never the page inline, and its questions keep the page's numbers. A changed plan shows its gate again (a follow-up joined to it,
+   once per plan; hook `plan-view-refresh` reloads it on each plan write); never the page inline, and the
+   text's questions keep the page's numbers. A changed plan shows its gate again (a follow-up joined to it,
    `SKILL.md` § Three levels: only its new actions); an unchanged one, only if the user asks.
    The plan runs only on the user's answer to its gate, sent after the gate was shown: an order given
    before the plan was written opens the plan, never runs it; a reply to another point is no yes.

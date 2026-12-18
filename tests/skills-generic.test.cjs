@@ -4,7 +4,7 @@
  * file at all (skills/ntv-kaizen § Apply). This scans every file under core/skills/ for the marks
  * such content leaves: a home or app-data path, an Orca ID, a dated event, a numbered issue link, an
  * email. Names (companies, projects, repos, people) cannot be listed in a public repo: when
- * ~/.claude/knowledge/public-denylist.txt exists on the machine, every tracked file is also scanned
+ * ~/.claude/knowledge/public-denylist.txt exists on the machine, every tracked or new file is also scanned
  * for each of its lines (one name per line, whole word, any case). CI has no such file and skips it.
  * Runs with `node --test "tests/*.test.cjs"`.
  */
@@ -73,11 +73,13 @@ test('skills and the agy rules hold no machine, repo or incident specifics', () 
   assert.deepEqual(hits, [], `move these to ~/.claude/knowledge/, the repo they describe, or drop them:\n${hits.join('\n')}`);
 });
 
-test('no tracked file names what the local denylist holds', { skip: !fs.existsSync(DENYLIST) && 'no local denylist' }, () => {
+test('no tracked or new file names what the local denylist holds', { skip: !fs.existsSync(DENYLIST) && 'no local denylist' }, () => {
   const names = fs.readFileSync(DENYLIST, 'utf8').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
   // `-` and `_` split words, so `name-api` and `name_db` still hit.
   const words = names.map((n) => new RegExp(`(?<![\\p{L}\\d])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\d])`, 'iu'));
-  const tracked = execFileSync('git', ['-C', REPO, 'ls-files'], { encoding: 'utf8' }).split('\n').filter(Boolean);
+  // New files too (untracked, not ignored): the run before the first commit must see them, not only after the push.
+  const files = (args) => execFileSync('git', ['-C', REPO, 'ls-files', ...args], { encoding: 'utf8' }).split('\n').filter(Boolean);
+  const tracked = [...files([]), ...files(['--others', '--exclude-standard'])];
   const hits = [];
   for (const rel of tracked) {
     if (words.some((w) => w.test(rel))) hits.push(`${rel} (path)`);
@@ -86,7 +88,7 @@ test('no tracked file names what the local denylist holds', { skip: !fs.existsSy
       if (words.some((w) => w.test(line))) hits.push(`${rel}:${i + 1}`);
     });
   }
-  assert.deepEqual(hits, [], `a denylisted name is in a tracked file (lines only, names not printed):\n${hits.join('\n')}`);
+  assert.deepEqual(hits, [], `a denylisted name is in a tracked or new file (lines only, names not printed):\n${hits.join('\n')}`);
 });
 
 test('the marks hit what they are for and miss ratios', () => {

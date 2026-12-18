@@ -125,6 +125,8 @@ test('plan paths in a command: ~, $HOME and absolute forms; only files under ~/.
     assert.deepStrictEqual(planPathsIn(`cat > ~/.claude/plans/-x/261218-demo.md <<EOF`), [env.plan]);
     assert.deepStrictEqual(planPathsIn(`python3 x.py "$HOME/.claude/plans/-x/261218-demo.md"`), [env.plan]);
     assert.deepStrictEqual(planPathsIn(`cp a ${env.plan}`), [env.plan]);
+    assert.deepStrictEqual(planPathsIn(`P=~/.claude/plans/-x/261218-demo.md; sed -i '' 's/^status: draft$/status: approved/' "$P"`), [env.plan], 'a path assigned to a variable');
+    assert.deepStrictEqual(planPathsIn(`P=~/.claude/plans/-x/261218-demo.md; head -5 "$P"`), [], 'a variable only read');
     assert.deepStrictEqual(planPathsIn('cp a ~/.claude/plans/-x/missing.md'), [], 'a file that does not exist');
     assert.deepStrictEqual(planPathsIn('cat ~/.claude/plans/README.md'), [], 'not inside a slug folder');
     const tabs = [{ url: 'file:///a/plan-261218-demo-1a2b.html' }, { url: 'file:///a/plan-261218-demo-x-1a2b.html' }, { url: 'file:///a/plan-261218-demo.html' }];

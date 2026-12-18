@@ -17,10 +17,10 @@ purpose, what breaks without it); then it is deleted or redesigned, never given 
 | build § 3 (a turn a worker wakes; reading a quiet agy worker) | 2 |
 | build § 2 (a shell command on a paired host) | 2 |
 | `communication-style` (when an ask is sent; several questions read as one yes) | 6 |
-| plan § Approve (what approves a plan; an order read as the run approval) | 3 |
+| plan § Approve (what approves a plan; an order read as the run approval; an order before the plan read as a decision) | 4 |
 | build § 2 Chọn model (Claude unasked, quota before a dispatch; critique model) | 4 |
 | `claude/python/setup.sh` (no safe trial run) | 1 |
-| `CLAUDE.md` § Scope (what counts as a decision) | 2 |
+| `CLAUDE.md` § Scope (what counts as a decision; a plan's gate read as a default) | 3 |
 | `CLAUDE.md` § Verification (foresee scope) | 1 |
 | plan Test strategy (an unchecked point before merge) | 2 |
 | plan Hợp đồng đầu ra (output schema not settled) | 2 |
@@ -56,3 +56,5 @@ purpose, what breaks without it); then it is deleted or redesigned, never given 
 | `CLAUDE.md` § Delegation (another model run with `agy -p`, not an Orca worker) | 1 |
 | `CLAUDE.md` overlay order (a project's `AGENTS.md` against the overlay) | 1 |
 | classifier `Approved Work` (a hand-off before the PR existed did not approve its merge) | 3 |
+| `plan-view-refresh` (a plan path assigned to a shell variable) | 1 |
+| `skills-generic` denylist test (new files not yet tracked) | 1 |
