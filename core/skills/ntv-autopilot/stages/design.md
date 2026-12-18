@@ -25,4 +25,4 @@
 
 The work items go into a plan written per `stages/plan.md`: `chốt làm` and `chốt không làm` as its step
 3 defines them, each `đang mở` as one of its open questions; its step 5 asks them and shows the one
-final gate.
+gate.

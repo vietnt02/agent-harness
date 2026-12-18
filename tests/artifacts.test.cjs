@@ -12,6 +12,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 require('./lib/isolated-temp.cjs');
+const { htmlPlan } = require('./lib/html-plan.cjs');
 const { spawnSync } = require('child_process');
 
 const REPO = path.resolve(__dirname, '..');
@@ -60,7 +61,7 @@ test('rules-budget: a plan set to approved is noted unless its quote answers the
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'art-appr-'));
   const M0 = 'Vấn đề: v\nPlaybook: skip: việc nhỏ\nNguyên tắc: không: một giá trị';
   try {
-    const plan = path.join(home, '.claude', 'plans', 'C--x', '261205-reels.md');
+    const plan = path.join(home, '.claude', 'plans', 'C--x', '261205-reels.html');
     fs.mkdirSync(path.dirname(plan), { recursive: true });
     const t = path.join(home, 't.jsonl');
     const line = (rec) => JSON.stringify(rec) + '\n';
@@ -72,8 +73,8 @@ test('rules-budget: a plan set to approved is noted unless its quote answers the
     const said = (text) => line({ type: 'user', message: { content: text } });
     const approved = (S, quote) => PLAN(M0).replace('status: draft', `status: approved\napproved: "${quote}" 2026-12-05 23:14 UTC+7`).replace('session: S', `session: ${S}`);
     const edit = (S, content) => hook('rules-budget.cjs', { hook_event_name: 'PreToolUse', session_id: S, transcript_path: t,
-      tool_name: 'Write', tool_input: { file_path: plan, content } }, home);
-    const draft = () => fs.writeFileSync(plan, PLAN(M0));
+      tool_name: 'Write', tool_input: { file_path: plan, content: htmlPlan(content) } }, home);
+    const draft = () => fs.writeFileSync(plan, htmlPlan(PLAN(M0)));
 
     // A reply to another point of a multi-topic message ("don't delay the Reel") is no approval.
     draft();
@@ -100,13 +101,13 @@ test('rules-budget: a plan set to approved is noted unless its quote answers the
     fs.writeFileSync(t, gate(`Plan ${plan}: chạy không?`) + said('ok chốt plan, chạy đi'));
     const S5 = sid('appr5');
     assert.equal(context(edit(S5, approved(S5, 'ok chốt plan, chạy đi'))), '', 'the user\'s own words after the gate');
-    fs.writeFileSync(plan, approved(S5, 'ok chốt plan, chạy đi'));
+    fs.writeFileSync(plan, htmlPlan(approved(S5, 'ok chốt plan, chạy đi')));
     assert.equal(context(edit(S5, approved(S5, 'ok chốt plan, chạy đi') + '\nprogress')), '', 'a plan already approved is not judged again');
 
     // A shell write is read after the Bash call: judged once, progress edits after it are not.
     const S6 = sid('appr6');
     fs.writeFileSync(t, said('tôi chờ được, cứ làm đi'));
-    fs.writeFileSync(plan, approved(S6, 'tôi chờ được, cứ làm đi'));
+    fs.writeFileSync(plan, htmlPlan(approved(S6, 'tôi chờ được, cứ làm đi')));
     const bash = () => hook('rules-budget.cjs', { hook_event_name: 'PostToolUse', session_id: S6, transcript_path: t,
       tool_name: 'Bash', tool_input: { command: 'python3 approve.py' } }, home);
     assert.match(context(bash()), /is set to status: approved/);
@@ -118,12 +119,12 @@ test('rules-budget: a plan set to approved is noted unless its quote answers the
 test('rules-budget: a plan write is noted for a missing field and for a method file never read; a full, read one passes', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'art-home-'));
   try {
-    const plan = path.join(home, '.claude', 'plans', 'C--x', '261205-t.md');
+    const plan = path.join(home, '.claude', 'plans', 'C--x', '261205-t.html');
     fs.mkdirSync(path.dirname(plan), { recursive: true });
     const t = path.join(home, 't.jsonl');
     const S = sid('plan');
     const write = (content) => hook('rules-budget.cjs', { hook_event_name: 'PreToolUse', session_id: S, transcript_path: t,
-      tool_name: 'Write', tool_input: { file_path: plan, content: content.replace('session: S', `session: ${S}`) } }, home);
+      tool_name: 'Write', tool_input: { file_path: plan, content: htmlPlan(content.replace('session: S', `session: ${S}`)) } }, home);
     fs.writeFileSync(t, JSON.stringify({ type: 'user', message: { content: 'viết plan' } }) + '\n');
     // A draft naming no session, or another one, is told this session's id: hooks find a plan by it.
     assert.match(context(write(PLAN('Vấn đề: v').replace('session: S', 'session: unknown'))), new RegExp(`session: unknown.*${S}`));
@@ -177,9 +178,9 @@ test('rules-budget: the first edit to a repo with no plan naming the session is 
     assert.match(context(edit(s)), /no plan names this session/);
     assert.equal(context(edit(s)), '', 'said once a session');
     const s2 = sid('withplan');
-    const plan = path.join(home, '.claude', 'plans', 'C--x', '261205-p.md');
+    const plan = path.join(home, '.claude', 'plans', 'C--x', '261205-p.html');
     fs.mkdirSync(path.dirname(plan), { recursive: true });
-    fs.writeFileSync(plan, `---\nstatus: draft\nsession: ${s2}\n---\n`);
+    fs.writeFileSync(plan, htmlPlan(`---\nstatus: draft\nsession: ${s2}\n---\n`));
     assert.equal(context(edit(s2)), '', 'a plan names the session');
     // Not in a git work tree; a subagent; an Orca worker: never.
     const loose = fs.mkdtempSync(path.join(os.tmpdir(), 'art-loose-'));
@@ -565,7 +566,7 @@ test('rules-budget gateAnswered: bookkeeping on an approved plan (approved: line
 test('rules-budget approvalProblem: an approved: time more than 10 minutes off the user\'s answer is told; the right time passes', () => {
   const { approvalProblem } = require('../core/hooks/rules-budget.cjs');
   const plansDir = path.join(os.homedir(), '.claude', 'plans', 'w');
-  const P = path.join(plansDir, '261218-skew.md');
+  const P = path.join(plansDir, '261218-skew.html');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skew-'));
   try {
     const t = path.join(dir, 't.jsonl');

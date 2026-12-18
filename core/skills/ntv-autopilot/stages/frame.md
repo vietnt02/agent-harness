@@ -28,5 +28,5 @@ Stop when you can predict his reaction to the finished result.
 Restate as: problem, exact requirements, goals, done means (observable end states, cleanup
 included), non-goals, constraints. Show the end state inline (a Mermaid diagram, a text mockup,
 a before/after), labelled as proposed, sent with no ask: it is feedback. Once chốt it becomes the
-plan's Hợp đồng đầu ra, confirmed at the plan's final gate (`stages/plan.md` step 5), not in a
+plan's Hợp đồng đầu ra, confirmed at the plan's gate (`stages/plan.md` § Approve), not in a
 separate ask; a reply saying it is not quite right returns to step 3.

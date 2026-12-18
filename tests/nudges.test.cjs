@@ -11,6 +11,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 require('./lib/isolated-temp.cjs');
+const { htmlPlan } = require('./lib/html-plan.cjs');
 const { spawnSync, execFileSync } = require('child_process');
 
 const HOOKS = path.join(__dirname, '..', 'core', 'hooks');
@@ -303,9 +304,9 @@ test('answer-first: under an approved plan of this session a mid-turn question i
     assert.match(context(hook('answer-first.cjs', payload, home)), /A question approves nothing/, 'no plan: only answered');
     const plans = path.join(home, '.claude', 'plans', dir.replace(/[^A-Za-z0-9]/g, '-'));
     fs.mkdirSync(plans, { recursive: true });
-    fs.writeFileSync(path.join(plans, 'p.md'), '---\nstatus: draft\nsession: af-s1\n---\n');
+    fs.writeFileSync(path.join(plans, 'p.html'), htmlPlan('---\nstatus: draft\nsession: af-s1\n---\n'));
     assert.match(context(hook('answer-first.cjs', payload, home)), /A question approves nothing/, 'a draft plan approves nothing');
-    fs.writeFileSync(path.join(plans, 'p.md'), '---\nstatus: approved\nsession: af-s1\n---\n');
+    fs.writeFileSync(path.join(plans, 'p.html'), htmlPlan('---\nstatus: approved\nsession: af-s1\n---\n'));
     const out = context(hook('answer-first.cjs', payload, home));
     assert.match(out, /answer, then go on with it/);
     assert.doesNotMatch(out, /A question approves nothing/);

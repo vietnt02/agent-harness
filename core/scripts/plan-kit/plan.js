@@ -7,7 +7,7 @@
  * - one tab per `section.part`, by its `h2`;
  * - a note box under each step (`ol.steps > li`) and option cards (`.q .opt`) to click, while the plan is a draft;
  * - the answer to copy into the chat: one line per open question ("(chưa trả lời)" when blank), "bước N: …" per
- *   note, "Ý khác: …";
+ *   note, "Ý khác: …"; a run box that makes it the plan's approval too (stages/plan.md § Approve);
  * - memory across a reload (the agent's hook reloads the tab on each plan write): the tab open, the scroll, the
  *   choices and notes, kept in localStorage under the plan's path.
  * Nothing is sent anywhere: the user copies the answer into the chat.
@@ -16,12 +16,22 @@
   'use strict';
 
   // The text to copy: state = { questions: [{ n, value, note }], notes: { <step number>: text }, other }.
-  // It never approves anything (hooks/lib/user-intent.cjs isApproval): the run waits for the user's own words at the
-  // final gate. A question round ends with CLOSING, whose "Chưa chạy" stops any approval word in an answer, a note
-  // or "Ý khác"; with no open question, the text opens with "Chưa chạy, sửa plan trước:". Each value is one line
+  // It approves nothing (hooks/lib/user-intent.cjs isApproval) unless the run box is ticked and the round is
+  // runnable: every open question has an option picked and nothing else is written (no note, no "Ý khác"); then it
+  // ends with RUN, the plan's approval with these answers (stages/plan.md § Approve). Otherwise a question round ends
+  // with CLOSING, whose "Chưa chạy" stops any approval word in an answer, a note or "Ý khác"; with no open
+  // question, the text opens with "Chưa chạy, sửa plan trước:". Each value is one line
   // (a typed line break would start a clause the hooks read alone), and every open question gets a line, a blank
   // one saying so, so a partial answer never reads as a full one.
   const CLOSING = 'Chưa chạy: đây là câu trả lời, chưa phải lời duyệt.';
+  const RUN = 'Chạy luôn: ghi các câu trả lời trên vào plan rồi chạy.';
+  const clean = (s) => String(s || '').trim();
+  // Whether this round may run at once: open questions, each with an option and no note, no step note, no "Ý khác".
+  function runnable(state) {
+    const qs = state.questions || [];
+    return qs.length > 0 && qs.every((q) => clean(q.value) && !clean(q.note))
+      && !Object.keys(state.notes || {}).some((k) => clean(state.notes[k])) && !clean(state.other);
+  }
   function buildAnswer(state) {
     const one = (s) => String(s || '').trim().replace(/\s*\n\s*/g, ' / ').replace(/[ \t]+/g, ' ');
     const qs = state.questions || [];
@@ -36,7 +46,7 @@
     const lines = qs.map((q) => `${q.n}. ${[one(q.value), one(q.note)].filter(Boolean).join(', ') || '(chưa trả lời)'}`);
     lines.push(...notes);
     if (other) lines.push(`Ý khác, chưa chạy: ${other}`);
-    lines.push(CLOSING);
+    lines.push(state.run && runnable(state) ? RUN : CLOSING);
     return lines.join('\n');
   }
 
@@ -48,7 +58,7 @@
     return out;
   }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { buildAnswer, frontMatter };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { buildAnswer, runnable, frontMatter };
   if (typeof document === 'undefined') return;
 
   const $ = (sel, el) => (el || document).querySelector(sel);
@@ -174,6 +184,8 @@
 
     // The answer box, at the end of part 3 (or of the page), while the plan is a draft.
     let out = null;
+    let runBox = null;
+    let runHint = null;
     if (!locked) {
       const box = make('div', 'pk-answer');
       box.appendChild(make('div', 'pk-label', open.length ? 'Câu trả lời để chép vào chat:' : 'Không còn câu hỏi. Ghi chú để chép vào chat:'));
@@ -182,6 +194,17 @@
       other.value = st.other || '';
       other.addEventListener('input', () => { st.other = other.value; render(); save(); });
       box.appendChild(other);
+      if (open.length) {
+        const lab = make('label', 'pk-run');
+        runBox = make('input');
+        runBox.type = 'checkbox';
+        runBox.checked = !!st.run;
+        runBox.addEventListener('change', () => { st.run = runBox.checked; render(); save(); });
+        lab.append(runBox, ' Trả lời xong thì chạy luôn');
+        runHint = make('span', 'pk-run-hint');
+        lab.appendChild(runHint);
+        box.appendChild(lab);
+      }
       out = make('pre', 'pk-out');
       box.appendChild(out);
       const btn = make('button', 'pk-copy', 'Chép');
@@ -204,8 +227,16 @@
       if (!out) return;
       const notes = {};
       for (const s of steps) if (st.notes[s.key]) notes[s.n] = st.notes[s.key];
-      out.textContent = buildAnswer({ questions: open.map((q) => ({ n: q.n, value: st.ans[q.n], note: st.qnote[q.n] })), notes, other: st.other })
-        || '(chưa có gì để chép)';
+      const state = { questions: open.map((q) => ({ n: q.n, value: st.ans[q.n], note: st.qnote[q.n] })), notes, other: st.other, run: !!st.run };
+      if (runBox) {
+        const ok = runnable(state);
+        runBox.disabled = !ok;
+        // Shown ticked only while it takes effect; the wish is kept and shows again once the round is all cards.
+        runBox.checked = ok && !!st.run;
+        runBox.parentNode.classList.toggle('pk-run-off', !ok);
+        runHint.textContent = ok ? '' : ' (chỉ khi mọi câu đã chọn một thẻ, không có ghi chú hay Ý khác)';
+      }
+      out.textContent = buildAnswer(state) || '(chưa có gì để chép)';
     }
 
     // Tabs, one per part.

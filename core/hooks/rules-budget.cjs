@@ -2,14 +2,14 @@
 /**
  * rules-budget.cjs - the shape of a plan. The rule files' character budgets are checked in CI on the
  * tracked copy (tools/rules-budget.cjs), not here.
- * PreToolUse(Edit|Write|MultiEdit) on a plan (~/.claude/plans/<slug>/*.md): a heading or field of
- * ntv-autopilot templates/plan.md missing, or a pstack file its `Playbook:`/`Nguyên tắc:` names that
+ * PreToolUse(Edit|Write|MultiEdit) on a plan (~/.claude/plans/<slug>/*.html): a heading or field of
+ * ntv-autopilot templates/plan.html missing, or a pstack file its `Playbook:`/`Nguyên tắc:` names that
  * this session never read, is noted back as context (lib/artifact-lint.cjs): the gate comes after the
  * write, so a note lands in time; never a blocking error.
  * A plan of this session set to `status: approved` whose `approved:` quote is neither the user's message
  * after the gate of the plan (the closing text of a turn naming it, shown after the plan was last written) is noted back once per approval
- * (Edit/Write before it runs, a shell write after the Bash call): only the answer to the final gate
- * approves a plan (ntv-autopilot stages/plan.md § Approve); a reply to another point
+ * (Edit/Write before it runs, a shell write after the Bash call): only the answer to its gate (the final
+ * gate, or a question round answered with a run word) approves a plan (ntv-autopilot stages/plan.md § Approve); a reply to another point
  * of the same message is none.
  * PreToolUse(Edit|Write|MultiEdit) setting a plan to `status: done` while a `## Done when` line holds no
  * result (`→ đạt: <evidence>` or `→ bạn ok: "<words>"`) is denied: a plan is done only when every claim is
@@ -75,7 +75,7 @@ function planProblem(file, after, transcript, sessionId) {
   const known = knownMethodNames(METHOD_MAP);
   const unread = unreadMethod(methodNames(after).filter((n) => !known || known.has(n)), transcript);
   const parts = [];
-  if (missing.length) parts.push(`lacks ${missing.join(', ')} (ntv-autopilot templates/plan.${/\.html$/i.test(file) ? 'html' : 'md'})`);
+  if (missing.length) parts.push(`lacks ${missing.join(', ')} (ntv-autopilot templates/plan.html)`);
   if (sessionId && draft && named !== sessionId) {
     parts.push(`says session: ${named || '(none)'}, but this session is ${sessionId} (\`$CLAUDE_CODE_SESSION_ID\`): write that id`);
   }
@@ -225,7 +225,7 @@ function approvalProblem(file, before, after, transcript, sessionId) {
   }
   return `plan ${path.basename(file)} is set to status: approved, but no gate naming it (the closing text of a turn) ` +
     (quote ? `was answered with "${quote}" ` : 'was answered ') +
-    'after the plan was last written. Only the user\'s answer to its final gate approves it (ntv-autopilot stages/plan.md § Approve; ' +
+    'after the plan was last written. Only the user\'s answer to its gate (the final gate, or a question round answered with a run word) approves it (ntv-autopilot stages/plan.md § Approve; ' +
     'what the user\'s words approve: CLAUDE.md § Scope). Unless the user did approve it, put it back to status: draft and show the final gate.';
 }
 

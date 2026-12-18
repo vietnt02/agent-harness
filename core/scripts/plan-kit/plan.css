@@ -75,6 +75,10 @@ table.ba td:nth-child(3){background:#f0fdf4;border-left:3px solid #4ade80}
 pre.pk-out{white-space:pre-wrap;background:var(--soft);border-radius:8px;padding:10px;margin:8px 0;font:13px ui-monospace,Menlo,monospace;user-select:all;-webkit-user-select:all}
 .pk-copy{font:inherit;font-size:14px;padding:6px 16px;border-radius:8px;border:0;background:var(--fg);color:#fff;cursor:pointer}
 .pk-copied{font-size:13px;color:var(--ok);margin-left:8px}
+.pk-run{display:block;margin:8px 0 0;font-size:14px;font-weight:600;cursor:pointer}
+.pk-run input{margin-right:6px}
+.pk-run.pk-run-off{color:var(--mut);font-weight:400;cursor:default}
+.pk-run-hint{font-size:13px;font-weight:400}
 
 @media (max-width:640px){
   .pk-strip{grid-template-columns:1fr 1fr}

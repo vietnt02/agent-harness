@@ -3,7 +3,7 @@
 
 /**
  * session-end.cjs - Stop: the end of a session's work, for Claude Code and for Agy (through its bridge).
- * The session's work ends when it has a plan (~/.claude/plans/<slug>/*.md or *.html whose front matter names the
+ * The session's work ends when it has a plan (~/.claude/plans/<slug>/*.html whose front matter names the
  * session id) and every such plan says `status: done` (ntv-autopilot stages/report.md), however that was
  * written. The turn is then sent back once for that set of plans: sum up the session's kaizen from its
  * transcript (skills/ntv-kaizen), and the repos those plans touched that still hold uncommitted files.
@@ -118,10 +118,8 @@ function reminder(plans, transcript, dirty) {
     'decision of Viet\'s that changes the harness skips both and is filed with its decision sections). Then list only ' +
     'what a hook, script, skill or reworded sentence must fix: a harness defect met, a serious break no hook stops yet ' +
     '(its fix is a hook, never a sentence), a rule sentence two fair readings of which lead to two different actions. ' +
-    'A clear rule broken without such harm, or an intent misread, is no file. A session that dispatched workers also ' +
-    'writes its worker evaluation file. A kaizen session writes no kaizen file, worker evaluation included: what the ' +
-    'list above would file is fixed in the session (ntv-kaizen step 5), and its worker counts went into ntv-autopilot ' +
-    'adapters/models/<model>.md in its PR before merge. The report says ' +
+    'A clear rule broken without such harm, or an intent misread, is no file. A kaizen session writes no kaizen file: ' +
+    'what the list above would file is fixed in the session (ntv-kaizen step 5). The report says ' +
     'how many files were written, or that the transcript held none.' +
     (dirty.length ? `\n\n${dirty.join('\n\n')}\nFile phiên này tạo ra (output lệnh, file tạm): chuyển sang scratchpad của phiên. ` +
       'File không rõ của ai: không đụng, ghi một dòng Ngoài phạm vi: cho user.' : '')

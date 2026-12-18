@@ -25,7 +25,7 @@ next one starts from. An ordinary block starts at `stages/plan.md`; `stages/fram
 - Method (how to debug, design, refactor, test): pstack (plugin `pstack@cursor-plugins`), read verbatim; `method.md` lists
   every playbook and principle, its path, and whether this harness uses it.
 - Bot with no user: `modes/unattended.md`.
-- Tool facts: `adapters/orca.md`, `adapters/antigravity.md`, `adapters/models/<line>.md`; installing or
+- Tools: `adapters/orca.md`, `adapters/antigravity.md`; models: `stages/build.md` § 2; installing or
   updating pstack: `adapters/pstack.md`.
 - Rules born from what broke, each with its mechanism: `lessons.md`; read it before the first
   manifest or spec of a session.

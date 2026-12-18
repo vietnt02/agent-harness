@@ -22,6 +22,7 @@ const { spawnSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { htmlPlan } = require('../../tests/lib/html-plan.cjs');
 
 const BRIDGE = path.join(__dirname, '..', 'claude-hook-bridge.cjs');
 // Per-machine files live beside the installed copy (~/.gemini/config/bridge-fixtures), not in the
@@ -574,8 +575,8 @@ const post = (convo, command, result, extra = {}) => payload('cliPost', convo,
     const slug = ws.replace(/[^A-Za-z0-9]/g, '-');
     const planDir = path.join(fakeHome, '.claude', 'plans', slug);
     fs.mkdirSync(planDir, { recursive: true });
-    fs.writeFileSync(path.join(planDir, 'send-plan.md'),
-      `---\nstatus: approved\nsession: ${convo.cid}\n---\n\n## Actions\n\n> Bao cao hom nay da hoan tat <pct>\n`);
+    fs.writeFileSync(path.join(planDir, 'send-plan.html'),
+      `<!--\n---\nstatus: approved\nsession: ${convo.cid}\n---\n-->\n<h2>Actions</h2>\n<p>&gt; Bao cao hom nay da hoan tat &lt;pct&gt;</p>\n`);
     const got = bridgeFull(payload('cli', convo, { name: 'run_command', args: { CommandLine: cmd, Cwd: subDir } }), tmp, 'PreToolUse', envHome);
     report(got.decision === 'allow', 'tier-c-guard check 4 (F10): Lark send allowed when matching approved plan under payload.cwd while args.Cwd differs',
       got.decision === 'allow' ? '' : `got ${got.decision}: ${got.reason.slice(0, 160)}`);
@@ -667,12 +668,12 @@ const post = (convo, command, result, extra = {}) => payload('cliPost', convo,
     args: { Path: agentsPath, Content: 'y'.repeat(5000), Append: true },
   }), tmp, 'PreToolUse', envHome);
   // A plan edited through edit_file's Edits (MultiEdit): its lint comes back at the next PreInvocation.
-  const planPath = path.join(fakeHome, '.claude', 'plans', 'demo', 'p.md');
+  const planPath = path.join(fakeHome, '.claude', 'plans', 'demo', 'p.html');
   fs.mkdirSync(path.dirname(planPath), { recursive: true });
-  fs.writeFileSync(planPath, '---\nstatus: draft\n---\n\n## Goal\nA\n\n## Prerequisites\nB\n');
+  fs.writeFileSync(planPath, htmlPlan('---\nstatus: draft\n---\n\n## Goal\nA\n\n## Prerequisites\nB\n'));
   const noteEdit = bridgeFull(payload('cli', convo, {
     id: 'toolu_e2', name: 'edit_file',
-    args: { Path: planPath, Edits: [{ Target: 'A', Replacement: 'A1' }, { Target: '## Prerequisites\nB', Replacement: '## Prerequisites\n- a login' }] },
+    args: { Path: planPath, Edits: [{ Target: '<p>A</p>', Replacement: '<p>A1</p>' }, { Target: '<p>B</p>', Replacement: '<p>- a login</p>' }] },
   }), tmp, 'PreToolUse', envHome);
   const pre = bridgeFull(payload('cli', convo, undefined), tmp, 'PreInvocation', envHome);
   const { text, hasDeprecated } = readSystemMessages(pre);
@@ -823,8 +824,8 @@ const post = (convo, command, result, extra = {}) => payload('cliPost', convo,
     const slug = ws.replace(/[^A-Za-z0-9]/g, '-');
     const planDir = path.join(fakeHome, '.claude', 'plans', slug);
     fs.mkdirSync(planDir, { recursive: true });
-    fs.writeFileSync(path.join(planDir, 'stale.md'),
-      `---\nstatus: approved\nsession: ${convo.cid}\napproved: "ok" (2026-12-10 10:00)\n---\n\n## Goal\nTest\n`);
+    fs.writeFileSync(path.join(planDir, 'stale.html'),
+      htmlPlan(`---\nstatus: approved\nsession: ${convo.cid}\napproved: "ok" (2026-12-10 10:00)\n---\n\n## Goal\nTest\n`));
     fs.appendFileSync(convo.transcript, JSON.stringify({
       type: 'USER_INPUT', step_index: 2, created_at: '2026-12-10T04:05:00Z',
       content: '<USER_REQUEST>\nthêm yêu cầu mới\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\ntime\n</ADDITIONAL_METADATA>',
@@ -867,7 +868,7 @@ const post = (convo, command, result, extra = {}) => payload('cliPost', convo,
   fs.appendFileSync(convo.transcript, JSON.stringify({ type: 'PLANNER_RESPONSE', step_index: 7, content: '# Xong\n\nĐã xong.' }) + '\n');
   const plans = path.join(fakeHome, '.claude', 'plans', 'demo');
   fs.mkdirSync(plans, { recursive: true });
-  fs.writeFileSync(path.join(plans, 'p.md'), `---\nstatus: done\nsession: ${convo.cid}\n---\n`);
+  fs.writeFileSync(path.join(plans, 'p.html'), htmlPlan(`---\nstatus: done\nsession: ${convo.cid}\n---\n`));
   const env = { HOME: fakeHome, USERPROFILE: fakeHome };
   const first = bridgeFull(payload('cli', convo, undefined, { terminationReason: 'NO_TOOL_CALL', continuationActive: false }), tmp, 'Stop', env);
   const again = bridgeFull(payload('cli', convo, undefined, { terminationReason: 'NO_TOOL_CALL', continuationActive: false }), tmp, 'Stop', env);
@@ -936,8 +937,8 @@ const post = (convo, command, result, extra = {}) => payload('cliPost', convo,
   const slug = ws.replace(/[^A-Za-z0-9]/g, '-');
   const planDir = path.join(fakeHome, '.claude', 'plans', slug);
   fs.mkdirSync(planDir, { recursive: true });
-  fs.writeFileSync(path.join(planDir, 'p.md'),
-    `---\nstatus: approved\nsession: ${convo.cid}\n---\n\n## Test strategy\n- Chạy smoke test trên staging\n`);
+  fs.writeFileSync(path.join(planDir, 'p.html'),
+    htmlPlan(`---\nstatus: approved\nsession: ${convo.cid}\n---\n\n## Test strategy\n- Chạy smoke test trên staging\n`));
   const mergeCall = { name: 'run_command', args: { CommandLine: 'gh pr merge 42 --squash', Cwd: subDir } };
   const first = bridgeFull(payload('cli', convo, mergeCall), tmp, 'PreToolUse', envHome);
   const second = bridgeFull(payload('cli', convo, mergeCall), tmp, 'PreToolUse', envHome);

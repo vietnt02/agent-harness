@@ -1,8 +1,8 @@
 'use strict';
 /**
- * The three-part plan layout (templates/plan.md): lint finds each missing part, block and label; every hook
- * reader takes steps, checks, test lines and directories from the new blocks and still from the old headings;
- * the page shows one part at a time with tabs, a before/after table, panels, and locks answers once approved.
+ * The three-part plan layout (templates/plan.html, read as text): lint finds each missing part, block and label;
+ * every hook reader takes steps, checks, test lines and directories from the blocks (and still from the old
+ * headings); the page script (plan-kit) builds the answer to copy and the run box.
  */
 require('./lib/isolated-temp.cjs');
 const test = require('node:test');
@@ -10,7 +10,6 @@ const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
 const lint = require('../core/hooks/lib/artifact-lint.cjs');
-const view = require('../core/scripts/view.cjs');
 const { testStrategyLines } = require('../core/hooks/merge-test-strategy.cjs');
 const { planDirs } = require('../core/hooks/session-end.cjs');
 const { planNamesForce } = require('../core/hooks/tier-c-guard.cjs');
@@ -54,7 +53,6 @@ test('blocks: only the layout\'s labels open a block; a lead-in or sub-label lin
   assert.deepStrictEqual(lint.lintPlan(STAGED.replace('Cần sẵn:\n- Orca chạy', 'Cần sẵn: Orca chạy')), [], 'a fielded line on the label line counts');
   assert.deepStrictEqual(lint.lintPlan(STAGED.replace('Cần sẵn:\n- Orca chạy · kiểm: `orca status` → running · sẵn: có\n- Token VPS · kiểm: `ls ~/.ssh` → thiếu · sẵn: trước duyệt', 'Cần sẵn: skip: việc nhỏ')), [], 'skip on the label line');
   assert.deepStrictEqual(lint.lintPlan(STAGED.replace('Cần sẵn:', '**Cần sẵn:**')), [], 'a bold label opens its block');
-  assert.match(view.renderPlan(lead), /Trong repo chính:/, 'the page shows the lead-in as text');
 });
 
 test('edge cases: empty blocks, a declined force push, folders written bold or as a sub-list, labels inside code', () => {
@@ -66,51 +64,9 @@ test('edge cases: empty blocks, a declined force push, folders written bold or a
   assert.deepStrictEqual(dirs(STAGED.replace('- Thư mục: `/tmp/demo-repo`', '- Thư mục:\n  - `/tmp/a`\n  - `/tmp/b`')), ['/tmp/a', '/tmp/b']);
   const fenced = STAGED.replace('   `core/scripts/view.cjs`', '   ```\n   Không làm:\n   ```');
   assert.match(lint.planSteps(fenced), /^2\. Ép đẩy/m, 'a label inside a code block does not end the steps');
-  assert.match(textOf(view.renderPlan(fenced)), /Bước tier C \(1\)/, 'the page keeps the step after the code block too');
   assert.deepStrictEqual(dirs(STAGED.replace('- Thư mục: `/tmp/demo-repo`', '- **Thư mục**: `/tmp/a`')), ['/tmp/a']);
   const indented = STAGED.replace('2. Ép đẩy nhánh thử `feat/x` · force push: feat/x · tier: C — chốt làm', '2. Ép đẩy nhánh thử · tier: C — chốt không làm\n   force push: feat/x');
   assert.strictEqual(planNamesForce(indented, ['feat/x']), false, 'a declined step opens no force push on its indented lines');
-});
-
-const textOf = (html) => html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
-
-test('page: tabs per part, before/after table, steps with their repo, panels, a question round', () => {
-  const html = view.renderPlan(STAGED);
-  assert.deepStrictEqual([...html.matchAll(/<button type="button" data-i="\d"[^>]*>([^<]+)<\/button>/g)].map((m) => m[1]),
-    ['1. Làm gì', '2. Được mất và cách kiểm', '3. Cần bạn quyết']);
-  assert.match(html, /<div class="before">file dài<\/div>/);
-  assert.match(html, /<div class="after">trang ba phần<\/div>/);
-  assert.match(html, /<div class="panel"><h3>Rủi ro và cách chặn<\/h3>/);
-  assert.match(html, /<div class="panel tech-box"><h3>Kỹ thuật<\/h3>/);
-  assert.match(textOf(html), /Bước tier C \(1\): 2\. Ép đẩy nhánh thử feat\/x/);
-  assert.match(textOf(html), /Cần làm trước: Token VPS/);
-  assert.match(html, /data-mode="questions"/);
-  assert.doesNotMatch(html, /class="card tone-blue"/, 'the cost card is not repeated under the strip');
-  const checked = view.renderPlan(STAGED.replace('ai kiểm: Claude', 'ai kiểm: Claude → đạt: CI xanh'));
-  assert.match(checked, /<td data-label="Ai kiểm"><span class="badge b-A">Claude<\/span><\/td>/, 'who checks stays a short badge');
-  assert.match(checked, /<td data-label="Kết quả"><span class="badge b-yes">✓ đạt<\/span> CI xanh<\/td>/, 'the result has its own column');
-});
-
-test('page: an approved plan locks its answers; answered on a draft shows them locked above the final gate', () => {
-  const answered = STAGED.replace('· chọn: gom | tách', '· chọn: gom | tách → bạn: tách, CI riêng');
-  const approved = answered.replace('status: draft', 'status: approved\napproved: "chạy" 2026-12-18 14:00 UTC+7');
-  const a = view.renderPlan(approved);
-  assert.doesNotMatch(a, /id="gate"/);
-  assert.match(a, /🔒 Đã duyệt lúc 2026-12-18 14:00/);
-  assert.match(a, /<div class="opt on">tách/);
-  assert.match(a, /<div class="opt off">gom/);
-  assert.match(textOf(a), /Ghi chú của bạn: CI riêng/);
-  // Nothing of part 3 is lost once locked: its note lines, a question's detail lines, an answer that is no option.
-  const rich = approved.replace('## 3. Cần bạn quyết\n', '## 3. Cần bạn quyết\nGhi chú trước câu hỏi.\n')
-    .replace('→ bạn: tách, CI riêng', '→ bạn: tách, CI riêng\n   Dòng chi tiết dưới câu hỏi.')
-    + '2. Đặt tên nhánh? · đề xuất: feat/x vì ngắn · chọn: feat/x | feat/y → bạn: fix/z\n';
-  const t = textOf(view.renderPlan(rich));
-  assert.match(t, /Ghi chú trước câu hỏi/);
-  assert.match(t, /Dòng chi tiết dưới câu hỏi/);
-  assert.match(t, /Câu trả lời của bạn: fix\/z/);
-  const d = view.renderPlan(answered);
-  assert.match(d, /data-mode="final"/);
-  assert.match(d, /<div class="opts locked">/);
 });
 
 // An HTML plan (templates/plan.html) is read through lib/plan-file.cjs: every reader gets what it gets from the
@@ -178,6 +134,31 @@ test('plan-kit: the copied answer names every open question and step note, and n
   assert.strictEqual(buildAnswer({ questions: q(''), notes: {}, other: '' }), '', 'nothing chosen: nothing to copy');
   assert.strictEqual(buildAnswer({ questions: q('gom'), notes: {}, other: 'a\nb' }).split('\n')[1], 'Ý khác, chưa chạy: a / b', 'one line each');
   assert.deepStrictEqual(frontMatter('\n---\nstatus: approved\napproved: "chạy" 2026-12-18 16:51 UTC+7\n---\n'), { status: 'approved', approved: '"chạy" 2026-12-18 16:51 UTC+7' });
+});
+
+test('plan-kit: the run box approves only a round answered all by option cards, with nothing else written', () => {
+  const { buildAnswer, runnable } = require('../core/scripts/plan-kit/plan.js');
+  const { isApproval } = require('../core/hooks/lib/user-intent.cjs');
+  const RUN = 'Chạy luôn: ghi các câu trả lời trên vào plan rồi chạy.';
+  const q = (...vs) => vs.map((v, i) => (typeof v === 'string' ? { n: String(i + 1), value: v } : { n: String(i + 1), ...v }));
+  const ok = { questions: q('không', 'đồng ý'), notes: {}, other: '', run: true };
+  assert.strictEqual(buildAnswer(ok), `1. không\n2. đồng ý\n${RUN}`);
+  assert.strictEqual(isApproval(buildAnswer(ok)), true);
+  // Box ticked, but the round is not all cards: the text stays an answer that approves nothing.
+  const blocked = [
+    { ...ok, questions: q('không', '') },
+    { ...ok, questions: q('không', { value: 'đồng ý', note: 'thêm test' }) },
+    { ...ok, notes: { 3: 'đổi góc máy' } },
+    { ...ok, other: 'thêm một bước' },
+  ];
+  for (const c of blocked) {
+    assert.strictEqual(runnable(c), false, JSON.stringify(c));
+    const t = buildAnswer(c);
+    assert.ok(!t.includes(RUN), t);
+    assert.strictEqual(isApproval(t), false, t);
+  }
+  assert.strictEqual(runnable({ questions: [], notes: {}, other: '' }), false, 'no open question: nothing to run from the page');
+  assert.ok(!buildAnswer({ ...ok, run: false }).includes(RUN), 'box not ticked');
 });
 
 test('HTML plan: words a block tag splits inside a table cell stay apart', () => {

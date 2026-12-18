@@ -1,4 +1,4 @@
-// Approved plans for this session: ~/.claude/plans/<cwd-slug>/*.md or *.html (lib/plan-file.cjs) whose front matter says
+// Approved plans for this session: ~/.claude/plans/<cwd-slug>/*.html (lib/plan-file.cjs) whose front matter says
 // `status: approved` and names this session id (ntv-autopilot stages/plan.md § Approve). The slug
 // comes from the transcript's folder (~/.claude/projects/<launch-dir slug>/), which stays put when
 // the shell cwd moves, and from the cwd the hook got.
