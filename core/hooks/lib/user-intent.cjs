@@ -1,7 +1,6 @@
 /**
- * user-intent.cjs - what the user's latest words mean, shared by answer-first, session-notes,
- * tier-c-guard and secret-file-guard so they never disagree on "is this a question / an approval"
- * or on which entries the user typed.
+ * user-intent.cjs - what the user's latest words mean, shared by tier-c-guard, secret-guard,
+ * and agent-background-guard so they agree on "is this a question / an approval" and userTexts.
  */
 const fs = require('fs');
 

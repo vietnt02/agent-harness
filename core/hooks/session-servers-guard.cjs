@@ -1,21 +1,8 @@
 #!/usr/bin/env node
 /**
- * session-servers-guard.cjs - Stop: a process this session started (it carries
- * CLAUDE_CODE_SESSION_ID=<this session> in its environment) and that a Bash call started itself
- * (`nohup … &`, a background command) that still listens on a TCP port when the turn ends is sent
- * back: stop it if it was only started to check, or say in the reply that Viet asked to keep it
- * (~/.claude/knowledge/may-local.md; user-profile.md: nothing runs in the background without asking).
- * Each server is sent back once, remembered by pid and start time in
- * $TMPDIR/session-servers-guard/<session>.json, so a kept server costs no further turns and another
- * Stop hook's send-back (`stop_hook_active`) does not hide a new one.
- * While a background Bash call of this session still runs (a shell sourcing `shell-snapshots`, child
- * of the `claude` process that runs this hook), a listener started after the oldest such call waits:
- * that call may own it (a test that starts and stops its own Postgres), the harness wakes Claude when
- * it ends, and the next Stop checks what is left; a background server ends with its call at the
- * harness timeout. A listener older than every running call is reported as before.
- * Sees TCP listeners only: a watcher with no port is not caught. Background subagents share the
- * session id, so a server one of them still needs is listed too. Fails open on any error.
- * Giới hạn: trên win32 không đọc được env của process khác nên hook thoát 0 ngay.
+ * Mục đích: Khi kết thúc lượt (Stop), báo một lần nếu còn tiến trình do phiên này mở (gắn CLAUDE_CODE_SESSION_ID) vẫn đang nghe cổng TCP.
+ * Giả định: Chạy trên macOS/Linux có `lsof` và `ps` đọc được biến môi trường tiến trình (Windows thoát 0 vì không đọc được env tiến trình khác).
+ * Gỡ khi: Claude Code/Orca tự dọn toàn bộ tiến trình con và tiến trình `nohup` của phiên khi lượt kết thúc.
  */
 
 const { execFileSync } = require('child_process');

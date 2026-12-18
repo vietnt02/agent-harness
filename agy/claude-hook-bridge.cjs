@@ -17,8 +17,8 @@
  *   output from the payload's `result`; a fixture replay's verdict is told on the next command.
  * - Stop (not a worker, which reports through worker_done): the registry's Stop hooks; a block sends the turn back once (continuationActive is
  *   stop_hook_active).
- * - PreInvocation: Agy's copies of the shared rules refreshed from their source, queued context, the secret-mention reminder on a new user message, the sub-repo
- *   reset after a compaction, and the Orca restart nudge once this session started a worker.
+ * - PreInvocation: Agy's copies of the shared rules refreshed from their source, queued context, and the sub-repo
+ *   reset after a compaction.
  * Fails open on any unexpected error.
  */
 'use strict';
@@ -62,8 +62,7 @@ const TOOL_MAP = {
   ask_question: 'AskUserQuestion',
 };
 
-const WORKER_START = /(?:^|[;&|({\n]\s*|\b(?:then|do)\s+)(?:\w+=\S*\s+)*orca\s+orchestration\s+worker-start\b/;
-const ORCA_SEND = /(?:^|[;&|({\n]\s*|\b(?:then|do)\s+)(?:\w+=\S*\s+)*orca\s+orchestration\s+send\b/;
+// Orca command patterns kept in bridge for compatibility checks (unused here).
 
 // A Claude hook from this checkout (the bridge is linked from it), so bridge and hook always change
 // together; the installed copy when this checkout lacks it.
@@ -197,17 +196,6 @@ function toolOutput(payload) {
   const marker = 'Command output:\n';
   const idx = result.indexOf(marker);
   return idx >= 0 ? result.slice(idx + marker.length) : result;
-}
-
-function readOrcaRuntimeId() {
-  try {
-    const out = process.env.ORCA_RESTART_STATUS
-      ? fs.readFileSync(process.env.ORCA_RESTART_STATUS, 'utf8')
-      : spawnSync('orca', ['status', '--json'], { encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] }).stdout;
-    return JSON.parse(out || '{}')?.result?.runtime?.runtimeId || null;
-  } catch (_) {
-    return null;
-  }
 }
 
 function readJsonLines(file, maxBytes = 512 * 1024, fromStart = false) {
@@ -440,6 +428,7 @@ function handlePreInvocation(payload) {
   }
 
   const isNewTurn = payload.invocationNum === 0 || Boolean(lastUser && lastUser.step_index !== state.lastUserStepIdx);
+  void isNewTurn;
 
   // Clear sub-repo loaded set after compaction so sub-repo AGENTS.md is reminded again if needed
   if (typeof state.lastCheckpointIdx !== 'number') {
@@ -459,7 +448,7 @@ function handlePreInvocation(payload) {
     }
   }
 
-  // Pending context from previous tool calls (worktree-after-release, worker-start, nap-context, dispatch-split, rules-budget)
+  // Pending context from previous tool calls (e.g. push-after-pr-guard, nap-context)
   const drained = drainEphemeral(payload, state);
   if (drained.stateModified) stateChanged = true;
   if (drained.text) {
@@ -469,41 +458,6 @@ function handlePreInvocation(payload) {
   if (lastUser && lastUser.step_index !== state.lastUserStepIdx) {
     state.lastUserStepIdx = lastUser.step_index;
     stateChanged = true;
-
-    try {
-      const { containsSecretKeyword } = require(localHook(path.join('lib', 'secret-mentions.cjs')));
-      if (containsSecretKeyword(stripUserRequest(lastUser.content))) {
-        injectSteps.push({
-          systemMessage: {
-            systemMessage:
-              'Security reminder: do not print raw credentials, API keys, tokens, JWTs, private keys, or secret values into the conversation. ' +
-              'Use [redacted], variable names, counts, or high-level status.',
-          },
-        });
-      }
-    } catch (_) {}
-  }
-
-  // Orca restart nudge: record baseline runtimeId as soon as startedWorkers is set (even mid-turn),
-  // then on any new turn check whether runtimeId changed and inject NOTE once.
-  if (state.startedWorkers) {
-    if (!state.orcaRuntimeId) {
-      const now = readOrcaRuntimeId();
-      if (now) {
-        state.orcaRuntimeId = now;
-        stateChanged = true;
-      }
-    } else if (isNewTurn) {
-      const now = readOrcaRuntimeId();
-      if (now && state.orcaRuntimeId !== now) {
-        try {
-          const { NOTE } = require(localHook('orca-restart-nudge.cjs'));
-          if (NOTE) injectSteps.push({ systemMessage: { systemMessage: NOTE } });
-        } catch (_) {}
-        state.orcaRuntimeId = now;
-        stateChanged = true;
-      }
-    }
   }
 
   if (stateChanged) {
@@ -819,7 +773,7 @@ function mapToolCall(toolCall, defaultCwd, live) {
     const raw = args.WaitMsBeforeAsync;
     const wait = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : NaN;
     const bg = Boolean(args.IsDaemon) || (Number.isFinite(wait) && wait >= 0 && wait <= 1000);
-    // Always set, as Claude's Bash sets it: watch-guard reads a call with no flag as a possible Monitor.
+    // Always set, as Claude's Bash sets it.
     input = { command: String(args.CommandLine || ''), run_in_background: bg, ...(bg ? { timeout: 7200000 } : {}) };
   } else if (claudeTool === 'Read') {
     input = { file_path: filePath };
@@ -898,31 +852,9 @@ async function handlePreToolUse(payload) {
     call.filePath && samePath(call.filePath, AGY_AGENTS_MD)) {
     const bytes = Buffer.byteLength(textAfter(call), 'utf8');
     if (bytes > 24000) {
-      write({ decision: 'deny', reason: `rules-budget: ~/.gemini/config/AGENTS.md would exceed the 24,000-byte agy limit (${bytes} bytes). Cut before you add.` });
+      write({ decision: 'deny', reason: `agy-bridge: ~/.gemini/config/AGENTS.md would exceed the 24,000-byte agy limit (${bytes} bytes). Cut before you add.` });
       return;
     }
-  }
-
-  // agy's grep_search and find_by_name walk dependency and build folders Claude's Grep skips: the
-  // .ckignore folders are held here (lib/scout-paths).
-  if (call.claudeTool === 'Grep' || call.claudeTool === 'Glob') {
-    try {
-      const { checkScoutBlock } = require(localHook(path.join('lib', 'scout-paths.cjs')));
-      const scout = checkScoutBlock({
-        toolName: call.claudeTool,
-        toolInput: { file_path: call.filePath, path: call.filePath, pattern: call.input.pattern, command: '' },
-        options: { claudeDir: CLAUDE_DIR, cwd: call.cwd, projectConfigDirName: '.claude', ckignorePath: path.join(CLAUDE_DIR, '.ckignore'), checkBroadPatterns: true },
-      });
-      if (scout.blocked && !scout.isAllowedCommand) {
-        write({ decision: 'deny', reason: `SCOUT BLOCK: Access to "${scout.path || scout.pattern || call.filePath}" is blocked by .ckignore (${scout.reason || 'ignored directory'}). Narrow your search path.` });
-        return;
-      }
-    } catch (_) {}
-  }
-  // The Orca restart nudge (PreInvocation) starts watching once this session starts a worker.
-  if (call.claudeTool === 'Bash' && WORKER_START.test(call.input.command)) {
-    const state = loadState(payload);
-    if (!state.startedWorkers) saveState(payload, { ...state, startedWorkers: true });
   }
 
   const base = hookBase(payload, 'PreToolUse', call.cwd);
@@ -953,17 +885,6 @@ async function handlePostToolUse(payload) {
     const { contexts } = await runEvent(event, call.claudeTool, input);
     for (const c of contexts) queueEphemeral(payload, c);
   }
-  // A fixture replay this session launched may have ended: its verdict is told on the next command.
-  if (call.claudeTool === 'Bash' && !(WORKER_START.test(call.input.command) || ORCA_SEND.test(call.input.command))) {
-    try {
-      const result = path.join(os.homedir(), '.gemini', 'config', 'bridge-fixtures', 'last-run.json');
-      const r = JSON.parse(fs.readFileSync(result, 'utf8'));
-      if (r.state === 'done' && !r.reported) {
-        const lines = require(localHook('worker-start-receipt.cjs')).pendingReplayLines(result, payload.conversationId);
-        if (lines.length) queueEphemeral(payload, 'worker-start-receipt (fixture agy):\n' + lines.map((l) => `- ${l}`).join('\n'));
-      }
-    } catch (_) { /* no verdict */ }
-  }
   process.stdout.write('{}\n');
 }
 
@@ -984,7 +905,7 @@ async function handleStop(payload) {
   for (let i = tail.length - 1; i >= 0; i--) if (tail[i].type === 'USER_INPUT') { userIdx = typeof tail[i].step_index === 'number' ? tail[i].step_index : -1; break; }
   const state = loadState(payload);
   const again = typeof payload.continuationActive !== 'boolean' && userIdx >= 0 && state.lastStopBlockUserIdx === userIdx;
-  // source_transcript_path: agy's own transcript, which session-end names for the kaizen summary.
+  // source_transcript_path: agy's own transcript, passed through to Stop hooks.
   const input = { ...hookBase(payload, 'Stop'), stop_hook_active: payload.continuationActive === true || again, last_assistant_message: reply, source_transcript_path: transcriptFile(payload) };
   const { blocks } = await runEvent('Stop', '', input);
   if (blocks.length) {

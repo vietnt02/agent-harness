@@ -1,12 +1,8 @@
 #!/usr/bin/env node
 /**
- * push-after-pr-guard.cjs - PreToolUse(Bash): block `git push` to a branch whose PR/MR
- * is already merged or closed, so follow-ups go to a new branch (CLAUDE.md § Irreversible
- * actions, push after a PR). The PR/MR state is read with every logged-in `gh` account (or each glab
- * config dir) in turn, since the shell's active account may not see a private repo; a remote whose
- * host, after an SSH alias is resolved with `ssh -G`, is not github.com is treated as GitLab. When the state still cannot be read, the push is let
- * through and the reason goes back to Claude as context (a silent pass hid that the check was off).
- * Limit: a push run by a script or another tool (`glab mr create --push`) is not seen.
+ * Mục đích: Chặn `git push` lên nhánh đã có PR/MR ở trạng thái MERGED hoặc CLOSED để commit mới phải sang nhánh mới từ tip của base.
+ * Giả định: Máy có `gh`/`glab` đăng nhập đọc được trạng thái PR/MR; khi không đọc được trạng thái thì cho qua và báo rõ lý do qua `additionalContext`.
+ * Gỡ khi: GitHub/GitLab hoặc `git push` mặc định chặn push vào nhánh của PR/MR đã đóng hoặc merge.
  */
 const { execFileSync } = require('child_process');
 const fs = require('fs');

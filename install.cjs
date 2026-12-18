@@ -386,7 +386,7 @@ if (require.main === module) {
 }
 
 // Render a shared core/rules/agent-harness/*.md rule for agy (~/.gemini/config/rules/*.md).
-function renderAgyRule(srcContent, relSource = 'core/rules/agent-harness/communication-style.md', transformBody) {
+function renderAgyRule(srcContent, relSource = 'core/CLAUDE.md', transformBody) {
   const normalized = srcContent.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
   let body = normalized
     .replace(/^---\n(?:[\s\S]*?\n)?---\n?/, '')
