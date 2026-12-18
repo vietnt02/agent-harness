@@ -1,6 +1,6 @@
 ---
 name: ntv-autopilot
-description: "Quy trình cho một khối việc cần chốt phạm vi (từ hai bước trở lên trong repo, hoặc chạm thứ người khác dùng): plan, duyệt, chạy, giao worker, review, ship, báo cáo. Nạp trước khi viết plan, trước thay đổi đầu tiên của khối như vậy, trước khi giao worker Orca hay giao review, hoặc khi user gõ /ntv-autopilot. Việc nhỏ hơn chỉ cần một câu hỏi trong chat (CLAUDE.md § Lời chốt và câu hỏi); câu hỏi hay việc chỉ đọc thì trả lời luôn."
+description: "Quy trình cho một khối việc cần chốt phạm vi (từ hai phần thay đổi riêng trở lên trong repo, hoặc chạm thứ người khác dùng): plan, duyệt, chạy, giao worker, review, ship, báo cáo. Nạp trước khi viết plan, trước thay đổi đầu tiên của khối như vậy, trước khi giao worker Orca hay giao review, hoặc khi user gõ /ntv-autopilot. Việc nhỏ hơn chỉ cần một câu hỏi trong chat (CLAUDE.md § Lời chốt và câu hỏi); câu hỏi hay việc chỉ đọc thì trả lời luôn."
 ---
 
 # /ntv-autopilot
@@ -56,8 +56,9 @@ quay lại được. **Gỡ khi:** nền tảng có cơ chế duyệt và chạy
 - Phát sinh: sửa để kết quả đúng điều đã duyệt → làm, báo một dòng. Điểm đổi phạm vi, rủi ro, chi phí,
   thứ người dùng thấy, hay cần đoán ý user → để lại, hỏi trong báo cáo. Còn lại agent tự quyết, ghi
   vào `Quyết định thay bạn`.
-- User nhắn giữa chừng: câu hỏi thì trả lời rồi chạy tiếp; đổi việc hay bảo dừng thì dừng sau bước đang
-  làm, plan về `draft`. user dừng lượt: hỏi lại các bước `data-tier="C"` còn lại.
+- User nhắn giữa chừng: câu hỏi thì trả lời rồi chạy tiếp; tin đổi việc hay bảo dừng thì dừng sau bước
+  đang làm, plan về `draft`. User ngắt lượt (bấm dừng, không nhắn): hỏi lại các bước `data-tier="C"` còn
+  lại một lần.
 - Bước chỉ user làm được: báo ngay (việc gì, link), chạy tiếp phần khác.
 
 ## 4. Ai làm

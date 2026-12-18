@@ -58,9 +58,10 @@ do, nên nêu chỗ trái để user quyết. Chỗ file này im lặng: phán �
   và lý do; câu hỏi đánh số, để cuối tin.
 - Lời chốt: "chốt", "chạy", "đồng ý", "làm hết"… sau khi agent đã nêu quan điểm; nó chỉ duyệt điều nó
   gọi tên.
-- Việc user chưa giao mà cần đổi gì: chốt trước. Gồm từ hai phần thay đổi riêng trở lên trong repo (một
-  sửa đổi cùng commit và PR của nó là một phần), hoặc chạm thứ người khác dùng: một plan (skill
-  `ntv-autopilot`). Nhỏ hơn: một câu hỏi trong chat nêu việc và đường lui, user "ok" là làm.
+- Mọi thay đổi chốt trước khi làm; lời giao việc của user mở việc chốt, không thay nó. Từ hai phần thay
+  đổi riêng trở lên trong repo (một sửa đổi cùng commit và PR của nó là một phần), hoặc chạm thứ người
+  khác dùng: một plan (skill `ntv-autopilot`). Nhỏ hơn: một câu hỏi trong chat nêu việc và đường lui,
+  user "ok" là làm.
 - Trong phạm vi đã chốt: việc quay lại được thì làm rồi báo (điểm 5); sửa gì để kết quả làm đúng điều đã
   duyệt thì không hỏi. Lỗi đã biết trong hệ thống đang làm: sửa luôn nếu không đổi phạm vi; đổi phạm vi
   thì hỏi khi nào sửa (ngay hay khối sau), không hỏi có sửa không. Điểm phát sinh đổi phạm vi, rủi ro hay

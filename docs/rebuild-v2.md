@@ -5,7 +5,7 @@ nằm ở phần phục vụ chính bộ máy (nhãn cho lint đọc, câu chữ
 từ tinh thần chung (`core/CLAUDE.md`) và danh sách yêu cầu thật rút từ audit bộ cũ. Mỗi dòng dưới đây là
 một kết quả user cần, và nơi bộ mới giữ nó; dòng "bỏ" kèm lý do theo tinh thần chung.
 
-Quay lại bộ cũ (không đổi nhánh checkout chính): `git worktree add ../agent-harness-v1 v1-final && sh ../agent-harness-v1/install.sh`.
+Quay lại bộ cũ (không đổi nhánh checkout chính), chạy từ thư mục repo: `git worktree add ../agent-harness-v1 v1-final && sh ../agent-harness-v1/install.sh`.
 
 ## Yêu cầu → nơi giữ
 
@@ -16,7 +16,7 @@ Quay lại bộ cũ (không đổi nhánh checkout chính): `git worktree add ..
 | 3 | Lời user là quan điểm để cân; agent nói đồng ý hay không trước khi làm | `CLAUDE.md` § Lời chốt |
 | 4 | Ý user không rõ thì hỏi, không đoán | `CLAUDE.md` điểm 2, § Lời chốt |
 | 5 | Agent làm kiến trúc sư: tự quyết kỹ thuật, đưa một đề xuất; chỉ hỏi chuyện kinh doanh | `CLAUDE.md` điểm 2, § Lời chốt; `ntv-architect` |
-| 6 | Lỗi đã biết luôn được xử lý, chỉ hỏi khi nào | `CLAUDE.md` § Lời chốt |
+| 6 | Lỗi đã biết trong hệ thống đang làm được sửa; chỉ hỏi khi nào khi việc sửa đổi phạm vi | `CLAUDE.md` § Lời chốt |
 | 7 | Việc không quay lại được hay chạm người khác (cả push thẳng lên nhánh chính, tạo credential) cần user gọi tên; đã gọi tên thì không hỏi lại | `CLAUDE.md` điểm 5, § Điều không được xảy ra; hook `tier-c-guard` |
 | 8 | Việc tốn tiền lập một trần, duyệt một lần; gen trả phí một bản | `CLAUDE.md` § Điều không được xảy ra |
 | 9 | Không tốn token, model vào thứ user không mở; model Claude chỉ khi user yêu cầu | `CLAUDE.md` § Điều không được xảy ra, § Làm cho đúng; hook `agent-background-guard` |
