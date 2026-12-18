@@ -2382,6 +2382,22 @@ test('session-end: once every plan of the session is done, the turn is sent back
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
 
+test('session-end: a turn that summed up the kaizen after its plans went done is not told again; dirty repos still are', () => {
+  const se = require('../core/hooks/session-end.cjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'se-sum-'));
+  const a = (content) => JSON.stringify({ type: 'assistant', message: { content } });
+  const tool = (name, input) => ({ type: 'tool_use', name, input });
+  const done = tool('Bash', { command: "sed -i 's/^status: approved$/status: done/' /h/.claude/plans/w/p.md" });
+  const t = (...lines) => { const f = path.join(dir, `${Math.random()}.jsonl`); fs.writeFileSync(f, lines.join('\n') + '\n'); return f; };
+  try {
+    assert.equal(se.summedUp(t(a([done]), a([tool('Write', { file_path: '/Users/u/Desktop/kaizen-261218-x.md', content: 'x' })])), ['p.md']), true, 'a kaizen file written after done');
+    assert.equal(se.summedUp(t(a([done]), a([tool('Skill', { skill: 'ntv-kaizen' })])), ['p.md']), true, 'the kaizen skill loaded after done');
+    assert.equal(se.summedUp(t(a([tool('Skill', { skill: 'ntv-kaizen' })]), a([done])), ['p.md']), false, 'loaded before the plan closed');
+    assert.equal(se.summedUp(t(a([done])), ['p.md']), false, 'nothing summed up');
+    assert.equal(se.summedUp(path.join(dir, 'missing.jsonl'), ['p.md']), false, 'unreadable: told as before');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('session-end: the repos a done plan names that hold uncommitted files are listed; a clean one is not', () => {
   const se = require('../core/hooks/session-end.cjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'se-dirty-'));
