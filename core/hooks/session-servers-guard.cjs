@@ -106,7 +106,7 @@ process.stdin.on('end', () => {
       decision: 'block',
       reason: 'session-servers-guard: phiên này còn tiến trình đang nghe cổng:\n' +
         ours.map((l) => `- ${l}`).join('\n') +
-        '\nBật để kiểm thì tắt ngay (kill <pid>) rồi kết thúc lượt. Chỉ giữ khi Viet đã bảo giữ, hoặc đó là app Viet đang chạy trước khối mà Claude vừa bật lại; nói rõ trong câu trả lời.',
+        '\nBật để kiểm thì tắt ngay (kill <pid>) rồi kết thúc lượt. Chỉ giữ khi user đã bảo giữ, hoặc đó là app user đang chạy trước khối mà Claude vừa bật lại; nói rõ trong câu trả lời.',
     }));
   } catch (_) { /* fail-open */ }
   process.exit(0);

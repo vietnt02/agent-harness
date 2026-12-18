@@ -2,127 +2,80 @@
 ---
 status: draft
 session: {$CLAUDE_CODE_SESSION_ID}
-cwd: {path}
+cwd: {thư mục mở phiên}
 ---
 -->
 <!doctype html>
 <!--
-  Plan template (HTML). The plan is this one file: the user reads it in a browser tab, every hook reads it as text
-  (core/hooks/lib/plan-file.cjs), and plan-kit (.plan-kit/plan.js) builds the page from its classes, so the
-  shapes below are the contract (a passing lint does not prove the page works):
-  - the front matter stays in the comment that opens the file, `<!--` and `---` each on their own line;
-  - the `link` to .plan-kit/plan.css and the `script` .plan-kit/plan.js stay as they are;
-  - each part is a `section.part` with its `h2`, numbered as below;
-  - a block opens with an `h3` holding its label and colon (`Việc sẽ làm:`), its lines under it as `li` or
-    table rows; a block a small task does not use holds one item: `<ul><li>skip: việc nhỏ</li></ul>`;
-  - a fielded line is a table row: the first row is `th` cells naming the fields (`Chặn bằng`, `Tầng`, `Ai kiểm`),
-    each other cell is read as `<header>: <cell>`; a field written inline (`· tier: A — chốt làm`) stays as text;
-  - steps are `li` of `ol.steps` (next group: `start="{next number}"`), tier and decision inline;
-  - `<p><b>Chi phí:</b> …</p>` and the other `<b>Label:</b>` lines of part 2 as below (the strip reads Chi phí);
-  - part 1 opens with `div.tldr` (the approach) and `div.weak` (the step least sure of, why, and the
-    Rủi ro row or question that checks it);
-  - each question a `div.q` whose `data-n` is the number its `p.ask` opens with, options `.opt` with `data-v`
-    (the words copied as the answer), each with its gain `p.g`, cost `p.m` and `p.khi` "Chọn khi:"; answered: `<p class="ans">→ bạn: {option}[, {note}]</p>` inside that `div.q`;
-  - a check's result goes at the end of its last cell: `→ đạt: {evidence}` or `→ bạn ok: "{words}"`;
-  - `code` for paths, commands, names; a step's files and commands in its `div.dt`; a message to send: one
-    `blockquote` each;
-  - an image lives in `{plan file name without .html}.files/` beside the plan, linked by that relative path:
-    Orca's browser loads nothing outside the plan's folder (hook `plan-view-refresh` copies `.plan-kit/` there).
-  What each block holds: stages/plan.md step 3. Keep every comment of this template in the plan: hooks skip them,
-  the agent editing it later reads them.
+  Trang plan VÍ DỤ, không phải khung. Soạn trang theo nội dung của việc (ntv-autopilot SKILL.md § 1); dùng lại khối
+  nào hợp, bỏ khối nào không cần, thêm hình khi có thứ để thấy.
+  Máy chỉ đọc: front matter ở comment đầu file (mở bằng "<!--" rồi "---", mỗi cái một dòng), data-tier="C",
+  data-force-push="<nhánh>", <blockquote data-send="<nơi gửi>">. Giữ nguyên link tới .plan-kit/ (hook chép bộ khối
+  cạnh plan; trình duyệt của Orca không tải gì ngoài thư mục của trang). Ảnh để trong "<tên plan>.files/".
+  Các khối có sẵn trong plan.css: .summary (ô .hot), .tldr, .weak, .q/.opts/.opt(.rec)/.g/.m/.khi/.ans,
+  ol.steps > li[data-step], table.ba, figure/.board/.beat, details.trust.
 --><html lang="vi">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{title}</title>
+<title>Báo cáo tuần gửi nhóm bán hàng tự động</title>
 <link rel="stylesheet" href=".plan-kit/plan.css">
 </head>
 <body>
 <main>
-<h1>{title}</h1>
+<h1>Báo cáo tuần gửi nhóm bán hàng tự động</h1>
 
-<section class="part">
-<h2>1. Làm gì</h2>
-<div class="tldr"><p>{2–3 lines: the approach, in the user's words (who sees what change is Trước và sau)}</p></div>
-<div class="weak"><b>Điểm yếu nhất của plan:</b> {bước N, vì …}; kiểm ở: {Rủi ro "dòng" | câu n}</div>
+<div class="summary">
+  <div><b>Ai thấy gì đổi</b>Nhóm bán hàng nhận báo cáo thứ Hai 8:00, không chờ ai xuất tay</div>
+  <div><b>Chi phí</b>Không tốn thêm; khoảng 2 phút chạy mỗi tuần</div>
+  <div><b>Đường lui</b>Tắt lịch là về như cũ</div>
+  <div class="hot"><b>Không quay lại được</b>Bước 4: bật lịch gửi vào nhóm chat</div>
+</div>
 
-<!-- Hình: only when there is something to see, any picture that fits the work, one or more, e.g.
-     video: a storyboard, one .beat per beat (frame image, its seconds, on-screen text and voice);
-     data: the tables and columns with a few sample rows (a plain table); UI: a mockup; a UX flow: its steps
-     side by side; a system flow: an inline svg. Write it for this plan, not from this example.
-     A picture illustrates; it decides nothing: every decision is in the numbered parts. -->
-<figure class="hinh">
-  <div class="board">
-    <div class="beat"><img src="{plan name}.files/{frame}.jpg" alt=""><b>{0–3s}</b><p>{what the viewer sees and hears}</p></div>
+<div class="tldr"><p>Job đọc số tuần từ bảng doanh thu, dựng một tin tóm tắt và gửi vào nhóm. Tuần đầu gửi bản thử cho user xem trước khi bật lịch.</p></div>
+
+<h2>Cần bạn quyết</h2>
+<div class="q" data-n="1">
+  <p class="ask">1. Gửi lúc nào · đề xuất: thứ Hai 8:00, vì nhóm họp 9:00</p>
+  <div class="opts">
+    <div class="opt rec" data-v="thứ Hai 8:00"><b>thứ Hai 8:00</b><p class="g">+ Có số trước cuộc họp</p><p class="m">− Số chủ nhật có thể chưa đủ nếu đơn về trễ</p><p class="khi">Chọn khi: báo cáo dùng cho cuộc họp sáng thứ Hai</p></div>
+    <div class="opt" data-v="chủ nhật 20:00"><b>chủ nhật 20:00</b><p class="g">+ Đọc trước khi vào tuần</p><p class="m">− Gửi vào giờ nghỉ</p><p class="khi">Chọn khi: nhóm muốn xem từ tối chủ nhật</p></div>
   </div>
-  <figcaption>{what the picture shows, its source}</figcaption>
-</figure>
+</div>
 
-<h3>Trước và sau:</h3>
+<div class="weak"><b>Điểm yếu nhất:</b> số chủ nhật có thể thiếu đơn về trễ; kiểm ở dòng 1 của bảng kiểm.</div>
+
+<h2>Sẽ làm</h2>
+<ol class="steps">
+  <li data-step="1">Viết job đọc bảng doanh thu và dựng tin tóm tắt <div class="dt"><code>jobs/weekly_report.py</code></div></li>
+  <li data-step="2">Chạy thử trên số tuần trước, so tổng với bảng gốc</li>
+  <li data-step="3">Gửi bản thử cho riêng user
+    <blockquote data-send="user (tin riêng)">Báo cáo tuần 51: doanh thu 1,2 tỷ (+8%), 3 khách mới…</blockquote></li>
+  <li data-step="4" data-tier="C">Bật lịch gửi thứ Hai 8:00 vào nhóm bán hàng: từ đó mọi người trong nhóm nhận tin mỗi tuần</li>
+</ol>
+
+<h2>Kiểm thế nào</h2>
+<table>
+  <tr><th>Khẳng định</th><th>Kiểm</th><th>Tầng</th><th>Ai</th></tr>
+  <tr><td>Tổng trong tin khớp bảng gốc</td><td>So tổng từng nhóm với query riêng trên số tuần trước</td><td>dữ liệu thật</td><td>agent</td></tr>
+  <tr><td>Tin đọc rõ trên điện thoại</td><td>Bản thử ở bước 3</td><td>tin đã gửi</td><td>user</td></tr>
+</table>
+
+<h2>Trước và sau</h2>
 <table class="ba">
   <tr><th>Việc</th><th>Trước</th><th>Sau</th></tr>
-  <tr><td>{who does or sees it}</td><td>{today}</td><td>{after this block}</td></tr>
+  <tr><td>Nhóm bán hàng</td><td>Chờ một người xuất file thứ Hai</td><td>Nhận tin lúc 8:00</td></tr>
 </table>
 
-<h3>Việc sẽ làm:</h3>
-<p class="lead">{the repo, branch, table or host of the steps below; one per group}</p>
-<ol class="steps">
-  <li>{what, in the user's words} <span class="tags">· tier: A — chốt làm</span>
-    <div class="dt">{files, commands}</div></li>
-</ol>
-<!-- A next group: another p.lead, then <ol class="steps" start="{next number}">. -->
+<p><b>Cần sẵn:</b> quyền gửi vào nhóm của bot (kiểm: gọi API danh sách nhóm của bot, thấy nhóm) · có.</p>
+<p><b>Không làm:</b> báo cáo theo ngày ("tuần là đủ").</p>
 
-<h3>Không làm:</h3>
-<ul><li>{work not done} ({the user's words})</li></ul>
-</section>
-
-<section class="part">
-<h2>2. Được mất và cách kiểm</h2>
-<p><b>Chi phí:</b> {money, waiting, work by hand}</p>
-<p><b>Từ khi nào:</b> {from when; any interruption or figure off during the switch}</p>
-<p><b>Đường lui:</b> {the way back}</p>
-<p><b>Hợp đồng đầu ra:</b> {what others read that this makes or changes, type and source} | không đổi hợp đồng</p>
-<p><b>Phạm vi dòng:</b> {entity, filter, since, per which decision} (only when the contract changes)</p>
-
-<h3>Rủi ro và cách chặn:</h3>
-<table>
-  <tr><th>Rủi ro</th><th>Chặn bằng</th><th>Tầng</th><th>Ai kiểm</th></tr>
-  <tr><td>{risk or claim}</td><td>{what is checked, where}</td><td>{layer}</td><td>Claude ({how}) | bạn ({what, link})</td></tr>
-</table>
-<!-- The run appends the result in the last cell: `→ đạt: {evidence}` or `→ bạn ok: "{words}"`. -->
-
-<h3>Cần sẵn:</h3>
-<table>
-  <tr><th>Cần</th><th>Kiểm</th><th>Sẵn</th></tr>
-  <tr><td>{need}</td><td>{check} → {result}</td><td>có | trước duyệt | sau duyệt, trước bước {N} | không chờ</td></tr>
-</table>
-</section>
-
-<section class="part">
-<h2>3. Cần bạn quyết</h2>
-<div class="q" data-n="1">
-  <p class="ask">1. {what it decides} · đề xuất: {option} vì {reason} · chọn: {option} | {option}</p>
-  <div class="opts">
-    <div class="opt rec" data-v="{option}"><b>{option}</b><p class="g">+ {what it gains}</p><p class="m">− {what it costs}</p><p class="khi">Chọn khi: {the situation in which this option is right}</p></div>
-    <div class="opt" data-v="{option}"><b>{option}</b><p class="g">+ {gain}</p><p class="m">− {cost}</p><p class="khi">Chọn khi: {situation}</p></div>
-  </div>
-  <!-- Answered: <p class="ans">→ bạn: {option}[, {note}]</p> -->
-</div>
-<!-- No question: <p>Không còn câu hỏi.</p> -->
-</section>
-
-<section class="part">
-<h2>4. Cho agent</h2>
-<h3>Kỹ thuật:</h3>
-<ul>
-  <li><b>Giả định:</b> {the premise the work rests on and the read that tested it}</li>
-  <li><b>Thiết kế:</b> {files, functions, edge cases, behaviours to guard, to `file:dòng` for a worker} | không: {reason}</li>
-  <li><b>Thư mục:</b> <code>{absolute path of each repo or worktree it touches}</code></li>
-  <li><b>Playbook:</b> <code>{pstack playbook}</code> | skip: {reason}</li>
-  <li><b>Nguyên tắc:</b> <code>{pstack principle}</code> → {the choice it decided} | không: {reason}</li>
-  <li><b>Manifest:</b> {only when workers or a review step}</li>
-</ul>
-</section>
+<details class="trust">
+  <summary>Cho agent: thiết kế, thư mục, worker</summary>
+  <p><b>Thiết kế:</b> job đọc bảng bằng client có sẵn của repo; tin dựng từ một template; lịch bằng scheduler của repo.</p>
+  <p><b>Thư mục:</b> <code>{đường dẫn tuyệt đối của repo hay worktree}</code></p>
+  <p><b>Worker:</b> không, coordinator tự làm.</p>
+</details>
 </main>
 <script src=".plan-kit/plan.js"></script>
 </body>

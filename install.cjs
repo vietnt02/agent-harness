@@ -353,8 +353,8 @@ function main() {
     process.exit(mergeRes.status || 1);
   }
 
-  // 6. pstack, the method layer of ntv-autopilot: only reported, never installed here (installing a plugin
-  //    changes the machine's config; core/skills/ntv-autopilot/adapters/pstack.md). ~/.claude is the source:
+  // 6. pstack, the method base for code work: only reported, never installed here (installing a plugin
+  //    changes the machine's config; core/CLAUDE.md § Làm cho đúng). ~/.claude is the source:
   //    Orca links its folders (plugins included) into each Claude profile and copies a settings.json key to a
   //    profile when it changes in ~/.claude, never the other way. So the fix runs against ~/.claude: inside an
   //    Orca session CLAUDE_CONFIG_DIR points at the profile, and a change there never reaches ~/.claude.
@@ -364,7 +364,7 @@ function main() {
       ? 'chưa bật: claude plugin enable pstack@cursor-plugins --scope user'
       : 'chưa cài: claude plugin marketplace add cursor/plugins, rồi claude plugin install pstack@cursor-plugins --scope user';
     console.log(`Cảnh báo: pstack ${how}, chạy khi không đặt CLAUDE_CONFIG_DIR (bash: env -u CLAUDE_CONFIG_DIR <lệnh>) ` +
-      '(xem core/skills/ntv-autopilot/adapters/pstack.md).');
+      '(xem core/CLAUDE.md § Làm cho đúng).');
   }
 }
 

@@ -57,7 +57,7 @@
 # --deadline; past it the wait is stuck, not "still waiting on the user":
 #   --check 'grep -q "### END" out.log && echo done || echo waiting' --ok done --wait waiting
 #
-# watch.sh or hooks/watch-guard.cjs misbehaves (a bug, a false wake, a missed state, a pattern that
+# watch.sh misbehaves (a bug, a false wake, a missed state, a pattern that
 # slips through) or a wait it cannot express: tell the user in one line; they record it with
 # /ntv-kaizen. History lines carry each check's duration; a check slower than half of --every
 # is flagged, since the wait then sees state late.
