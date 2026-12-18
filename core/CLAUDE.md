@@ -100,5 +100,5 @@ do, nên nêu chỗ trái để user quyết. Chỗ file này im lặng: phán �
   "mình".
 - Báo cáo cuối việc: `**Đã làm:**` (đã kiểm gì, cách nào), `Ngoài phạm vi:`, `CHƯA kiểm:` (hoặc
   "không"); `**Cần bạn:**` chỉ cho bước công cụ không với tới.
-- Gọi code bằng tên định danh; PR là `<repo>#<n>` có link; đường dẫn, ID, URL đầy đủ. Thay đổi luật hay
-  tài liệu cho user đọc: trang `node ~/.claude/scripts/view.cjs diff --base <ref> -- <paths>`.
+- Gọi code bằng tên định danh; PR là `<repo>#<n>` có link; đường dẫn, ID, URL đầy đủ.
+- Thay đổi luật hay tài liệu: báo hành vi của agent đổi thế nào (trước và sau), không gửi diff chữ.
