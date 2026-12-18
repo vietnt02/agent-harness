@@ -86,6 +86,9 @@ test('page: tabs per part, before/after table, steps with their repo, panels, a 
   assert.match(textOf(html), /Cần làm trước: Token VPS/);
   assert.match(html, /data-mode="questions"/);
   assert.doesNotMatch(html, /class="card tone-blue"/, 'the cost card is not repeated under the strip');
+  const checked = view.renderPlan(STAGED.replace('ai kiểm: Claude', 'ai kiểm: Claude → đạt: CI xanh'));
+  assert.match(checked, /<td data-label="Ai kiểm"><span class="badge b-A">Claude<\/span><\/td>/, 'who checks stays a short badge');
+  assert.match(checked, /<td data-label="Kết quả"><span class="badge b-yes">✓ đạt<\/span> CI xanh<\/td>/, 'the result has its own column');
 });
 
 test('page: an approved plan locks its answers; answered on a draft shows them locked above the final gate', () => {

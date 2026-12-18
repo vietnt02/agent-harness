@@ -828,12 +828,18 @@ function fieldItems(md) {
   return its.map((x) => {
     const [head, ...rest] = x.text.split('\n')[0].split(' · ');
     const fields = rest.map((f) => { const m = f.match(/^([\p{L} ]{1,20}):\s*(.*)$/u); return m ? [m[1].trim(), m[2]] : ['', f]; });
+    // A result the run appended (`→ đạt: …`, `→ bạn ok: …`) gets its own column, apart from who checks.
+    for (const f of fields) {
+      const r = f[1].match(/^(.*?)\s*→\s*(đạt|bạn ok)\s*:\s*(.*)$/u);
+      if (r) { f[1] = r[1]; fields.push(['kết quả', `${r[2]}: ${r[3]}`]); break; }
+    }
     return { head, fields, more: x.text.split('\n').slice(1) };
   });
 }
 function cellHtml(name, v) {
   const n = name.toLowerCase();
   if (n === 'ai kiểm') return /^bạn/i.test(v) ? `<span class="badge b-you">${inline(v)}</span>` : `<span class="badge b-A">${inline(v)}</span>`;
+  if (n === 'kết quả') { const [k, ...e] = v.split(': '); return `<span class="badge b-yes">✓ ${esc(k)}</span> ${inline(e.join(': '))}`; }
   if (n === 'trước') return `<div class="before">${inline(v)}</div>`;
   if (n === 'sau') return `<div class="after">${inline(v)}</div>`;
   if (n === 'sẵn') return /^có(?![\p{L}])/u.test(v) ? `<span class="badge b-yes">✓ ${inline(v)}</span>` : `<span class="badge b-open">${inline(v)}</span>`;

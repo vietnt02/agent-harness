@@ -48,7 +48,8 @@ function missingLines(md, html) {
     // A fielded line (` · <field>: <value>`) shows as table cells: each part is checked, its label dropped.
     // A "Label: text" line may show as a card: label and text checked apart.
     // A question's `chọn: a | b` shows as one button per option; its recommendation "X vì Y" as X, then "vì Y".
-    const pieces = parts.flatMap((p) => (/ · [\p{L} ]{1,20}:/u.test(p) ? p.split(' · ').flatMap((x) => (/^\s*chọn:/u.test(x) ? x.replace(/^\s*chọn:\s*/u, '').replace(/\s*→\s*bạn(?: chọn)?:.*$/u, '').split('|')
+    // A result the run appended (`→ đạt: …`) shows in its own column.
+    const pieces = parts.flatMap((p) => (/ · [\p{L} ]{1,20}:/u.test(p) ? p.split(/ · |\s*→\s*(?=(?:đạt|bạn ok)\s*:)/u).flatMap((x) => (/^\s*chọn:/u.test(x) ? x.replace(/^\s*chọn:\s*/u, '').replace(/\s*→\s*bạn(?: chọn)?:.*$/u, '').split('|')
       : /^\s*đề xuất:/u.test(x) ? x.replace(/^\s*đề xuất:\s*/u, '').split(/\s+(?=vì\s)/u) : [x.replace(/^\s*[\p{L} ]{1,20}:\s*/u, '')]))
       : /Đề xuất:/u.test(p) ? p.split(/\s*Đề xuất:\s*|,?\s+(?=vì\s)/u)
       : /^\s*\p{Lu}[\p{L} ]{1,30}:\s+\S/u.test(p) ? p.trim().split(/:\s+/).reduce((acc, x, k) => (k < 2 ? [...acc, x] : [acc[0], `${acc[1]}: ${x}`]), []) : [p]));
