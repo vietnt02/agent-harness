@@ -75,7 +75,7 @@ function planProblem(file, after, transcript, sessionId) {
   const known = knownMethodNames(METHOD_MAP);
   const unread = unreadMethod(methodNames(after).filter((n) => !known || known.has(n)), transcript);
   const parts = [];
-  if (missing.length) parts.push(`lacks ${missing.join(', ')} (ntv-autopilot templates/plan.md)`);
+  if (missing.length) parts.push(`lacks ${missing.join(', ')} (ntv-autopilot templates/plan.${/\.html$/i.test(file) ? 'html' : 'md'})`);
   if (sessionId && draft && named !== sessionId) {
     parts.push(`says session: ${named || '(none)'}, but this session is ${sessionId} (\`$CLAUDE_CODE_SESSION_ID\`): write that id`);
   }
@@ -141,7 +141,9 @@ function gateAnswer(transcript, planBase, quote) {
         const ol = o.split('\n'), nl = n.split('\n');
         const added = nl.filter((l) => !ol.includes(l));
         const gone = ol.filter((l) => !nl.includes(l));
-        return added.every((l) => BOOK.test(l)) && gone.every((l) => BOOK.test(l) || added.some((x) => x.startsWith(l)));
+        // A mark appended to a line: at its end (markdown) or before the cell's closing tags (an HTML plan's table).
+        const unmarked = (x) => x.replace(/\s*→ (?:đạt|bạn ok):.*?(?=(?:<\/\w+>\s*)*$)/, '');
+        return added.every((l) => BOOK.test(l)) && gone.every((l) => BOOK.test(l) || added.some((x) => x.startsWith(l) || unmarked(x) === l));
       });
     }
     const part = planPart(input.command);

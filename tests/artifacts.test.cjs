@@ -555,6 +555,8 @@ test('rules-budget gateAnswered: bookkeeping on an approved plan (approved: line
     assert.equal(run(a([edit('- a · tầng: x · ai kiểm: Claude', '- a · tầng: x · ai kiểm: Claude → đạt: 56 test xanh')])), true, '→ đạt: on Done when');
     assert.equal(run(a([edit('approved: "chạy" 2026-12-16 19:18 UTC+7\n', 'approved: "chạy" 2026-12-16 19:18 UTC+7\napproved_followup: "ok đăng luôn" 2026-12-16 23:25 UTC+7\n'), edit('6. x\n', '6. x\n7. đăng\n')])), true, 'a named follow-up');
     assert.equal(run(a([edit('- a · ai kiểm: Claude → đạt: 55 test', '- a · ai kiểm: Claude → đạt: 56 test')])), true, 'evidence on a → đạt: line updated');
+    assert.equal(run(a([edit('  <tr><td>a</td><td>x</td><td>Claude</td></tr>', '  <tr><td>a</td><td>x</td><td>Claude → đạt: 56 test</td></tr>')])), true, '→ đạt: in an HTML plan\'s cell');
+    assert.equal(run(a([edit('  <tr><td>a</td><td>x</td><td>Claude</td></tr>', '  <tr><td>b</td><td>x</td><td>Claude → đạt: 56 test</td></tr>')])), false, 'a changed cell beside the mark');
     assert.equal(run(a([edit('3. sửa a', '3. sửa b')])), false, 'a step changed');
     assert.equal(run(a([bash(`sed -i 's/^status: approved$/status: draft/' ${P}`)])), false, 'back to draft');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }

@@ -112,6 +112,8 @@ function htmlBodyText(html) {
       continue;
     }
     if (BLOCK.has(tag)) {
+      // Inside a table cell a block tag (br, p, div) only separates words.
+      if (table && table.cell !== null) { table.cell += ' '; continue; }
       flush();
       if (tag === 'h1' || tag === 'h2') heading = close ? '' : (tag === 'h1' ? '# ' : '## ');
       continue;
@@ -146,7 +148,8 @@ function ensureKit(planFile, kitDir = KIT) {
     const src = fs.readFileSync(path.join(kitDir, name));
     const to = path.join(dest, name);
     let same = false;
-    try { same = fs.readFileSync(to).equals(src); } catch { /* not there yet */ }
+    // A symlink there is never kept, even to the kit itself: Orca's browser does not load through it.
+    try { same = !fs.lstatSync(to).isSymbolicLink() && fs.readFileSync(to).equals(src); } catch { /* not there yet */ }
     if (same) continue;
     fs.mkdirSync(dest, { recursive: true });
     const tmp = `${to}.${process.pid}.tmp`;

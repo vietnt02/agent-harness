@@ -91,12 +91,17 @@ test('an HTML plan: the tab showing that very file is reloaded by its page id, n
     assert.ok(!fs.lstatSync(path.join(kit, f)).isSymbolicLink(), `${f} is a real file`);
     assert.ok(fs.readFileSync(path.join(kit, f)).equals(fs.readFileSync(path.join(src, f))), `${f} equals the kit`);
   }
+  // A symlink to the kit itself is replaced by a real file.
+  fs.rmSync(path.join(kit, 'plan.js'));
+  fs.symlinkSync(path.join(src, 'plan.js'), path.join(kit, 'plan.js'));
+  fire(env, { tool_name: 'Write', tool_input: { file_path: env.plan } });
+  assert.ok(!fs.lstatSync(path.join(kit, 'plan.js')).isSymbolicLink(), 'a symlink there is replaced');
   fs.writeFileSync(path.join(kit, 'plan.css'), 'stale');
   fire(env, { tool_name: 'Write', tool_input: { file_path: env.plan } });
   assert.ok(fs.readFileSync(path.join(kit, 'plan.css')).equals(fs.readFileSync(path.join(src, 'plan.css'))), 'a stale copy is brought equal');
   // A shell write naming the HTML plan reloads it too.
   fire(env, { tool_name: 'Bash', tool_input: { command: 'sed -i "" "s/x/y/" ~/.claude/plans/-x/261218-demo.html' } });
-  assert.strictEqual(calls(env).filter((a) => a[0] === 'reload').length, 3);
+  assert.strictEqual(calls(env).filter((a) => a[0] === 'reload').length, 4);
 });
 
 test('a shell write naming the plan refreshes too; a command naming no plan calls nothing', { skip: process.platform === 'win32' }, () => {

@@ -6,20 +6,12 @@ it lists (`CLAUDE.md` § Mutation gate, Standing permission).
 ## Write the plan (this turn)
 
 1. Path: `~/.claude/plans/<cwd-slug>/<yymmdd>-<topic>.html`, `<cwd-slug>` the session's launch dir with every character outside `[A-Za-z0-9]` as `-`;
-   one file, copied from `templates/plan.html` and kept in its shapes (every hook reads it as text: `hooks/lib/plan-file.cjs`),
-   written only with the Edit and Write tools. A plan begun as `.md` (`templates/plan.md`, the older form) stays `.md`.
-2. Front matter, in the comment that opens the file: `status: draft`, `session: <id>` (`$CLAUDE_CODE_SESSION_ID`), `cwd: <path>`.
+   Edit and Write only; shapes: `templates/plan.html` (a `.md` plan: `templates/plan.md`).
+2. Front matter: `status: draft`, `session: <id>` (`$CLAUDE_CODE_SESSION_ID`), `cwd: <path>`.
 3. Body, only what the conversation agreed (no new scope; a find is an open question); work already under way in the open
-   block goes in too, in the four parts of `templates/plan.html`, each point written once, in the part where the
-   user decides on it; a block label is its `h3`, its lines under it; design, premise and method under `Kỹ thuật:`
-   in `## 4. Cho agent`, a step's own files and commands in its `div.dt`:
+   block goes in too, in the parts of the template, each point written once, in the part where the
+   user decides on it; design, premise and method under `Kỹ thuật:`, a step's own files and commands under it:
    - **`## 1. Làm gì`**:
-     - First, 3–5 short lines (`div.tldr`): what changes for whom, in the user's words. Then a picture
-       (`figure.hinh`) when there is something to see: video, a storyboard of its beats (frame, seconds, on-screen
-       text, voice); data, the tables and columns with a few sample rows; UI, a mockup; a flow, an inline svg.
-       It illustrates and decides nothing: every decision is in the numbered parts. Its images in
-       `<plan name>.files/` beside the plan, linked by that relative path (Orca's browser loads nothing from
-       outside the plan's folder).
      - `Trước và sau:` one line per thing a person (the user, a teammate, a reader of the data) does or sees
        that changes, the problem in the user's terms, not the ticket's framing.
      - `Việc sẽ làm:` per group, a lead-in naming its repo, branch, table or host, then one numbered step each: what, in the
@@ -56,7 +48,15 @@ it lists (`CLAUDE.md` § Mutation gate, Standing permission).
        - `không chờ`: the code accepts old and new state until the user switches.
        `trước duyệt` or `sau duyệt` is the user's pick, an open question till then. A secret is never
        pasted into the conversation.
-   - **`## 4. Cho agent`**, its own tab, after part 3:
+   - **`## 3. Cần bạn quyết`**: the open questions, numbered, asked now and never left for the end of the
+     run, since an approved plan runs with nobody to ask (format and where the
+     answer `→ bạn: <option>` goes: the template):
+     - every find below; every choice of this block, or of one it builds on, that changes what users
+       see, the cost, work by hand or how far a rule reaches; any behaviour change Claude settled earlier
+       that the user has not seen;
+     - a ticket's technical criterion that costs work without making the result better or safer: ask
+       to drop it, with the reason (met mid-run: park that part).
+   - **`## 4. Cho agent`** (`.md` plan: part 2):
      - `Kỹ thuật:` for the agents and the reviewer: its reads come before you recommend a design or a
        fix (in answer to a question too):
        - `Giả định:` the premise the work rests on and the read that would differ were it false. A defect:
@@ -73,15 +73,6 @@ it lists (`CLAUDE.md` § Mutation gate, Standing permission).
          whose file you read in this session, at the moment you weighed the choice; a choice no
          principle drove names none.
        - `Manifest:`, when the plan has workers or a review step: `stages/build.md` § 2.
-   - **`## 3. Cần bạn quyết`**: the open questions, numbered, asked now and never left for the end of the
-     run, since an approved plan runs with nobody to ask (format: `templates/plan.html`, a `.q` card each with its
-     options; the answer written
-     after it as `→ bạn: <option>`):
-     - every find below; every choice of this block, or of one it builds on, that changes what users
-       see, the cost, work by hand or how far a rule reaches; any behaviour change Claude settled earlier
-       that the user has not seen;
-     - a ticket's technical criterion that costs work without making the result better or safer: ask
-       to drop it, with the reason (met mid-run: park that part).
    - **Tried first** (no block): a step whose success no read can show (a create permission, an API never
      called) runs for real before the gate, with no ask, only if it makes something new nobody uses, can be
      deleted, costs nothing and reaches no one, and no open question can still change it; its result
@@ -107,22 +98,19 @@ it lists (`CLAUDE.md` § Mutation gate, Standing permission).
    § Format): the open questions, numbered, each one line naming what it decides, the recommendation
    first with its reason, work being "do it, at step N" or "not done", never "later". The user's reply
    holding a question or request: that turn only answers it; its other answers go into the plan
-   (`chốt làm` or `chốt không làm`, the answer written after its question as `→ bạn: <option>`, a
+   (`chốt làm` or `chốt không làm`, the answer written as part 3 says, `→ bạn: <option>`, a
    prerequisite it changes checked again). What the user's words approve: `CLAUDE.md` § Scope.
    No gate with a point unchecked: free reads first; one that costs money (`CLAUDE.md`), needs the
    user's access or shows only after the run is an open question saying so. All settled: show the
    final gate, unasked.
    With every question answered (`→ bạn:`) and `Hợp đồng đầu ra:` complete (a worker build: its `Thiết kế:`), that turn's
-   text is the final gate, short since the page holds the rest: the plan's `file://` link, the time its page
-   shows ("bản lúc HH:MM", the file's last write), each tier C step with its impact (or "không có"), each
-   answer it rests on in one line, and the words that run it.
-   Each gate (a question round or the final gate): in Orca, the plan file itself in a browser tab beside the
-   chat (`orca tab create --worktree path:<cwd> --url <file:// link of the plan>` once per plan; hook
-   `plan-view-refresh` keeps `.plan-kit/` beside it and reloads that tab on each plan write; the page keeps the
-   part open, the scroll, the answers and notes); a `.md` plan: its page from
-   `node ~/.claude/scripts/view.cjs plan <file>`. Never the page inline, and the text's questions keep the
-   page's numbers. The user's answer may come copied from the page: a line per question, `bước N: <note>` per
-   step note, each read as their words on that point. A changed plan shows its gate again (a follow-up joined to it,
+   text is the final gate, short since the page holds the rest: the plan's full path and the page's
+   `file://` link, each tier C step with its impact (or "không có"), each answer it
+   rests on in one line, and the words that run it.
+   Each gate (a question round or the final gate): in Orca, the page in a browser tab beside the chat
+   (`orca tab create --worktree path:<cwd> --url <file:// link>` once per plan; hook `plan-view-refresh`
+   reloads it on each plan write); a `.md` plan's page: `node ~/.claude/scripts/view.cjs plan <file>`. Never the page inline, and the
+   text's questions keep the page's numbers. A changed plan shows its gate again (a follow-up joined to it,
    `SKILL.md` § Three levels: only its new actions); an unchanged one, only if the user asks.
    The plan runs only on the user's answer to its gate, sent after the gate was shown: an order given
    before the plan was written opens the plan, never runs it; a reply to another point is no yes.

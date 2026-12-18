@@ -8,19 +8,27 @@ cwd: {path}
 <!doctype html>
 <!--
   Plan template (HTML). The plan is this one file: the user reads it in a browser tab, every hook reads it as text
-  (core/hooks/lib/plan-file.cjs), so the shapes below are the contract:
-  - the front matter stays in the comment that opens the file, as plain text;
+  (core/hooks/lib/plan-file.cjs), and plan-kit (.plan-kit/plan.js) builds the page from its classes, so the
+  shapes below are the contract; the lint passing does not prove the page works:
+  - the front matter stays in the comment that opens the file, `<!--` and `---` each on their own line;
+  - the `link` to .plan-kit/plan.css and the `script` .plan-kit/plan.js stay as they are;
   - each part is a `section.part` with its `h2`, numbered as below;
-  - a block opens with an `h3` holding its label and colon (`Việc sẽ làm:`), its lines under it;
-  - a fielded line is a table row: the header row names the fields (`Chặn bằng`, `Tầng`, `Ai kiểm`), each other
-    cell is read as `<header>: <cell>`; a field written inline (`· tier: A — chốt làm`) stays as text;
+  - a block opens with an `h3` holding its label and colon (`Việc sẽ làm:`), its lines under it as `li` or
+    table rows; a block a small task does not use holds one item: `<ul><li>skip: việc nhỏ</li></ul>`;
+  - a fielded line is a table row: the first row is `th` cells naming the fields (`Chặn bằng`, `Tầng`, `Ai kiểm`),
+    each other cell is read as `<header>: <cell>`; a field written inline (`· tier: A — chốt làm`) stays as text;
+  - steps are `li` of `ol.steps` (a next group: `start="{next number}"`), tier and decision inline in the step;
+  - `<p><b>Chi phí:</b> …</p>` and the other `<b>Label:</b>` lines of part 2 as below (the strip reads Chi phí);
+  - each question a `div.q` whose `data-n` is the number its `p.ask` opens with, options `.opt` with `data-v`
+    (the words copied as the answer); answered: `<p class="ans">→ bạn: {option}[, {note}]</p>` inside that `div.q`;
+  - a check's result goes at the end of its last cell: `→ đạt: {evidence}` or `→ bạn ok: "{words}"`;
   - `code` for paths, commands, names; a step's files and commands in its `div.dt`;
-  - an image lives in `{plan name}.files/` beside the plan and is linked by that relative path: Orca's browser
-    loads nothing from outside the plan's folder (`.plan-kit/` there is copied by hook `plan-view-refresh`).
-  What each block holds: stages/plan.md step 3. Content only: the look and the clicks come from plan-kit.
-  Remove these guide comments when writing the plan.
--->
-<html lang="vi">
+  - an image lives in `{plan file name without .html}.files/` beside the plan, linked by that relative path:
+    Orca's browser loads nothing from outside the plan's folder (`.plan-kit/` there is copied by hook
+    `plan-view-refresh`).
+  What each block holds: stages/plan.md step 3. Keep every comment of this template in the plan: hooks skip them,
+  and the agent editing the plan later reads them.
+--><html lang="vi">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -33,7 +41,7 @@ cwd: {path}
 
 <section class="part">
 <h2>1. Làm gì</h2>
-<div class="tldr"><p>{3–5 short lines: what changes for whom, in the user's words}</p></div>
+<div class="tldr"><p>{2–3 lines: the approach, in the user's words (who sees what change is Trước và sau), and the step Claude is least sure of, with why}</p></div>
 
 <!-- Hình: only when there is something to see; one of
      video: a storyboard, one .beat per beat (frame image, its seconds, on-screen text and voice);

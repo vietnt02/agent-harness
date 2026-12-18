@@ -1,7 +1,7 @@
 'use strict';
 /**
  * artifact-lint.cjs - the fixed headings and labels of the ntv-autopilot templates (templates/plan.md,
- * templates/spec.md), checked where the artifact passes a gate. Reads headings and labels only, never
+ * templates/plan.html read as text through lib/plan-file.cjs, templates/spec.md), checked where the artifact passes a gate. Reads headings and labels only, never
  * prose: a lint that guessed from wording would be patched case by case, the loop this ends.
  * A field proves the step was written down, not that it was thought through: each asks for a pointer
  * (a file, a command, a name) the reviewer can check.

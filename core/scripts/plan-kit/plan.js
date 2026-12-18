@@ -15,18 +15,28 @@
 (function (root) {
   'use strict';
 
-  // The text to copy: state = { questions: [{ n, value, note }], notes: { <step>: text }, other }.
-  // Every open question gets a line, a blank one says so, so a partial answer never reads as a full yes.
+  // The text to copy: state = { questions: [{ n, value, note }], notes: { <step number>: text }, other }.
+  // It never approves anything (hooks/lib/user-intent.cjs isApproval): the run waits for the user's own words at the
+  // final gate. A question round ends with CLOSING, whose "Chưa chạy" stops any approval word in an answer, a note
+  // or "Ý khác"; with no open question, the text opens with "Chưa chạy, sửa plan trước:". Each value is one line
+  // (a typed line break would start a clause the hooks read alone), and every open question gets a line, a blank
+  // one saying so, so a partial answer never reads as a full one.
+  const CLOSING = 'Chưa chạy: đây là câu trả lời, chưa phải lời duyệt.';
   function buildAnswer(state) {
-    const one = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+    const one = (s) => String(s || '').trim().replace(/\s*\n\s*/g, ' / ').replace(/[ \t]+/g, ' ');
     const qs = state.questions || [];
     const notes = Object.keys(state.notes || {}).map((k) => [k, one(state.notes[k])]).filter(([, v]) => v)
-      .sort((a, b) => Number(a[0]) - Number(b[0]));
+      .sort((a, b) => Number(a[0]) - Number(b[0])).map(([k, v]) => `bước ${k}: ${v}`);
     const other = one(state.other);
+    if (!qs.length) {
+      if (!notes.length && !other) return '';
+      return ['Chưa chạy, sửa plan trước:', ...notes, ...(other ? [`Ý khác: ${other}`] : [])].join('\n');
+    }
     if (!other && !notes.length && !qs.some((q) => one(q.value) || one(q.note))) return '';
     const lines = qs.map((q) => `${q.n}. ${[one(q.value), one(q.note)].filter(Boolean).join(', ') || '(chưa trả lời)'}`);
-    for (const [k, v] of notes) lines.push(`bước ${k}: ${v}`);
-    if (other) lines.push(`Ý khác: ${other}`);
+    lines.push(...notes);
+    if (other) lines.push(`Ý khác, chưa chạy: ${other}`);
+    lines.push(CLOSING);
     return lines.join('\n');
   }
 
@@ -56,7 +66,9 @@
     let st = {};
     try { st = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (_) { st = {}; }
     st.ans = st.ans || {}; st.qnote = st.qnote || {}; st.notes = st.notes || {};
-    const save = () => { st.y = window.scrollY; try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (_) { /* full or blocked */ } };
+    // The scroll is saved only once the saved one is restored: saving earlier would write the fresh page's 0 over it.
+    let restored = false;
+    const save = () => { if (restored) st.y = window.scrollY; try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (_) { /* full or blocked */ } };
 
     // Under the title: status, the version's time, the approval.
     const h1 = $('h1');
@@ -84,7 +96,9 @@
         const c = /tier:\s*C\b/.test(text) && !/chốt không làm/.test(text);
         if (c) li.classList.add('pk-c');
         if (/chốt không làm/.test(text)) li.classList.add('pk-no');
-        steps.push({ n, li, c, title: text.split(' · ')[0].trim() });
+        const title = text.split(' · ')[0].trim();
+        // A note is kept under its step's title, so a renumbered plan never copies it under another step.
+        steps.push({ n, li, c, title, key: title.slice(0, 120) });
       });
     }
 
@@ -94,7 +108,11 @@
       const answered = ans ? ans.textContent.replace(/^\s*→\s*bạn:\s*/, '').trim() : '';
       if (answered) {
         q.classList.add('pk-answered');
-        for (const o of $$('.opt', q)) o.classList.toggle('on', answered.toLowerCase().startsWith(String(o.dataset.v || '').toLowerCase()));
+        // The answer names one option: the longest `data-v` it opens with, so `gom` never also marks `gom hai PR`.
+        const low = answered.toLowerCase();
+        const hit = $$('.opt', q).filter((o) => o.dataset.v && low.startsWith(o.dataset.v.toLowerCase()))
+          .sort((a, b) => b.dataset.v.length - a.dataset.v.length)[0];
+        for (const o of $$('.opt', q)) o.classList.toggle('on', o === hit);
       }
       return { el: q, n: q.dataset.n, answered };
     });
@@ -126,9 +144,9 @@
         const d = make('details', 'pk-note');
         d.appendChild(make('summary', '', 'Ghi chú cho bước này'));
         const ta = make('textarea');
-        ta.value = st.notes[s.n] || '';
+        ta.value = st.notes[s.key] || '';
         if (ta.value.trim()) { d.open = true; s.li.classList.add('pk-noted'); }
-        ta.addEventListener('input', () => { st.notes[s.n] = ta.value; s.li.classList.toggle('pk-noted', !!ta.value.trim()); render(); save(); });
+        ta.addEventListener('input', () => { st.notes[s.key] = ta.value; s.li.classList.toggle('pk-noted', !!ta.value.trim()); render(); save(); });
         d.appendChild(ta);
         s.li.appendChild(d);
       }
@@ -158,7 +176,7 @@
     let out = null;
     if (!locked) {
       const box = make('div', 'pk-answer');
-      box.appendChild(make('div', 'pk-label', open.length ? 'Câu trả lời để chép vào chat:' : 'Không còn câu hỏi. Ghi chú để chép (duyệt thì trả lời "chạy" trong chat):'));
+      box.appendChild(make('div', 'pk-label', open.length ? 'Câu trả lời để chép vào chat:' : 'Không còn câu hỏi. Ghi chú để chép vào chat:'));
       const other = make('textarea', 'pk-other');
       other.placeholder = 'Ý khác';
       other.value = st.other || '';
@@ -184,7 +202,9 @@
     }
     function render() {
       if (!out) return;
-      out.textContent = buildAnswer({ questions: open.map((q) => ({ n: q.n, value: st.ans[q.n], note: st.qnote[q.n] })), notes: st.notes, other: st.other })
+      const notes = {};
+      for (const s of steps) if (st.notes[s.key]) notes[s.n] = st.notes[s.key];
+      out.textContent = buildAnswer({ questions: open.map((q) => ({ n: q.n, value: st.ans[q.n], note: st.qnote[q.n] })), notes, other: st.other })
         || '(chưa có gì để chép)';
     }
 
@@ -216,7 +236,7 @@
     render();
     let timer = null;
     window.addEventListener('scroll', () => { clearTimeout(timer); timer = setTimeout(save, 150); }, { passive: true });
-    if (st.y) requestAnimationFrame(() => window.scrollTo(0, st.y));
+    requestAnimationFrame(() => { if (st.y) window.scrollTo(0, st.y); restored = true; });
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
