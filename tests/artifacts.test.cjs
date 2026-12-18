@@ -532,3 +532,29 @@ test('artifact-lint knownMethodNames: every name in a grouped first cell of meth
     assert.deepEqual([...knownMethodNames(f)], ['a-b', 'c', 'd']);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('rules-budget gateAnswered: bookkeeping on an approved plan (approved: line, → đạt:, approved_followup:) keeps the answer; a step changed or back to draft spends it', () => {
+  const { gateAnswered } = require('../core/hooks/rules-budget.cjs');
+  const plan = '261218-x.md';
+  const P = `/h/.claude/plans/w/${plan}`;
+  const a = (content) => JSON.stringify({ type: 'assistant', message: { content } });
+  const u = (text) => JSON.stringify({ type: 'user', message: { content: text } });
+  const edit = (o, n) => ({ type: 'tool_use', name: 'Edit', input: { file_path: P, old_string: o, new_string: n } });
+  const bash = (command) => ({ type: 'tool_use', name: 'Bash', input: { command } });
+  const head = [a([{ type: 'text', text: `Cổng duyệt: ${P}. Trả lời "chạy".` }]), u('chạy'),
+    a([bash(`sed -i 's/^status: draft$/status: approved\\napproved: "chạy" 2026-12-18 02:40 UTC+7/' ${P}`)])];
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-book-'));
+  const run = (...tail) => {
+    const t = path.join(dir, `${Math.random()}.jsonl`);
+    fs.writeFileSync(t, [...head, ...tail].join('\n') + '\n');
+    return gateAnswered(t, plan, 'chạy');
+  };
+  try {
+    assert.equal(run(), true, 'the approval itself');
+    assert.equal(run(a([bash(`sed -i 's/^approved: "chạy" 2026-12-18 02:40 UTC+7/approved: "chạy" 2026-12-18 09:40 UTC+7/' ${P}`)])), true, 'fixing the time on the approved: line');
+    assert.equal(run(a([edit('- a · tầng: x · ai kiểm: Claude', '- a · tầng: x · ai kiểm: Claude → đạt: 56 test xanh')])), true, '→ đạt: on Done when');
+    assert.equal(run(a([edit('approved: "chạy" 2026-12-16 19:18 UTC+7\n', 'approved: "chạy" 2026-12-16 19:18 UTC+7\napproved_followup: "ok đăng luôn" 2026-12-16 23:25 UTC+7\n'), edit('6. x\n', '6. x\n7. đăng\n')])), true, 'a named follow-up');
+    assert.equal(run(a([edit('3. sửa a', '3. sửa b')])), false, 'a step changed');
+    assert.equal(run(a([bash(`sed -i 's/^status: approved$/status: draft/' ${P}`)])), false, 'back to draft');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
