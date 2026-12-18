@@ -578,3 +578,33 @@ test('rules-budget approvalProblem: an approved: time more than 10 minutes off t
     assert.equal(approvalProblem(P, '', plan('15:31'), t, null), null, 'within 10 minutes');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('HTML plan: rules-budget notes what it lacks; approvedPlans and session-end find it by its session', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'art-html-'));
+  const prev = process.env.HOME;
+  try {
+    const html = fs.readFileSync(path.join(__dirname, 'fixtures', 'view', 'staged.html'), 'utf8');
+    const plan = path.join(home, '.claude', 'plans', '-x', '261218-t.html');
+    fs.mkdirSync(path.dirname(plan), { recursive: true });
+    const t = path.join(home, 't.jsonl');
+    fs.writeFileSync(t, JSON.stringify({ type: 'user', message: { content: 'viết plan' } }) + '\n');
+    const S = sid('html');
+    const write = (content) => hook('rules-budget.cjs', { hook_event_name: 'PreToolUse', session_id: S, transcript_path: t,
+      tool_name: 'Write', tool_input: { file_path: plan, content: content.replace('session: s-5', `session: ${S}`) } }, home);
+    assert.strictEqual(context(write(html)), '', 'a complete HTML plan passes');
+    assert.match(context(write(html.replace('<h3>Không làm:</h3>', '<h3>Bỏ:</h3>'))), /lacks Không làm:/);
+    fs.writeFileSync(plan, html.replace('status: draft', 'status: approved').replace('session: s-5', `session: ${S}`));
+    process.env.HOME = home;
+    delete require.cache[require.resolve('../core/hooks/lib/approved-plan.cjs')];
+    const { approvedPlans } = require('../core/hooks/lib/approved-plan.cjs');
+    const got = approvedPlans(S, '/x');
+    assert.strictEqual(got.length, 1);
+    assert.match(got[0], /^## 1\. Làm gì$/m, 'read as text, not markup');
+    const { sessionPlans } = require('../core/hooks/session-end.cjs');
+    assert.deepStrictEqual(sessionPlans(S, path.join(home, '.claude', 'plans')).map((p) => [path.basename(p.file), p.status]), [['261218-t.html', 'approved']]);
+  } finally {
+    process.env.HOME = prev;
+    delete require.cache[require.resolve('../core/hooks/lib/approved-plan.cjs')];
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});

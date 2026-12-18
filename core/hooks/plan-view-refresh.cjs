@@ -1,16 +1,22 @@
 #!/usr/bin/env node
 'use strict';
 /**
- * plan-view-refresh.cjs - PostToolUse(Edit|Write|MultiEdit|Bash): after a plan (~/.claude/plans/<slug>/*.md)
- * is written, rebuild its page (core/scripts/view.cjs) and load it into the Orca browser tab already showing
- * that plan's page, by the tab's page id, so the page the user reads beside the chat is never older than the
- * plan, approval included. No tab showing the plan: nothing to do (the agent opens one at the gate). No
- * Orca, a failed call or anything else: stays silent and never blocks the write.
+ * plan-view-refresh.cjs - PostToolUse(Edit|Write|MultiEdit|Bash): after a plan is written, the Orca browser tab
+ * showing it is brought up to date, by the tab's page id, so the page the user reads beside the chat is never
+ * older than the plan, approval included:
+ * - an HTML plan (~/.claude/plans/<slug>/*.html) is its own page: its kit copy beside it (`.plan-kit/`,
+ *   lib/plan-file.cjs ensureKit) is brought equal to core/scripts/plan-kit, then the tab showing that very file
+ *   is reloaded, nothing is built (the page keeps the part open, the scroll and the answers itself: plan.js);
+ * - a markdown plan (*.md, the older form): its page is rebuilt (core/scripts/view.cjs) and loaded into the tab
+ *   showing that plan's page.
+ * No tab showing the plan: nothing to do (the agent opens one at the gate). No Orca, a failed call or anything
+ * else: stays silent and never blocks the write.
  */
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
+const { isPlanName, isHtml, ensureKit } = require('./lib/plan-file.cjs');
 
 const PLANS_DIR = path.join(os.homedir(), '.claude', 'plans');
 const VIEW = path.join(__dirname, '..', 'scripts', 'view.cjs');
@@ -23,14 +29,14 @@ const READS = /^\s*(?:\w+=\S*\s+)*(?:cat|head|tail|grep|rg|wc|ls|less|more|bat|n
 const WRITES = /[^>&2]>{1,2}\s*[^&\s]|\btee\b|\bsed\s+-i|\b(?:cp|mv|python3?|perl|ruby)\b|\bnode\s+-e/;
 const readOnly = (c) => READS.test(c) && !WRITES.test(` ${c}`);
 
-const isPlan = (f) => path.resolve(path.dirname(path.dirname(f))) === path.resolve(PLANS_DIR) && f.endsWith('.md');
+const isPlan = (f) => path.resolve(path.dirname(path.dirname(f))) === path.resolve(PLANS_DIR) && isPlanName(f);
 
 // The plan files a shell command names (`~/.claude/plans/…/x.md`, `$HOME/…`, absolute), existing ones only;
 // none for a command that only reads.
 function planPathsIn(command) {
   const out = new Set();
   if (readOnly(String(command || ''))) return [];
-  for (const m of String(command || '').matchAll(/(?:~|\$HOME|\$\{HOME\}|[A-Za-z]:)?[^\s'"`;|&<>]*[\\/]\.claude[\\/]plans[\\/][^\s'"`;|&<>]+?\.md/g)) {
+  for (const m of String(command || '').matchAll(/(?:~|\$HOME|\$\{HOME\}|[A-Za-z]:)?[^\s'"`;|&<>]*[\\/]\.claude[\\/]plans[\\/][^\s'"`;|&<>]+?\.(?:md|html)(?![\w.])/g)) {
     // `P=~/.claude/plans/…` assigns the path to a variable: the path starts after `P=`.
     const p = m[0].replace(/^\w+=/, '').replace(/^(?:~|\$HOME|\$\{HOME\})(?=[\\/])/, os.homedir());
     if (isPlan(p) && fs.existsSync(p)) out.add(path.resolve(p));
@@ -66,11 +72,37 @@ function run(cmd, args) {
   return execFileSync(cmd, args, { encoding: 'utf8', timeout: left, stdio: ['ignore', 'pipe', 'ignore'], shell: process.platform === 'win32' });
 }
 
-// Rebuild into the folder the tab already reads from, then load the new page into that tab, only if the tab
-// still shows the page it showed when listed (`--expect-url`: the user may have moved it meanwhile).
+// The open tabs showing this HTML plan itself: a `file:` URL whose path is the plan's (any query or hash).
+function htmlTabsFor(tabs, file) {
+  const want = path.resolve(file);
+  return (tabs || []).filter((t) => {
+    try {
+      const u = new URL(t.url);
+      return u.protocol === 'file:' && path.resolve(localPath(t.url)) === want;
+    } catch { return false; }
+  });
+}
+
+// An HTML plan: reload each tab showing it, only if the tab still shows it (`--expect-url`).
+// A markdown plan: rebuild into the folder the tab already reads from, then load the new page into that tab,
+// only if the tab still shows the page it showed when listed (the user may have moved it meanwhile).
 function refresh(file) {
   const list = JSON.parse(run(ORCA, ['tab', 'list', '--worktree', 'all', '--json']));
-  const tabs = tabsFor(((list || {}).result || {}).tabs, file);
+  const all = ((list || {}).result || {}).tabs;
+  if (isHtml(file)) {
+    const tabs = htmlTabsFor(all, file);
+    for (const t of tabs) {
+      try {
+        const where = t.worktreeId ? ['--worktree', `id:${t.worktreeId}`] : [];
+        run(ORCA, ['reload', ...where, '--page', t.browserPageId, '--expect-url', t.url]);
+      } catch (e) {
+        if (e && e.message === 'out of time') throw e;
+        /* this tab failed: the next one still gets reloaded */
+      }
+    }
+    return tabs.length;
+  }
+  const tabs = tabsFor(all, file);
   for (const t of tabs) {
     try {
       const page = run(process.execPath, [VIEW, 'plan', file, '--out-dir', path.dirname(localPath(t.url))]).split(/\r?\n/)[1];
@@ -85,7 +117,7 @@ function refresh(file) {
   return tabs.length;
 }
 
-module.exports = { planPathsIn, tabsFor, isPlan };
+module.exports = { planPathsIn, tabsFor, htmlTabsFor, isPlan };
 
 if (require.main === module) {
   let raw = '';
@@ -96,7 +128,11 @@ if (require.main === module) {
       const files = tool === 'Bash' ? planPathsIn(input.command)
         : ['Edit', 'Write', 'MultiEdit'].includes(tool) && input.file_path && isPlan(path.resolve(input.file_path.replace(/^~(?=[\\/])/, os.homedir())))
           ? [path.resolve(input.file_path.replace(/^~(?=[\\/])/, os.homedir()))] : [];
-      for (const f of files) refresh(f);
+      for (const f of files) {
+        // The kit first, with no Orca: a tab opened later finds it too.
+        if (isHtml(f)) { try { ensureKit(f); } catch (_) { /* the page still reads, unstyled */ } }
+        refresh(f);
+      }
     } catch (_) { /* fail open: the page stays as it was */ }
     process.exit(0);
   });

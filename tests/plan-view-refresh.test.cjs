@@ -15,13 +15,14 @@ const { spawnSync } = require('child_process');
 
 const HOOK = path.join(__dirname, '..', 'core', 'hooks', 'plan-view-refresh.cjs');
 const PLAN = fs.readFileSync(path.join(__dirname, 'fixtures', 'view', 'numbered.md'), 'utf8');
+const HTML_PLAN = fs.readFileSync(path.join(__dirname, 'fixtures', 'view', 'staged.html'), 'utf8');
 
 // A temp HOME with one plan, a page folder, and a fake orca that answers `tab list` with `tabs` and logs argv.
-function setup(tabs, { fail = false } = {}) {
+function setup(tabs, { fail = false, html = false } = {}) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'pvr-'));
-  const plan = path.join(home, '.claude', 'plans', '-x', '261218-demo.md');
+  const plan = path.join(home, '.claude', 'plans', '-x', `261218-demo.${html ? 'html' : 'md'}`);
   fs.mkdirSync(path.dirname(plan), { recursive: true });
-  fs.writeFileSync(plan, PLAN);
+  fs.writeFileSync(plan, html ? HTML_PLAN : PLAN);
   const pages = path.join(home, 'pages');
   fs.mkdirSync(pages);
   const log = path.join(home, 'orca.log');
@@ -66,6 +67,36 @@ test('the tab showing this plan gets the rebuilt page by its page id; web pages 
   assert.ok(fs.existsSync(page));
   assert.ok(fs.readFileSync(page, 'utf8').includes(`<meta name="plan-source" content="${env.plan}">`));
   assert.deepStrictEqual(fs.readdirSync(env.pages).filter((f) => f.endsWith('.tmp')), [], 'no torn snapshot left');
+});
+
+test('an HTML plan: the tab showing that very file is reloaded by its page id, nothing is built; other tabs are left alone', { skip: process.platform === 'win32' }, () => {
+  const env = setup((pages) => [
+    // A web page whose path is the plan's: not the plan.
+    { browserPageId: 'p-web', worktreeId: 'w1::/x', url: `https://example.com${pages}/../.claude/plans/-x/261218-demo.html` },
+    { browserPageId: 'p-other', worktreeId: 'w1::/x', url: url(path.join(pages, '261218-demo.html')) },
+    { browserPageId: 'p-plan', worktreeId: 'w1::/x', url: `${url(path.join(pages, '..', '.claude', 'plans', '-x', '261218-demo.html'))}#p3` },
+  ], { html: true });
+  const r = fire(env, { tool_name: 'Edit', tool_input: { file_path: env.plan } });
+  assert.deepStrictEqual([r.status, r.stdout], [0, '']);
+  const reloads = calls(env).filter((a) => a[0] === 'reload');
+  assert.deepStrictEqual(reloads.map((a) => arg(a, '--page')), ['p-plan'], JSON.stringify(calls(env)));
+  assert.strictEqual(arg(reloads[0], '--worktree'), 'id:w1::/x');
+  assert.match(arg(reloads[0], '--expect-url'), /261218-demo\.html#p3$/, 'reloads only if the tab still shows the plan');
+  assert.deepStrictEqual(calls(env).filter((a) => a[0] === 'goto'), [], 'no page is built or loaded');
+  assert.deepStrictEqual(fs.readdirSync(env.pages), [], 'no file written beside the pages');
+  // The kit is copied beside the plan as real files (Orca loads nothing from a parent folder or a symlink).
+  const kit = path.join(path.dirname(env.plan), '.plan-kit');
+  const src = path.join(__dirname, '..', 'core', 'scripts', 'plan-kit');
+  for (const f of fs.readdirSync(src)) {
+    assert.ok(!fs.lstatSync(path.join(kit, f)).isSymbolicLink(), `${f} is a real file`);
+    assert.ok(fs.readFileSync(path.join(kit, f)).equals(fs.readFileSync(path.join(src, f))), `${f} equals the kit`);
+  }
+  fs.writeFileSync(path.join(kit, 'plan.css'), 'stale');
+  fire(env, { tool_name: 'Write', tool_input: { file_path: env.plan } });
+  assert.ok(fs.readFileSync(path.join(kit, 'plan.css')).equals(fs.readFileSync(path.join(src, 'plan.css'))), 'a stale copy is brought equal');
+  // A shell write naming the HTML plan reloads it too.
+  fire(env, { tool_name: 'Bash', tool_input: { command: 'sed -i "" "s/x/y/" ~/.claude/plans/-x/261218-demo.html' } });
+  assert.strictEqual(calls(env).filter((a) => a[0] === 'reload').length, 3);
 });
 
 test('a shell write naming the plan refreshes too; a command naming no plan calls nothing', { skip: process.platform === 'win32' }, () => {

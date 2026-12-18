@@ -1,0 +1,117 @@
+<!--
+---
+status: draft
+session: {$CLAUDE_CODE_SESSION_ID}
+cwd: {path}
+---
+-->
+<!doctype html>
+<!--
+  Plan template (HTML). The plan is this one file: the user reads it in a browser tab, every hook reads it as text
+  (core/hooks/lib/plan-file.cjs), so the shapes below are the contract:
+  - the front matter stays in the comment that opens the file, as plain text;
+  - each part is a `section.part` with its `h2`, numbered as below;
+  - a block opens with an `h3` holding its label and colon (`Việc sẽ làm:`), its lines under it;
+  - a fielded line is a table row: the header row names the fields (`Chặn bằng`, `Tầng`, `Ai kiểm`), each other
+    cell is read as `<header>: <cell>`; a field written inline (`· tier: A — chốt làm`) stays as text;
+  - `code` for paths, commands, names; a step's files and commands in its `div.dt`;
+  - an image lives in `{plan name}.files/` beside the plan and is linked by that relative path: Orca's browser
+    loads nothing from outside the plan's folder (`.plan-kit/` there is copied by hook `plan-view-refresh`).
+  What each block holds: stages/plan.md step 3. Content only: the look and the clicks come from plan-kit.
+  Remove these guide comments when writing the plan.
+-->
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{title}</title>
+<link rel="stylesheet" href=".plan-kit/plan.css">
+</head>
+<body>
+<main>
+<h1>{title}</h1>
+
+<section class="part">
+<h2>1. Làm gì</h2>
+<div class="tldr"><p>{3–5 short lines: what changes for whom, in the user's words}</p></div>
+
+<!-- Hình: only when there is something to see; one of
+     video: a storyboard, one .beat per beat (frame image, its seconds, on-screen text and voice);
+     data: the tables and columns, a few sample rows; UI: a mockup; a flow: an inline svg.
+     A picture illustrates; it decides nothing: every decision is in the numbered parts. -->
+<figure class="hinh">
+  <div class="board">
+    <div class="beat"><img src="{plan name}.files/{frame}.jpg" alt=""><b>{0–3s}</b><p>{what the viewer sees and hears}</p></div>
+  </div>
+  <figcaption>{what the picture shows, its source}</figcaption>
+</figure>
+
+<h3>Trước và sau:</h3>
+<table class="ba">
+  <tr><th>Việc</th><th>Trước</th><th>Sau</th></tr>
+  <tr><td>{who does or sees it}</td><td>{today}</td><td>{after this block}</td></tr>
+</table>
+
+<h3>Việc sẽ làm:</h3>
+<p class="lead">{the repo, branch, table or host of the steps below; one per group}</p>
+<ol class="steps">
+  <li>{what, in the user's words} <span class="tags">· tier: A — chốt làm</span>
+    <div class="dt">{files, commands}</div></li>
+</ol>
+<!-- A next group: another p.lead, then <ol class="steps" start="{next number}">. -->
+
+<h3>Không làm:</h3>
+<ul><li>{work not done} ({the user's words})</li></ul>
+</section>
+
+<section class="part">
+<h2>2. Được mất và cách kiểm</h2>
+<p><b>Chi phí:</b> {money, waiting, work by hand}</p>
+<p><b>Từ khi nào:</b> {from when; any interruption or figure off during the switch}</p>
+<p><b>Đường lui:</b> {the way back}</p>
+<p><b>Hợp đồng đầu ra:</b> {what others read that this makes or changes, type and source} | không đổi hợp đồng</p>
+<p><b>Phạm vi dòng:</b> {entity, filter, since, per which decision} (only when the contract changes)</p>
+
+<h3>Rủi ro và cách chặn:</h3>
+<table>
+  <tr><th>Rủi ro</th><th>Chặn bằng</th><th>Tầng</th><th>Ai kiểm</th></tr>
+  <tr><td>{risk or claim}</td><td>{what is checked, where}</td><td>{layer}</td><td>Claude ({how}) | bạn ({what, link})</td></tr>
+</table>
+<!-- The run appends the result in the last cell: `→ đạt: {evidence}` or `→ bạn ok: "{words}"`. -->
+
+<h3>Cần sẵn:</h3>
+<table>
+  <tr><th>Cần</th><th>Kiểm</th><th>Sẵn</th></tr>
+  <tr><td>{need}</td><td>{check} → {result}</td><td>có | trước duyệt | sau duyệt, trước bước {N} | không chờ</td></tr>
+</table>
+</section>
+
+<section class="part">
+<h2>3. Cần bạn quyết</h2>
+<div class="q" data-n="1">
+  <p class="ask">1. {what it decides} · đề xuất: {option} vì {reason} · chọn: {option} | {option}</p>
+  <div class="opts">
+    <div class="opt rec" data-v="{option}"><b>{option}</b><p class="g">+ {what it gains}</p><p class="m">− {what it costs}</p></div>
+    <div class="opt" data-v="{option}"><b>{option}</b><p class="g">+ {gain}</p><p class="m">− {cost}</p></div>
+  </div>
+  <!-- Answered: <p class="ans">→ bạn: {option}[, {note}]</p> -->
+</div>
+<!-- No question: <p>Không còn câu hỏi.</p> -->
+</section>
+
+<section class="part">
+<h2>4. Cho agent</h2>
+<h3>Kỹ thuật:</h3>
+<ul>
+  <li><b>Giả định:</b> {the premise the work rests on and the read that tested it}</li>
+  <li><b>Thiết kế:</b> {files, functions, edge cases, behaviours to guard, to `file:dòng` for a worker} | không: {reason}</li>
+  <li><b>Thư mục:</b> <code>{absolute path of each repo or worktree it touches}</code></li>
+  <li><b>Playbook:</b> <code>{pstack playbook}</code> | skip: {reason}</li>
+  <li><b>Nguyên tắc:</b> <code>{pstack principle}</code> → {the choice it decided} | không: {reason}</li>
+  <li><b>Manifest:</b> {only when workers or a review step}</li>
+</ul>
+</section>
+</main>
+<script src=".plan-kit/plan.js"></script>
+</body>
+</html>
