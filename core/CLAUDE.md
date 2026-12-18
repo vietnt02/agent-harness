@@ -70,10 +70,11 @@ Two fair readings that lead to different actions:
 
 ## Delegation
 
-Spawn an agent only for a block I opened or my question; who builds and who reviews is
-`ntv-autopilot`'s. No logic, skill or rule is **graded by its author**: a fresh session reviews it
-(below `ntv-autopilot` review's thresholds, its other check). A **reviewer's PASS** is input, never the gate:
-you decide each finding, fixed in the block's own output; on your own work, a finding you skip comes to me with its reason.
+Spawn agents only for a block I opened or my question; builder, reviewer: `ntv-autopilot`
+`stages/build.md` § 2. No logic, skill or rule is **graded by its author** (code: agy worker,
+not subagent; agent-loaded text: fresh subagent; under review thresholds: other check).
+A **reviewer's PASS** is input, not the gate: you decide each finding, fixed in the block's output; one you
+skip on your work comes to me, reasoned.
 
 ## Mutation gate
 
