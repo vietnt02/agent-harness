@@ -26,13 +26,13 @@ purpose, what breaks without it); then it is deleted or redesigned, never given 
 | plan Hợp đồng đầu ra (output schema not settled) | 2 |
 | build § 2 spec (external data shape, "giả định") | 2 |
 | build § 2 Chọn model (builder checklist) | 1 |
-| review (threshold, reviewer checkout) | 2 |
+| review (threshold, reviewer checkout, a doc PR with or without reviewer) | 3 |
 | `ask-format-guard` (ask before the answer) | 1 |
 | `worker-start-receipt` (stall command, paired host, watcher left on done, send follow-up, host read from a heredoc, old agy runtime) | 5 |
 | machine knowledge file (stale command; Orca automation model flags) | 2 |
 | Orca worktree setup script (pip instead of uv) | 1 |
-| session end (files left in the repo; no kaizen reminder on Agy; mark lost on reboot) | 3 |
-| `adapters/orca.md` (send to a finished worker reopens it) | 1 |
+| session end (files left in the repo; no kaizen reminder on Agy; mark lost on reboot; reminder after the kaizen was written) | 4 |
+| `adapters/orca.md` (send to a finished worker reopens it; `path:` worktree not yet seen by Orca) | 2 |
 | agy bridge (fixtures run inside an agy worker) | 1 |
 | build § 1 (who builds a single track) | 1 |
 | `tier-c-guard` (a force push passed under a plan that did not name it) | 1 |
@@ -49,3 +49,10 @@ purpose, what breaks without it); then it is deleted or redesigned, never given 
 | `adapters/antigravity.md` spec (agy media budget per session) | 1 |
 | `CLAUDE.md` § Verification (a time reason never computed) | 1 |
 | `CLAUDE.md` § Verification (paid generations made several at once) | 1 |
+| `main-checkout-guard` (a repo in an Orca chat scratch dir) | 1 |
+| `rules-budget` `gateAnswered` (bookkeeping on an approved plan spent the answer) | 4 |
+| plan `approved:` time (Git Bash prints UTC for a zone name) | 3 |
+| `secret-file-guard` (stdout sent to a regular file read as a print) | 1 |
+| `CLAUDE.md` § Delegation (another model run with `agy -p`, not an Orca worker) | 1 |
+| `CLAUDE.md` overlay order (a project's `AGENTS.md` against the overlay) | 1 |
+| classifier `Approved Work` (a hand-off before the PR existed did not approve its merge) | 3 |
