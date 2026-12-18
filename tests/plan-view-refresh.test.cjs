@@ -179,7 +179,7 @@ test('prune: what nothing changed in for 30 days goes, once a day; a live plan k
     put('top-level.md', PRUNE_DAYS + 40);
     fs.mkdirSync(path.join(root, 'c'));
     for (const d of ['a/old.files', 'a/live.files', 'a/old-spec', 'a/busy', 'a/.plan-kit', 'b/.plan-kit', 'a', 'b']) age(d, PRUNE_DAYS + 9);
-    const gone = prune(root, now).map((p) => path.relative(root, p)).sort();
+    const gone = prune(root, now).map((p) => path.relative(root, p).split(path.sep).join('/')).sort();
     assert.deepStrictEqual(gone, ['a/old-spec', 'a/old.files', 'a/old.html', 'b', 'b/gone.html'].sort());
     const left = (d) => fs.readdirSync(path.join(root, d)).sort();
     assert.deepStrictEqual(left('a'), ['.plan-kit', 'busy', 'live.files', 'live.html']);
@@ -189,7 +189,7 @@ test('prune: what nothing changed in for 30 days goes, once a day; a live plan k
     put('a/later.html', PRUNE_DAYS + 1);
     assert.deepStrictEqual(prune(root, now), []);
     assert.ok(fs.existsSync(path.join(root, 'a', 'later.html')));
-    assert.deepStrictEqual(prune(root, now + DAY).map((p) => path.relative(root, p)), ['a/later.html']);
+    assert.deepStrictEqual(prune(root, now + DAY).map((p) => path.relative(root, p).split(path.sep).join('/')), ['a/later.html']);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
