@@ -104,8 +104,8 @@ it lists (`CLAUDE.md` § Mutation gate, Standing permission).
    final gate, unasked.
    With every question answered (`→ bạn:`) and `Hợp đồng đầu ra:` complete (a worker build: its `Thiết kế:`), that turn's
    text is the final gate, short since the page holds the rest: the plan's full path and the page's
-   `file://` link, each tier C step with its impact (or "không có"), the questions with their
-   recommendation, and the words that run it.
+   `file://` link, each tier C step with its impact (or "không có"), each answer it rests on in one line,
+   and the words that run it.
    Each gate (a question round or the final gate): `node ~/.claude/scripts/view.cjs plan <file>`; in Orca,
    the page in a browser tab beside the chat (`orca tab create --worktree path:<cwd> --url <file:// link>`
    once per plan; hook `plan-view-refresh` reloads it on each plan write); never the page inline, and the

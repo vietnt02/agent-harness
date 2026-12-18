@@ -88,7 +88,7 @@ test('no tracked or new file names what the local denylist holds', { skip: !fs.e
       if (words.some((w) => w.test(line))) hits.push(`${rel}:${i + 1}`);
     });
   }
-  assert.deepEqual(hits, [], `a denylisted name is in a tracked file (lines only, names not printed):\n${hits.join('\n')}`);
+  assert.deepEqual(hits, [], `a denylisted name is in a tracked or new file (lines only, names not printed):\n${hits.join('\n')}`);
 });
 
 test('the marks hit what they are for and miss ratios', () => {
