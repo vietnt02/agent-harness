@@ -118,7 +118,6 @@ Bộ cài không làm được các bước dưới; thiếu bước nào thì w
 - [ ] Hook trạng thái Orca cho agy: `orca agent hooks on`, rồi `orca agent hooks status` báo antigravity đã cài và `~/.gemini/config/hooks.json` có khối `orca-status`.
 - [ ] Orca Settings → Agents → antigravity: **Chat**; Settings → Chat → Permissions for new chats: Approve for me (thiếu thì worker chat dừng ở thẻ xin quyền).
 - [ ] Trong `~/.gemini/antigravity-cli/settings.json` (Orca chép file này vào thư mục phiên Chat), đặt `toolPermission: "always-proceed"` và `artifactReviewPolicy: "always-proceed"`; thiếu khoá sau thì plan của worker chờ người duyệt.
-- [ ] Ca umbrella của `agy/bridge-fixtures/run.cjs` cần `~/.gemini/config/bridge-fixtures/local.json` chứa `{"napHook": "<đường dẫn>"}`.
 - [ ] Cho worker chạy terminal (đường lui khi lệch tài khoản): mở agy một lần và tắt thẻ "Introducing <model>" (Esc) trước khi giao worker chạy terminal; thẻ này có thể làm `worker-start` báo `agent_prompt_blocked`.
 - [ ] Statusline (worker chạy terminal, đường lui khi lệch tài khoản): bộ cài link `agy/statusline-agy.cjs` vào `~/.gemini/config/statusline-agy.cjs`; trong `~/.gemini/antigravity-cli/settings.json` đặt `statusLine` là `{"type": "command", "command": "<node> <đường dẫn tới file đó>"}`. Orca chỉ coi agy là sẵn sàng khi dưới ô nhập có 1–3 dòng status, không dòng nào chứa `──`, `esc to cancel` hay `for shortcuts`, và không dòng nào có dạng `<model> · low|medium|high`.
 
@@ -136,12 +135,6 @@ Repo này chủ động loại trừ các thành phần mang tính nội bộ ho
   ```bash
   node ~/.gemini/config/bridge-fixtures/run.cjs
   ```
-  Riêng ca umbrella yêu cầu file cấu hình `~/.gemini/config/bridge-fixtures/local.json` chứa `{"napHook": "<đường dẫn>"}`.
   Bridge ghi dạng khoá (không ghi giá trị) của mỗi payload thật vào `~/.gemini/config/bridge-fixtures/seen-shapes.json`;
   `run.cjs` chỉ ghi `tested-versions.json` khi mọi payload thấy được từ lúc cài bản agy hiện tại có dạng mà
-  `payloads.json` phát lại (exit 3: chưa thấy payload nào của bản mới). Hook `worker-start-receipt` tự chạy
-  `run.cjs` ở nền khi giao worker agy mà agy đổi bản (lần giao không chờ), ghi kết quả vào
-  `~/.gemini/config/bridge-fixtures/last-run.json`, và chỉ báo khi FAIL, ở lệnh đầu tiên sau khi lượt chạy xong của
-  phiên đã giao worker (Claude: lệnh Bash; coordinator agy: lệnh shell (`run_command`) nào cũng được, qua bridge). Quá 30 phút chưa báo thì phiên
-  nào chạy lệnh trước nhận. Mỗi lúc chỉ một lượt chạy (thư mục khoá `replay.lock`). Thư mục tạm của `run.cjs` được xoá khi lượt chạy xong; lượt bị dừng giữa chừng để lại thư mục thì
-  lượt sau xoá nó (tiến trình ghi trong `run.pid` đã chết, hay thư mục quá 1 giờ).
+  `payloads.json` phát lại (exit 3: chưa thấy payload nào của bản mới).

@@ -145,12 +145,13 @@ function ensureKit(planFile, kitDir = KIT) {
   for (const name of fs.readdirSync(kitDir)) {
     const src = path.join(kitDir, name);
     const to = path.join(dest, name);
+    const content = fs.readFileSync(src);
     let same = false;
-    try { same = !fs.lstatSync(to).isSymbolicLink() && fs.readFileSync(to).equals(src); } catch { /* not there yet */ }
+    try { same = !fs.lstatSync(to).isSymbolicLink() && fs.readFileSync(to).equals(content); } catch { /* not there yet */ }
     if (same) continue;
     fs.mkdirSync(dest, { recursive: true });
     const tmp = `${to}.${process.pid}.tmp`;
-    fs.writeFileSync(tmp, src);
+    fs.writeFileSync(tmp, content);
     fs.renameSync(tmp, to);
     written.push(to);
   }

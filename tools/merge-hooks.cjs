@@ -33,6 +33,22 @@ function splitShellTokens(cmd) {
   return tokens;
 }
 
+function getHookScript(h, isWin) {
+  if (!h || typeof h !== 'object') return null;
+  let tokens = [];
+  if (Array.isArray(h.args)) {
+    tokens = [h.command, ...h.args];
+  } else if (typeof h.command === 'string') {
+    tokens = splitShellTokens(h.command);
+  } else {
+    return null;
+  }
+  const cjsIndex = tokens.findIndex(t => typeof t === 'string' && /\.cjs$/i.test(t.replace(/^["']|["']$/g, '')));
+  if (cjsIndex === -1) return null;
+  const scriptPath = tokens[cjsIndex].replace(/^["']|["']$/g, '').replace(/\\/g, '/');
+  return isWin ? scriptPath.toLowerCase() : scriptPath;
+}
+
 function getHookKey(h, isWin) {
   if (!h || typeof h !== 'object') return null;
   let tokens = [];
@@ -354,7 +370,6 @@ function main() {
     'heavy-reminder.cjs',
     'push-base-reminder.cjs',
     'orca-restart-nudge.cjs',
-    'session-end.cjs',
     'worktree-after-release.cjs',
     'secret-file-guard.cjs',
     'lark-chat-secret-guard.cjs',
@@ -369,13 +384,13 @@ function main() {
     for (const g of groups) {
       if (!g || !Array.isArray(g.hooks)) continue;
       g.hooks = g.hooks.filter((h) => {
-        const k = getHookKey(h, isWin);
-        const script = k && k.startsWith('cjs:') ? k.slice(4).split(' ')[0] : null;
+        const script = getHookScript(h, isWin);
+        const rawScript = getHookScript(h, false);
         const inHooksDir = script && norm(script).startsWith(norm(hooksDir + '/'));
         const baseName = script ? path.posix.basename(script).toLowerCase() : '';
         const retired = inHooksDir && RETIRED_HOOKS.has(baseName);
-        const dead = inHooksDir && !fs.existsSync(script) &&
-          !fs.existsSync(path.join(repoDir, 'core', 'hooks', path.relative(hooksDir, script)));
+        const dead = inHooksDir && !fs.existsSync(rawScript) &&
+          !fs.existsSync(path.join(repoDir, 'core', 'hooks', path.posix.relative(norm(hooksDir), norm(script))));
         if (retired || dead) { claudeCommandsRemoved++; removedHere++; return false; }
         return true;
       });
@@ -467,6 +482,7 @@ if (require.main === module) {
 module.exports = {
   main,
   getHookKey,
+  getHookScript,
   splitShellTokens,
   replacePlaceholders,
   replaceAgyPlaceholders,

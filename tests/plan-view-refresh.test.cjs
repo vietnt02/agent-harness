@@ -6,7 +6,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { planPathsIn, htmlTabsFor } = require('../core/hooks/plan-view-refresh.cjs');
+const { planPathsIn, htmlTabsFor, isPlan } = require('../core/hooks/plan-view-refresh.cjs');
+const { ensureKit } = require('../core/hooks/lib/plan-file.cjs');
 
 const HOOK = path.resolve(__dirname, '..', 'core', 'hooks', 'plan-view-refresh.cjs');
 
@@ -44,9 +45,14 @@ if (args[0] === 'tab' && args[1] === 'list') {
     });
     assert.equal(r.status, 0);
 
-    // .plan-kit copied beside plan.
-    assert.equal(fs.existsSync(path.join(slugDir, '.plan-kit', 'plan.css')), true);
-    assert.equal(fs.existsSync(path.join(slugDir, '.plan-kit', 'plan.js')), true);
+    // .plan-kit copied beside plan with exact source contents, and 2nd ensureKit rewrites nothing.
+    const kitDir = path.resolve(__dirname, '..', 'core', 'scripts', 'plan-kit');
+    for (const name of ['plan.css', 'plan.js']) {
+      const got = fs.readFileSync(path.join(slugDir, '.plan-kit', name));
+      const want = fs.readFileSync(path.join(kitDir, name));
+      assert.equal(got.equals(want), true, `.plan-kit/${name} content does not match source`);
+    }
+    assert.deepEqual(ensureKit(planFile), [], '2nd ensureKit call should not rewrite unchanged files');
 
     // Reload invoked for matching tab.
     const calls = fs.readFileSync(logFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
@@ -71,4 +77,18 @@ test('plan-view-refresh htmlTabsFor matches exact file URL only, planPathsIn ski
   assert.deepEqual(htmlTabsFor(tabs, file).map((t) => t.browserPageId), ['1', '2']);
   assert.deepEqual(planPathsIn(`cat ${file}`), []);
   assert.deepEqual(planPathsIn(`ls ${file}`), []);
+});
+
+test('plan-view-refresh matches Windows drive letter case-insensitively and avoids shell: true', () => {
+  const src = fs.readFileSync(HOOK, 'utf8');
+  assert.doesNotMatch(src, /shell\s*:\s*process\.platform\s*===\s*'win32'/);
+  assert.equal(
+    isPlan('c:\\Users\\Viet\\.claude\\plans\\demo\\p.html', 'C:\\Users\\Viet\\.claude\\plans', 'win32'),
+    true
+  );
+  const tabs = [{ browserPageId: 'w1', url: 'file:///c:/Users/Viet/.claude/plans/demo/p.html' }];
+  assert.deepEqual(
+    htmlTabsFor(tabs, 'C:\\Users\\Viet\\.claude\\plans\\demo\\p.html', 'win32').map((t) => t.browserPageId),
+    ['w1']
+  );
 });

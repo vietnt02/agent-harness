@@ -234,7 +234,7 @@ if (!failed && require.main === module) {
   } else if (!recent.length) {
     console.log('WAIT  no agy payload seen since the installed versions arrived; versions not recorded yet');
     code = 3;
-  } else if (!process.env.NAP_HOOK_PATH) {
+  } else {
     fs.writeFileSync(STAMP, JSON.stringify({ ...versions(), at: new Date().toISOString() }, null, 2) + '\n');
   }
 }
