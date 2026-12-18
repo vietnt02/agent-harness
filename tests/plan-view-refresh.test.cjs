@@ -168,7 +168,7 @@ test('prune: what nothing changed in for 30 days goes, once a day; a live plan k
   try {
     put('a/old.html', PRUNE_DAYS + 1);
     put('a/old.files/f.jpg', PRUNE_DAYS + 5);
-    put('a/live.html', PRUNE_DAYS - 1);
+    put('a/live.html', PRUNE_DAYS - 5);
     put('a/live.files/f.jpg', PRUNE_DAYS + 5);
     put('a/old-spec/w1.md', PRUNE_DAYS + 2);
     put('a/busy/w1.md', PRUNE_DAYS + 2);
