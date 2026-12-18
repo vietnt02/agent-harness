@@ -195,6 +195,14 @@ test('CLI: plan and diff write a new file name per content and print its path an
   assert.match(first[0], /plan-numbered-[0-9a-f]{4}\.html$/);
   assert.strictEqual(first[3], '', 'no inline chat visual line');
   assert.strictEqual(run(['plan', path.join(FIX, 'numbered.md')]).split('\n')[0], first[0], 'same content, same name');
+  // The change marks survive a re-render of the same text: they compare with the last different text.
+  const plan = path.join(out, 'p.md');
+  fs.writeFileSync(plan, fs.readFileSync(path.join(FIX, 'numbered.md'), 'utf8'));
+  run(['plan', plan]);
+  fs.writeFileSync(plan, fs.readFileSync(plan, 'utf8').replace('2. Đổi lint', '2. Đổi lint mới'));
+  const marked = (p) => fs.readFileSync(run(['plan', p]).split('\n')[0], 'utf8').includes('1 bước sửa (2)');
+  assert.ok(marked(plan));
+  assert.ok(marked(plan), 'a second render of the same text still marks step 2');
   const a = path.join(out, 'a.md');
   const b = path.join(out, 'b.md');
   fs.writeFileSync(a, 'x\ny\n');

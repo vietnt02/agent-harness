@@ -458,7 +458,7 @@ details.fold>summary{cursor:pointer;font-weight:600;min-height:28px}
 .step details>summary{cursor:pointer;list-style-position:outside}
 .step .full{margin-top:6px;font-size:14px;color:var(--muted-foreground,#3f3f46)}
 .step.changed{box-shadow:inset 3px 0 0 #d97706;padding-left:8px}
-.step.hidden{display:none}
+.step.hidden{display:none !important}
 @media (min-width:640px){
  .step{display:grid;grid-template-columns:34px 1fr 170px 150px;gap:8px;align-items:start}
  .step .top{display:contents}
@@ -1090,12 +1090,15 @@ function main(argv) {
     let mem = {};
     try { mem = JSON.parse(fs.readFileSync(snap, 'utf8')); } catch { /* first render of this plan here */ }
     const h = hash4(text + SELF);
-    const prevText = mem.hash === h ? mem.prev : mem.text;
+    // "Đã đổi" compares with the last different text of the plan: a re-render of the same text (the hook, a new
+    // script) keeps the same comparison instead of comparing the plan with itself.
+    const same = mem.text === text;
+    const prevText = same ? mem.prev : mem.text;
     const html = renderPlan(text, { source: path.resolve(src), when: nowStr(), prevText: prevText == null ? undefined : prevText });
     // Written whole then renamed: two renders at once never leave a torn snapshot.
-    if (mem.hash !== h) {
+    if (!same) {
       const tmp = `${snap}.${process.pid}.tmp`;
-      fs.writeFileSync(tmp, JSON.stringify({ hash: h, text, prev: mem.text == null ? null : mem.text }));
+      fs.writeFileSync(tmp, JSON.stringify({ text, prev: mem.text == null ? null : mem.text }));
       fs.renameSync(tmp, snap);
     }
     return emit(dir, `plan-${base}-${h}.html`, html);
