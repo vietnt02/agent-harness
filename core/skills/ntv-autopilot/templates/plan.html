@@ -9,7 +9,7 @@ cwd: {path}
 <!--
   Plan template (HTML). The plan is this one file: the user reads it in a browser tab, every hook reads it as text
   (core/hooks/lib/plan-file.cjs), and plan-kit (.plan-kit/plan.js) builds the page from its classes, so the
-  shapes below are the contract; the lint passing does not prove the page works:
+  shapes below are the contract (a passing lint does not prove the page works):
   - the front matter stays in the comment that opens the file, `<!--` and `---` each on their own line;
   - the `link` to .plan-kit/plan.css and the `script` .plan-kit/plan.js stay as they are;
   - each part is a `section.part` with its `h2`, numbered as below;
@@ -17,19 +17,19 @@ cwd: {path}
     table rows; a block a small task does not use holds one item: `<ul><li>skip: việc nhỏ</li></ul>`;
   - a fielded line is a table row: the first row is `th` cells naming the fields (`Chặn bằng`, `Tầng`, `Ai kiểm`),
     each other cell is read as `<header>: <cell>`; a field written inline (`· tier: A — chốt làm`) stays as text;
-  - steps are `li` of `ol.steps` (a next group: `start="{next number}"`), tier and decision inline in the step;
+  - steps are `li` of `ol.steps` (next group: `start="{next number}"`), tier and decision inline;
   - `<p><b>Chi phí:</b> …</p>` and the other `<b>Label:</b>` lines of part 2 as below (the strip reads Chi phí);
   - part 1 opens with `div.tldr` (the approach) and `div.weak` (the step least sure of, why, and the
     Rủi ro row or question that checks it);
   - each question a `div.q` whose `data-n` is the number its `p.ask` opens with, options `.opt` with `data-v`
     (the words copied as the answer), each with its gain `p.g`, cost `p.m` and `p.khi` "Chọn khi:"; answered: `<p class="ans">→ bạn: {option}[, {note}]</p>` inside that `div.q`;
   - a check's result goes at the end of its last cell: `→ đạt: {evidence}` or `→ bạn ok: "{words}"`;
-  - `code` for paths, commands, names; a step's files and commands in its `div.dt`;
+  - `code` for paths, commands, names; a step's files and commands in its `div.dt`; a message to send: one
+    `blockquote` each;
   - an image lives in `{plan file name without .html}.files/` beside the plan, linked by that relative path:
-    Orca's browser loads nothing from outside the plan's folder (`.plan-kit/` there is copied by hook
-    `plan-view-refresh`).
+    Orca's browser loads nothing outside the plan's folder (hook `plan-view-refresh` copies `.plan-kit/` there).
   What each block holds: stages/plan.md step 3. Keep every comment of this template in the plan: hooks skip them,
-  and the agent editing the plan later reads them.
+  the agent editing it later reads them.
 --><html lang="vi">
 <head>
 <meta charset="utf-8">
