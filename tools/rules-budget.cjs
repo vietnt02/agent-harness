@@ -67,16 +67,17 @@ const SKILL_BUDGETS = {
   'adapters/models/gpt-sol.md': 1850,
   'adapters/models/gpt-terra.md': 1900,
   'stages/build-self.md': 3710,
+  'templates/plan.html': 6663,
 };
 const NEW_SKILL_FILE_CHARS = 6000;
 
-// "<path> n/budget" for each .md file of the lifecycle skill over its cap; [] when all fit.
+// "<path> n/budget" for each .md or .html file of the lifecycle skill (an agent reads both) over its cap; [] when all fit.
 function overSkillBudget(claudeDir) {
   const root = path.join(claudeDir, ...SKILL_DIR.split('/'));
   const walk = (d) => {
     let ents = [];
     try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch (_) { return []; }
-    return ents.flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : e.name.endsWith('.md') ? [path.join(d, e.name)] : []));
+    return ents.flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : /\.(?:md|html)$/.test(e.name) ? [path.join(d, e.name)] : []));
   };
   return walk(root).map((f) => {
     const rel = path.relative(root, f).split(path.sep).join('/');

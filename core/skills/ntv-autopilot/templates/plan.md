@@ -1,9 +1,9 @@
-# Plan template
+# Plan template (`.md`; new `plan.html`)
 
 Three parts, in the order the user decides on them; each point is written once, in the part where it is
 decided. What each block holds: `stages/plan.md` step 3. Hook `rules-budget` notes a missing part, block,
-field or line label; `core/scripts/view.cjs plan` renders the file as the page the user reads (one tab per
-part). Plans written before this layout keep their old headings: every hook still reads them.
+field or line label; `core/scripts/view.cjs plan` renders it as the page the user reads.
+Plans written before this layout keep their old headings: every hook still reads them.
 
 ```
 ---

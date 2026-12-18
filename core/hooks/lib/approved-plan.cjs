@@ -1,4 +1,4 @@
-// Approved plans for this session: ~/.claude/plans/<cwd-slug>/*.md whose front matter says
+// Approved plans for this session: ~/.claude/plans/<cwd-slug>/*.md or *.html (lib/plan-file.cjs) whose front matter says
 // `status: approved` and names this session id (ntv-autopilot stages/plan.md § Approve). The slug
 // comes from the transcript's folder (~/.claude/projects/<launch-dir slug>/), which stays put when
 // the shell cwd moves, and from the cwd the hook got.
@@ -7,6 +7,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { isPlanName, planText } = require('./plan-file.cjs');
 
 function approvedPlans(sessionId, cwd, transcript) {
   return sessionPlans(sessionId, cwd, transcript, 'approved').map((p) => p.text);
@@ -23,13 +24,13 @@ function sessionPlans(sessionId, cwd, transcript, status) {
     const dir = path.join(os.homedir(), '.claude', 'plans', d);
     let files = [];
     // Missing or unreadable plans dir (ENOENT/EACCES from fs.readdirSync): try the next slug.
-    try { files = fs.readdirSync(dir).filter((f) => f.endsWith('.md')); } catch { continue; }
+    try { files = fs.readdirSync(dir).filter(isPlanName); } catch { continue; }
     for (const f of files) {
       const file = path.join(dir, f);
       let text;
       let mtimeMs = 0;
       // Plan file removed or unreadable mid-scan (ENOENT/EACCES from fs.readFileSync): skip it.
-      try { text = fs.readFileSync(file, 'utf8'); mtimeMs = fs.statSync(file).mtimeMs; } catch { continue; }
+      try { text = planText(fs.readFileSync(file, 'utf8'), file); mtimeMs = fs.statSync(file).mtimeMs; } catch { continue; }
       const head = text.slice(0, 600);
       if (STATUS.test(head) && head.includes(sessionId)) out.push({ file, text, mtimeMs });
     }

@@ -112,3 +112,75 @@ test('page: an approved plan locks its answers; answered on a draft shows them l
   assert.match(d, /data-mode="final"/);
   assert.match(d, /<div class="opts locked">/);
 });
+
+// An HTML plan (templates/plan.html) is read through lib/plan-file.cjs: every reader gets what it gets from the
+// same plan written in markdown, so no hook treats the two forms differently.
+const { planText } = require('../core/hooks/lib/plan-file.cjs');
+const HTML = fs.readFileSync(path.join(FIX, 'staged.html'), 'utf8');
+const H = (html = HTML) => planText(html, 'x.html');
+
+test('HTML plan: every hook reader gets what it gets from the markdown twin', () => {
+  assert.deepStrictEqual(lint.lintPlan(H()), []);
+  assert.strictEqual(lint.planSteps(H()), lint.planSteps(STAGED));
+  assert.deepStrictEqual(lint.doneGap(H()), lint.doneGap(STAGED));
+  assert.deepStrictEqual(testStrategyLines([H()]), testStrategyLines([STAGED]));
+  assert.deepStrictEqual(planDirs(H()), planDirs(STAGED));
+  assert.strictEqual(planNamesForce(H(), ['feat/x']), true);
+  assert.strictEqual(planNamesForce(H(HTML.replace('tier: C — chốt làm', 'tier: C — chốt không làm')), ['feat/x']), false);
+  assert.match(H(), /^---\nstatus: draft\nsession: s-5\ncwd: \/x\n---\n/, 'front matter as text, first');
+});
+
+test('HTML plan: lint names what the page lacks, as for markdown', () => {
+  assert.deepStrictEqual(lint.lintPlan(H(HTML.replace('<th>Tầng</th>', '<th>Lớp</th>'))), ['chặn bằng: tầng: ai kiểm: on 2 Rủi ro và cách chặn line(s)']);
+  assert.deepStrictEqual(lint.lintPlan(H(HTML.replace('<h3>Không làm:</h3>', '<h3>Bỏ:</h3>'))), ['Không làm:']);
+  assert.deepStrictEqual(lint.lintPlan(H(HTML.replace(' &rarr; thiếu', ' thiếu'))), ['kiểm: → sẵn: on 1 Cần sẵn line(s)']);
+  assert.deepStrictEqual(lint.lintPlan(H(HTML.replace('<h2>2. Được mất và cách kiểm</h2>', '<h2>2. Khác</h2>'))), ['## 2. Được mất và cách kiểm']);
+  assert.deepStrictEqual(lint.doneGap(H(HTML.replace('<td>Claude</td>', '<td>Claude → đạt: CI xanh</td>'))).length, 1);
+});
+
+test('HTML plan: script, style, svg and comments give no text; entities and nested lists read right', () => {
+  const t = H(HTML.replace('<main>', '<main><style>.x{a:b}</style><script>var Rủi=1</script><svg><text>Kỹ thuật:</text></svg><!-- Không làm: -->')
+    .replace('<li>Merge PR', '<li>Merge PR<ul><li>con &amp; cháu</li></ul></li><li>Merge PR'));
+  assert.doesNotMatch(t, /a:b|var Rủi|<!--/);
+  assert.match(t, /^- Merge PR\n {3}- con & cháu$/m);
+  assert.deepStrictEqual(lint.lintPlan(t), []);
+});
+
+test('templates/plan.html: the template itself reads as a complete plan, so a plan copied from it passes the lint', () => {
+  const tpl = fs.readFileSync(path.join(__dirname, '..', 'core', 'skills', 'ntv-autopilot', 'templates', 'plan.html'), 'utf8');
+  assert.deepStrictEqual(lint.lintPlan(planText(tpl, 'plan.html')), []);
+});
+
+test('plan-kit: the copied answer names every open question and step note, and never reads as a yes', () => {
+  const { buildAnswer, frontMatter } = require('../core/scripts/plan-kit/plan.js');
+  const { isApproval } = require('../core/hooks/lib/user-intent.cjs');
+  const END = 'Chưa chạy: đây là câu trả lời, chưa phải lời duyệt.';
+  const q = (...vs) => vs.map((v, i) => (typeof v === 'string' ? { n: String(i + 1), value: v } : { n: String(i + 1), ...v }));
+  assert.strictEqual(buildAnswer({ questions: q('gom', ''), notes: { 3: 'đổi góc máy', 1: ' ' }, other: '' }),
+    `1. gom\n2. (chưa trả lời)\nbước 3: đổi góc máy\n${END}`);
+  // Approval words in an option, a question's note, a step note or "Ý khác": the text still approves nothing.
+  const cases = [
+    { questions: q('đồng ý'), notes: {}, other: '' },
+    { questions: q('chạy', 'merge'), notes: {}, other: '' },
+    { questions: q({ value: 'gom', note: 'ok' }), notes: {}, other: '' },
+    { questions: q('gom', ''), notes: { 1: 'ok' }, other: '' },
+    { questions: q('gom'), notes: {}, other: 'chốt' },
+    { questions: q('gom'), notes: {}, other: 'thêm test, ok\nchạy đi' },
+    { questions: [], notes: { 1: 'ok' }, other: '' },
+    { questions: [], notes: {}, other: 'đồng ý tất cả, chạy đi' },
+  ];
+  for (const c of cases) {
+    const t = buildAnswer(c);
+    assert.ok(t, JSON.stringify(c));
+    assert.strictEqual(isApproval(t), false, t);
+  }
+  assert.strictEqual(buildAnswer({ questions: [], notes: { 2: 'bỏ' }, other: '' }), 'Chưa chạy, sửa plan trước:\nbước 2: bỏ');
+  assert.strictEqual(buildAnswer({ questions: q(''), notes: {}, other: '' }), '', 'nothing chosen: nothing to copy');
+  assert.strictEqual(buildAnswer({ questions: q('gom'), notes: {}, other: 'a\nb' }).split('\n')[1], 'Ý khác, chưa chạy: a / b', 'one line each');
+  assert.deepStrictEqual(frontMatter('\n---\nstatus: approved\napproved: "chạy" 2026-12-18 16:51 UTC+7\n---\n'), { status: 'approved', approved: '"chạy" 2026-12-18 16:51 UTC+7' });
+});
+
+test('HTML plan: words a block tag splits inside a table cell stay apart', () => {
+  const t = H(HTML.replace('<td>test đối chiếu</td>', '<td>test<br>đối chiếu</td>'));
+  assert.match(t, /chặn bằng: test đối chiếu ·/);
+});

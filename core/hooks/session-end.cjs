@@ -3,7 +3,7 @@
 
 /**
  * session-end.cjs - Stop: the end of a session's work, for Claude Code and for Agy (through its bridge).
- * The session's work ends when it has a plan (~/.claude/plans/<slug>/*.md whose front matter names the
+ * The session's work ends when it has a plan (~/.claude/plans/<slug>/*.md or *.html whose front matter names the
  * session id) and every such plan says `status: done` (ntv-autopilot stages/report.md), however that was
  * written. The turn is then sent back once for that set of plans: sum up the session's kaizen from its
  * transcript (skills/ntv-kaizen), and the repos those plans touched that still hold uncommitted files.
@@ -22,6 +22,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { execFileSync } = require('child_process');
 const { planDirsText } = require('./lib/artifact-lint.cjs');
+const { isPlanName, planText } = require('./lib/plan-file.cjs');
 
 const PLANS_DIR = path.join(os.homedir(), '.claude', 'plans');
 // Beside the plans, not in the temp dir: a session resumes across a reboot, which empties $TMPDIR on macOS.
@@ -41,11 +42,11 @@ function sessionPlans(id, root = PLANS_DIR) {
   try { dirs = fs.readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory()); } catch { return out; }
   for (const d of dirs) {
     let files = [];
-    try { files = fs.readdirSync(path.join(root, d.name)).filter((f) => f.endsWith('.md')); } catch { continue; }
+    try { files = fs.readdirSync(path.join(root, d.name)).filter(isPlanName); } catch { continue; }
     for (const f of files) {
       const file = path.join(root, d.name, f);
       let text = '';
-      try { text = fs.readFileSync(file, 'utf8'); } catch { continue; }
+      try { text = planText(fs.readFileSync(file, 'utf8'), file); } catch { continue; }
       const front = frontOf(text);
       if (!field(front, 'session').split(/[\s,[\]"']+/).includes(id)) continue;
       out.push({ file, status: field(front, 'status'), text });

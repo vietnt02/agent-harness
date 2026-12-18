@@ -27,6 +27,7 @@ const CLAUDE_DIR = path.join(os.homedir(), '.claude');
 const { lintPlan, methodNames, knownMethodNames, unreadMethod, doneGap } = require('./lib/artifact-lint.cjs');
 const METHOD_MAP = path.join(CLAUDE_DIR, 'skills', 'ntv-autopilot', 'method.md');
 const { dispatchedWorker } = require('./lib/user-intent.cjs');
+const { isPlanName, planText } = require('./lib/plan-file.cjs');
 const PLANS_DIR = path.join(CLAUDE_DIR, 'plans');
 
 // The longest a Bash call may run (10 min): a plan written anywhere in it is still "just written".
@@ -61,7 +62,7 @@ function contentAfter(current, tool, input) {
   return s;
 }
 
-const isPlan = (f) => samePath(path.dirname(path.dirname(f)), PLANS_DIR) && f.endsWith('.md');
+const isPlan = (f) => samePath(path.dirname(path.dirname(f)), PLANS_DIR) && isPlanName(f);
 
 // The note for a plan write: missing headings or fields, and method files never read; null when fine.
 function planProblem(file, after, transcript, sessionId) {
@@ -74,7 +75,7 @@ function planProblem(file, after, transcript, sessionId) {
   const known = knownMethodNames(METHOD_MAP);
   const unread = unreadMethod(methodNames(after).filter((n) => !known || known.has(n)), transcript);
   const parts = [];
-  if (missing.length) parts.push(`lacks ${missing.join(', ')} (ntv-autopilot templates/plan.md)`);
+  if (missing.length) parts.push(`lacks ${missing.join(', ')} (ntv-autopilot templates/plan.${/\.html$/i.test(file) ? 'html' : 'md'})`);
   if (sessionId && draft && named !== sessionId) {
     parts.push(`says session: ${named || '(none)'}, but this session is ${sessionId} (\`$CLAUDE_CODE_SESSION_ID\`): write that id`);
   }
@@ -140,7 +141,9 @@ function gateAnswer(transcript, planBase, quote) {
         const ol = o.split('\n'), nl = n.split('\n');
         const added = nl.filter((l) => !ol.includes(l));
         const gone = ol.filter((l) => !nl.includes(l));
-        return added.every((l) => BOOK.test(l)) && gone.every((l) => BOOK.test(l) || added.some((x) => x.startsWith(l)));
+        // A mark appended to a line: at its end (markdown) or before the cell's closing tags (an HTML plan's table).
+        const unmarked = (x) => x.replace(/\s*→ (?:đạt|bạn ok):.*?(?=(?:<\/\w+>\s*)*$)/, '');
+        return added.every((l) => BOOK.test(l)) && gone.every((l) => BOOK.test(l) || added.some((x) => x.startsWith(l) || unmarked(x) === l));
       });
     }
     const part = planPart(input.command);
@@ -234,11 +237,11 @@ function freshApprovals(sessionId, transcript, now = Date.now()) {
   try { dirs = fs.readdirSync(PLANS_DIR); } catch { return out; }
   for (const d of dirs) {
     let files = [];
-    try { files = fs.readdirSync(path.join(PLANS_DIR, d)).filter((f) => f.endsWith('.md')); } catch { continue; }
+    try { files = fs.readdirSync(path.join(PLANS_DIR, d)).filter(isPlanName); } catch { continue; }
     for (const f of files) {
       const file = path.join(PLANS_DIR, d, f);
       let st, text;
-      try { st = fs.statSync(file); text = fs.readFileSync(file, 'utf8'); } catch { continue; }
+      try { st = fs.statSync(file); text = planText(fs.readFileSync(file, 'utf8'), file); } catch { continue; }
       if (now - st.mtimeMs > NOTE_FRESH_MS || !text.slice(0, 600).includes(sessionId)) continue;
       const why = approvalProblem(file, '', text, transcript, sessionId);
       if (why) out.push(why);
@@ -253,7 +256,7 @@ function sessionHasPlan(sessionId) {
   try { dirs = fs.readdirSync(PLANS_DIR, { withFileTypes: true }).filter((d) => d.isDirectory()); } catch (_) { return false; }
   for (const d of dirs) {
     let files = [];
-    try { files = fs.readdirSync(path.join(PLANS_DIR, d.name)).filter((f) => f.endsWith('.md')); } catch (_) { continue; }
+    try { files = fs.readdirSync(path.join(PLANS_DIR, d.name)).filter(isPlanName); } catch (_) { continue; }
     for (const f of files) {
       try { if (fs.readFileSync(path.join(PLANS_DIR, d.name, f), 'utf8').slice(0, 800).includes(sessionId)) return true; } catch (_) { /* skip */ }
     }
@@ -310,8 +313,12 @@ process.stdin.on('end', () => {
     }
     if (!['Edit', 'Write', 'MultiEdit'].includes(tool) || !input.file_path) process.exit(0);
     const file = path.resolve(expandHome(input.file_path));
-    const current = read(file);
-    const after = contentAfter(current, tool, input);
+    // A plan is linted as the text every hook reads (lib/plan-file.cjs: an HTML plan converted); the write
+    // itself is applied to the file as it is.
+    const asPlan = (t) => (isPlan(file) ? planText(t, file) : t);
+    const onDisk = read(file);
+    const current = asPlan(onDisk);
+    const after = asPlan(contentAfter(onDisk, tool, input));
     const deny = doneProblem(file, current, after);
     if (deny) {
       process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: deny } }));

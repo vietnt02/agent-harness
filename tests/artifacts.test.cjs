@@ -555,6 +555,8 @@ test('rules-budget gateAnswered: bookkeeping on an approved plan (approved: line
     assert.equal(run(a([edit('- a · tầng: x · ai kiểm: Claude', '- a · tầng: x · ai kiểm: Claude → đạt: 56 test xanh')])), true, '→ đạt: on Done when');
     assert.equal(run(a([edit('approved: "chạy" 2026-12-16 19:18 UTC+7\n', 'approved: "chạy" 2026-12-16 19:18 UTC+7\napproved_followup: "ok đăng luôn" 2026-12-16 23:25 UTC+7\n'), edit('6. x\n', '6. x\n7. đăng\n')])), true, 'a named follow-up');
     assert.equal(run(a([edit('- a · ai kiểm: Claude → đạt: 55 test', '- a · ai kiểm: Claude → đạt: 56 test')])), true, 'evidence on a → đạt: line updated');
+    assert.equal(run(a([edit('  <tr><td>a</td><td>x</td><td>Claude</td></tr>', '  <tr><td>a</td><td>x</td><td>Claude → đạt: 56 test</td></tr>')])), true, '→ đạt: in an HTML plan\'s cell');
+    assert.equal(run(a([edit('  <tr><td>a</td><td>x</td><td>Claude</td></tr>', '  <tr><td>b</td><td>x</td><td>Claude → đạt: 56 test</td></tr>')])), false, 'a changed cell beside the mark');
     assert.equal(run(a([edit('3. sửa a', '3. sửa b')])), false, 'a step changed');
     assert.equal(run(a([bash(`sed -i 's/^status: approved$/status: draft/' ${P}`)])), false, 'back to draft');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
@@ -577,4 +579,36 @@ test('rules-budget approvalProblem: an approved: time more than 10 minutes off t
     assert.equal(approvalProblem(P, '', plan('15:25'), t, null), null);
     assert.equal(approvalProblem(P, '', plan('15:31'), t, null), null, 'within 10 minutes');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('HTML plan: rules-budget notes what it lacks; approvedPlans and session-end find it by its session', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'art-html-'));
+  const prev = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+  try {
+    const html = fs.readFileSync(path.join(__dirname, 'fixtures', 'view', 'staged.html'), 'utf8');
+    const plan = path.join(home, '.claude', 'plans', '-x', '261218-t.html');
+    fs.mkdirSync(path.dirname(plan), { recursive: true });
+    const t = path.join(home, 't.jsonl');
+    fs.writeFileSync(t, JSON.stringify({ type: 'user', message: { content: 'viết plan' } }) + '\n');
+    const S = sid('html');
+    const write = (content) => hook('rules-budget.cjs', { hook_event_name: 'PreToolUse', session_id: S, transcript_path: t,
+      tool_name: 'Write', tool_input: { file_path: plan, content: content.replace('session: s-5', `session: ${S}`) } }, home);
+    assert.strictEqual(context(write(html)), '', 'a complete HTML plan passes');
+    assert.match(context(write(html.replace('<h3>Không làm:</h3>', '<h3>Bỏ:</h3>'))), /lacks Không làm:/);
+    fs.writeFileSync(plan, html.replace('status: draft', 'status: approved').replace('session: s-5', `session: ${S}`));
+    // os.homedir() reads HOME on macOS and Linux, USERPROFILE on Windows.
+    process.env.HOME = home;
+    process.env.USERPROFILE = home;
+    delete require.cache[require.resolve('../core/hooks/lib/approved-plan.cjs')];
+    const { approvedPlans } = require('../core/hooks/lib/approved-plan.cjs');
+    const got = approvedPlans(S, '/x');
+    assert.strictEqual(got.length, 1);
+    assert.match(got[0], /^## 1\. Làm gì$/m, 'read as text, not markup');
+    const { sessionPlans } = require('../core/hooks/session-end.cjs');
+    assert.deepStrictEqual(sessionPlans(S, path.join(home, '.claude', 'plans')).map((p) => [path.basename(p.file), p.status]), [['261218-t.html', 'approved']]);
+  } finally {
+    for (const [k, v] of Object.entries(prev)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    delete require.cache[require.resolve('../core/hooks/lib/approved-plan.cjs')];
+    fs.rmSync(home, { recursive: true, force: true });
+  }
 });
