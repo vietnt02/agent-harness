@@ -3,7 +3,7 @@
 
 /**
  * session-end.cjs - Stop: the end of a session's work, for Claude Code and for Agy (through its bridge).
- * The session's work ends when it has a plan (~/.claude/plans/<slug>/*.md or *.html whose front matter names the
+ * The session's work ends when it has a plan (~/.claude/plans/<slug>/*.html whose front matter names the
  * session id) and every such plan says `status: done` (ntv-autopilot stages/report.md), however that was
  * written. The turn is then sent back once for that set of plans: sum up the session's kaizen from its
  * transcript (skills/ntv-kaizen), and the repos those plans touched that still hold uncommitted files.

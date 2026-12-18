@@ -40,7 +40,7 @@ const isPlan = (f) => path.resolve(path.dirname(path.dirname(f))) === path.resol
 function planPathsIn(command) {
   const out = new Set();
   if (readOnly(String(command || ''))) return [];
-  for (const m of String(command || '').matchAll(/(?:~|\$HOME|\$\{HOME\}|[A-Za-z]:)?[^\s'"`;|&<>]*[\\/]\.claude[\\/]plans[\\/][^\s'"`;|&<>]+?\.html(?![\w.])/g)) {
+  for (const m of String(command || '').matchAll(/(?:~|\$HOME|\$\{HOME\}|[A-Za-z]:)?[^\s'"`;|&<>]*[\\/]\.claude[\\/]plans[\\/][^\s'"`;|&<>]+?\.html(?![\w.])/gi)) {
     // `P=~/.claude/plans/…` assigns the path to a variable: the path starts after `P=`.
     const p = m[0].replace(/^\w+=/, '').replace(/^(?:~|\$HOME|\$\{HOME\})(?=[\\/])/, os.homedir());
     if (isPlan(p) && fs.existsSync(p)) out.add(path.resolve(p));
@@ -108,16 +108,18 @@ function prune(root = PLANS_DIR, now = Date.now()) {
     const dir = path.join(root, slug.name);
     let entries = [];
     try { entries = fs.readdirSync(dir); } catch { continue; }
-    const fresh = (name) => { try { return newest(path.join(dir, name)) >= cutoff; } catch { return true; } };
+    // Every age is read before anything goes, so the order of the listing never changes what stays.
+    const live = new Set(entries.filter((name) => { try { return newest(path.join(dir, name)) >= cutoff; } catch { return true; } }));
+    let removed = 0;
     for (const name of entries) {
-      if (name === '.plan-kit') continue;
-      const own = name.endsWith('.files') ? `${name.slice(0, -'.files'.length)}.html` : null;
+      if (name === '.plan-kit' || live.has(name)) continue;
       // A plan's files folder lives while its plan does; with the plan gone, it goes by its own age.
-      if (own && entries.includes(own) && fresh(own)) continue;
-      if (fresh(name)) continue;
-      try { fs.rmSync(path.join(dir, name), { recursive: true, force: true }); gone.push(path.join(dir, name)); } catch { /* left for the next day */ }
+      const own = name.endsWith('.files') ? `${name.slice(0, -'.files'.length)}.html` : null;
+      if (own && live.has(own)) continue;
+      try { fs.rmSync(path.join(dir, name), { recursive: true, force: true }); gone.push(path.join(dir, name)); removed++; } catch { /* left for the next day */ }
     }
-    try { if (fs.readdirSync(dir).every((n) => n === '.plan-kit')) { fs.rmSync(dir, { recursive: true, force: true }); gone.push(dir); } } catch { /* stays */ }
+    // A folder this pass emptied goes; one found empty (just made by another session) stays.
+    try { if (removed && fs.readdirSync(dir).every((n) => n === '.plan-kit')) { fs.rmSync(dir, { recursive: true, force: true }); gone.push(dir); } } catch { /* stays */ }
   }
   try { fs.writeFileSync(mark, `${localDay(now)}\n`); } catch { /* tried again on the next write */ }
   return gone;

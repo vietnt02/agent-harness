@@ -177,12 +177,14 @@ test('prune: what nothing changed in for 30 days goes, once a day; a live plan k
     put('b/gone.html', PRUNE_DAYS + 3);
     put('b/.plan-kit/plan.js', PRUNE_DAYS + 9);
     put('top-level.md', PRUNE_DAYS + 40);
+    fs.mkdirSync(path.join(root, 'c'));
     for (const d of ['a/old.files', 'a/live.files', 'a/old-spec', 'a/busy', 'a/.plan-kit', 'b/.plan-kit', 'a', 'b']) age(d, PRUNE_DAYS + 9);
     const gone = prune(root, now).map((p) => path.relative(root, p)).sort();
     assert.deepStrictEqual(gone, ['a/old-spec', 'a/old.files', 'a/old.html', 'b', 'b/gone.html'].sort());
     const left = (d) => fs.readdirSync(path.join(root, d)).sort();
     assert.deepStrictEqual(left('a'), ['.plan-kit', 'busy', 'live.files', 'live.html']);
     assert.ok(fs.existsSync(path.join(root, 'top-level.md')), 'a file directly in the plans folder is never touched');
+    assert.ok(fs.existsSync(path.join(root, 'c')), 'a folder found empty (another session just made it) stays');
     // Once a day: a second write the same day scans nothing; the next day it does.
     put('a/later.html', PRUNE_DAYS + 1);
     assert.deepStrictEqual(prune(root, now), []);

@@ -9,7 +9,7 @@
  *    Blocks when the latest human message is a question, or when an interrupt came fewer than
  *    POST_INTERRUPT_PROMPTS prompts ago and the latest one carries no approval word. Orca's worker
  *    messages are not the user's words (lib/user-intent.cjs). Passes: an AskUserQuestion answer after
- *    that message, an approved plan of this session (~/.claude/plans/<slug>/*.md with
+ *    that message, an approved plan of this session (~/.claude/plans/<slug>/*.html with
  *    `status: approved` and this session id), bypass permissions, subagents, a slash command.
  * 2. A production write (`cf … update|create|delete…`, `wrangler deploy`, `gh pr merge`, `glab mr
  *    merge`) after another step in the same call is always blocked: `a | tail && cf …` runs the

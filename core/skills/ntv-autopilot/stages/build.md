@@ -123,14 +123,14 @@ của tài khoản agy đang dùng: `~/.claude/knowledge/orca.md` § Antigravity
      ghi, DB của app, gửi tin: có; dbt `table`/`view`: không, nhưng vẫn qua reviewer và so số.)
   2. Code giữ trạng thái giữa các lần chạy? (watermark, cursor, sổ đã xử lý, dbt `incremental`/`snapshot`: có.)
   3. Code có logic thử lại hay chạy tiếp (retry, resume) một lệnh ghi?
-- Vì sao: Neon tự chủ, có trách nhiệm hơn ở việc không dựng lại được; Hydrogen nhanh, bám spec có bước
-  rõ; Carbon (đắt, chậm) thấy lỗ hổng model khác bỏ qua, nên dùng để phản biện, không làm builder vì giá
-  và tốc độ. Effort `high` ở mọi vai. Vòng sửa không hạ model của builder gốc.
+- Vì sao: Neon tự chủ ở việc không dựng lại được; Hydrogen nhanh, bám spec có bước rõ; Carbon (đắt,
+  chậm) thấy lỗ hổng model khác bỏ qua: phản biện, không làm builder. Effort `high` ở mọi vai. Vòng sửa không hạ model của builder gốc.
 - Claude (worker, `kongming`, subagent ngoài `ntv-scout`) hay Codex làm builder chỉ khi user yêu cầu;
   lựa chọn đó giữ tới hết khối, kể cả khi builder trượt hai vòng (khi đó park track, report). Chữ agent
-  tự nạp: coordinator tự làm (§ 1). Task dài: chia nhỏ, mỗi task một worker mới, commit và push mỗi
-  nhóm việc ≤ 30 phút. Codex: `gpt-terra` chỉ review khi user chọn Codex; `gpt-luna`, `gpt-sol` không
-  dùng. `gemini-argon` chỉ khi user chỉ định.
+  tự nạp: coordinator tự làm (§ 1). Model context ngắn (catalog của agent): task dài chia nhỏ, mỗi task
+  một worker, commit, push mỗi nhóm ≤ 30 phút. `gpt-6.1-terra` chỉ review khi user chọn Codex;
+  `gpt-6-luna`, `gpt-6.1-sol` chỉ khi user chỉ định. `gemini-4-argon`: Coordinator khi user mở `agy`;
+  worker, reviewer chỉ khi user chỉ định.
 - Trước mỗi lần giao (trừ `ntv-scout`) đọc quota model định dùng (lệnh: knowledge), ghi ở `Cần sẵn:`
   (sau duyệt: report). Hết quota thì hỏi user, không tự đổi sang model khác; không đọc được thì giao.
 - **Builder trượt review hai vòng** trên cùng một thiết kế đã duyệt (§ 1, Sửa trên bản sửa): Hydrogen →

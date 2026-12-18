@@ -103,23 +103,23 @@ it lists (`CLAUDE.md` § Mutation gate, Standing permission).
    No gate with a point unchecked: free reads first; one that costs money (`CLAUDE.md`), needs the
    user's access or shows only after the run is an open question saying so.
    With every question answered (`→ bạn:`) and `Hợp đồng đầu ra:` complete (a worker build: its `Thiết kế:`), that turn's
-   text is the final gate, short since the page holds the rest: the plan's full path and the page's
+   text is the final gate (unless the answer ran it: § Approve), short since the page holds the rest: the plan's full path and the page's
    `file://` link, each tier C step with its impact (or "không có"), each answer it
    rests on in one line, and the words that run it.
-   Each gate (question round or final): in Orca, the page in a pane split right of the chat
+   Each gate: in Orca, the page split right of the chat
    (`orca tab create --worktree path:<cwd> --url <file:// link> --split right` once per plan; hook
-   `plan-view-refresh` reloads it on each plan write). Never the page inline, and the
+   `plan-view-refresh` reloads it on each plan write). Never the page inline; the
    text's questions keep the page's numbers. A changed plan shows its gate again (a follow-up joined to it,
    `SKILL.md` § Three levels: only its new actions); an unchanged one, only if the user asks.
-   The plan runs only on the user's answer to a gate it showed (§ Approve): an order given
+   The plan runs only on the user's answer to a gate, sent after it was shown (§ Approve): an order given
    before the plan was written opens the plan, never runs it; a reply to another point is no yes.
 
 ## Approve
 
-On a yes to the final gate, or to a question round whose yes (the page's run box, or typed "3 không,
-chạy") gives each open question an option the page showed and adds nothing (else: answers in, final
-gate shown), with no question left open: write any answers in, set `status: approved` and add
-`approved: "<the user's exact reply>" <yyyy-mm-dd HH:MM> UTC+7`. The approval holds for this session
+On a yes to the final gate, or to a question round whose yes (page run box, or typed "3 không, chạy")
+picks by number a shown option label for each open question, adds nothing, meets the final gate's
+other conditions (else: answers in, gate shown): write any answers in, set `status: approved`,
+add `approved: "<the user's exact reply on one line>" <yyyy-mm-dd HH:MM> UTC+7`. The approval holds for this session
 only. Words in the approval that say who builds ("tự làm": Claude in this session; "giao worker": an
 Orca worker) go into the plan and its `Manifest:` before the first step. Words that change scope,
 and any change to scope later: back to `status: draft`, the gate shown again; the one exception is an

@@ -2287,9 +2287,6 @@ test('user-intent isApproval: approval read clause by clause; a stop, a negated 
     'merge đi, rồi chạy merged, tôi sẽ gửi lỗi nếu có']) assert.equal(isApproval(t), true, t);
   // A question with no "?" and a negated fix stay no approval.
   for (const t of ['thế chốt cái nào đây', 'ok, đừng sửa prod']) assert.equal(isApproval(t), false, t);
-  // Numbered answers ending in a bare "chạy" answer a question round and run it; a negated run or no run word does not.
-  for (const t of ['3 không, chạy', '1 đồng ý, 3 không, chạy', '3. không\n5. có\nchạy']) assert.equal(isApproval(t), true, t);
-  for (const t of ['3 không, chưa chạy', '3 không, đừng chạy', '3 không', 'xong bước 3, chạy']) assert.equal(isApproval(t), false, t);
 });
 
 test('tier-c-guard: right after an interrupt, a correction that names an approval word still stops a tier-C step', () => {

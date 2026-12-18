@@ -225,7 +225,7 @@ function approvalProblem(file, before, after, transcript, sessionId) {
   }
   return `plan ${path.basename(file)} is set to status: approved, but no gate naming it (the closing text of a turn) ` +
     (quote ? `was answered with "${quote}" ` : 'was answered ') +
-    'after the plan was last written. Only the user\'s answer to its final gate approves it (ntv-autopilot stages/plan.md § Approve; ' +
+    'after the plan was last written. Only the user\'s answer to its gate (the final gate, or a question round answered with a run word) approves it (ntv-autopilot stages/plan.md § Approve; ' +
     'what the user\'s words approve: CLAUDE.md § Scope). Unless the user did approve it, put it back to status: draft and show the final gate.';
 }
 

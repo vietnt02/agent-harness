@@ -15,10 +15,11 @@ Mâu thuẫn: worker_done says "Mâu thuẫn: không" or lists each place (file:
 
 Câu chèn sẵn (giữ nguyên chữ; bỏ câu không áp dụng):
 - Trước khi sửa: đọc đúng chỗ thiết kế nêu và docs ở trên; thiết kế dựa vào dữ liệu thì query dữ liệu thật trên toàn bộ dữ liệu. Đọc xong, chỗ code, dữ liệu hay quy chuẩn của repo mâu thuẫn thiết kế thì gửi `ask` (output thô, file:dòng) và chờ trả lời; không mâu thuẫn thì làm đúng thiết kế, không lập kế hoạch lại.
-- Chạy `orca orchestration check --peek` trước mỗi commit, trước lệnh dài và sau khoảng mỗi 10 lệnh; có tin mới của coordinator thì làm theo trước, tin đã làm theo thì bỏ qua khi thấy lại. (Bỏ câu này với worker Codex: sandbox chặn Orca CLI, `adapters/orca.md`.)
+- Chạy `orca orchestration check --peek` trước mỗi commit, trước lệnh dài và sau khoảng mỗi 10 lệnh; có tin mới của coordinator thì làm theo trước, tin đã làm theo thì bỏ qua khi thấy lại. (Bỏ với Codex: sandbox chặn Orca CLI.)
 - Lệnh nặng (build, cả bộ test, typecheck, cài deps) chạy qua `node ~/.claude/scripts/heavy.cjs -- <lệnh>` (lệnh ghép hay có biến môi trường: `-- sh -c '<lệnh>'`; PowerShell: `-- cmd /c "<lệnh>"`), chạy nền vì có thể chờ slot; dev server và lệnh watch không qua slot.
-- Test mới phải đỏ trên code chưa sửa; chạy lệnh test của repo một lần; PR ghi lệnh và output thô. Test chặn side effect ra ngoài (thông báo OS, gửi tin, ghi API); lượt kiểm thật chạy trên bản sao state, không trên state live. Fixture không chứa đường dẫn máy, stack trace hay thời điểm chạy.
-- Báo cáo nói đã kiểm gì, bằng cách nào, chưa kiểm gì và vì sao. `worker_done` nhiều dòng hay có output thô: ghi ra file ngoài repo rồi gửi bằng `--body-file <file>` (không ghi được file thì `--body-file -` qua stdin), không bằng `--body`; `ask` chỉ nhận `--question` một dòng, chi tiết để trong file và câu hỏi ghi đường dẫn.
+- Không chạy hay đăng ký gì ở tầng OS (`launchctl`, `crontab`, `osascript`, thông báo); cần: `ask`.
+- Test mới phải đỏ trên code chưa sửa; chạy lệnh test của repo một lần; PR ghi lệnh và output thô. Test chặn side effect ra ngoài (gửi tin, ghi API); lượt kiểm thật chạy trên bản sao state, không trên state live. Fixture không chứa đường dẫn máy, stack trace hay thời điểm chạy.
+- Báo cáo nói đã kiểm gì, bằng cách nào, chưa kiểm gì và vì sao. `worker_done` nhiều dòng hay có output thô: ghi ra file ngoài repo rồi gửi bằng `--body-file <file>`, không bằng `--body`; `ask` chỉ nhận `--question` một dòng, chi tiết để trong file và câu hỏi ghi đường dẫn.
 - Fetch lỗi thì báo, không đọc tiếp ref cũ trên đĩa.
 - Mở trình duyệt: tắt tiếng sau mỗi lần tải trang (`~/.claude/knowledge/browser-debug.md`).
 ```
