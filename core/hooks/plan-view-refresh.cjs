@@ -18,7 +18,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { isPlanName, ensureKit } = require('./lib/plan-file.cjs');
+const { isPlanName, ensureKit, shellWrites } = require('./lib/plan-file.cjs');
 
 const PLANS_DIR = path.join(os.homedir(), '.claude', 'plans');
 const ORCA = process.env.PLAN_VIEW_ORCA || 'orca';
@@ -27,8 +27,7 @@ const BUDGET_MS = 20000;
 const CALL_MS = 5000;
 // A shell command that only reads (or renders a page itself) writes no plan: nothing to refresh.
 const READS = /^\s*(?:\w+=\S*\s+)*(?:cat|head|tail|grep|rg|wc|ls|less|more|bat|nl|diff|sed\s+-n|stat|file|open)\b/;
-const WRITES = /[^>&2]>{1,2}\s*[^&\s]|\btee\b|\bsed\s+-i|\b(?:cp|mv|python3?|perl|ruby)\b|\bnode\s+-e/;
-const readOnly = (c) => READS.test(c) && !WRITES.test(` ${c}`);
+const readOnly = (c) => READS.test(c) && !shellWrites(c);
 const PRUNE_DAYS = 30;
 const DAY_MS = 24 * 3600 * 1000;
 const MARK = '.pruned';

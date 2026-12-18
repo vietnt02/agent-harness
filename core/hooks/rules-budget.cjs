@@ -27,7 +27,7 @@ const CLAUDE_DIR = path.join(os.homedir(), '.claude');
 const { lintPlan, methodNames, knownMethodNames, unreadMethod, doneGap } = require('./lib/artifact-lint.cjs');
 const METHOD_MAP = path.join(CLAUDE_DIR, 'skills', 'ntv-autopilot', 'method.md');
 const { dispatchedWorker } = require('./lib/user-intent.cjs');
-const { isPlanName, planText } = require('./lib/plan-file.cjs');
+const { isPlanName, planText, shellWrites } = require('./lib/plan-file.cjs');
 const PLANS_DIR = path.join(CLAUDE_DIR, 'plans');
 
 // The longest a Bash call may run (10 min): a plan written anywhere in it is still "just written".
@@ -108,7 +108,6 @@ function gateAnswer(transcript, planBase, quote) {
   let closing = '';
   let gate = false;
   let answered = false;
-  const READS = /^\s*(?:\w+=\S*\s+)*(?:cat|head|tail|grep|rg|wc|ls|less|more|bat|nl|diff|sed\s+-n|Get-Content|gc|type)\b/;
   // What the write leaves, not what it replaces: an Edit's new text, a Write's content, a shell command
   // whose last status written is `approved` (`s/status: draft/status: approved/`).
   const setsApproved = (input) => {
@@ -152,7 +151,8 @@ function gateAnswer(transcript, planBase, quote) {
   const writesPlan = (b) => {
     if (b?.type !== 'tool_use') return false;
     const input = b.input || {};
-    if (b.name === 'Bash') return String(input.command || '').includes(planBase) && !READS.test(String(input.command || ''));
+    // A command that only names the plan (`date; f=<plan>; head "$f"`) reads it: only a write shape spends the gate.
+    if (b.name === 'Bash') { const c = String(input.command || ''); return c.includes(planBase) && shellWrites(c); }
     return /^(?:Write|Edit|MultiEdit|NotebookEdit)$/.test(b.name || '') && String(input.file_path || '').includes(planBase);
   };
   for (const line of text.split('\n')) {

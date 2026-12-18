@@ -560,6 +560,9 @@ test('rules-budget gateAnswered: bookkeeping on an approved plan (approved: line
     assert.equal(run(a([edit('  <tr><td>a</td><td>x</td><td>Claude</td></tr>', '  <tr><td>b</td><td>x</td><td>Claude → đạt: 56 test</td></tr>')])), false, 'a changed cell beside the mark');
     assert.equal(run(a([edit('3. sửa a', '3. sửa b')])), false, 'a step changed');
     assert.equal(run(a([bash(`sed -i 's/^status: approved$/status: draft/' ${P}`)])), false, 'back to draft');
+    // A command that only reads the plan, whatever it opens with, spends nothing; a write shape after a read verb does.
+    assert.equal(run(a([bash(`date '+%Y-%m-%d %H:%M'; f=${P}; head -8 "$f"`)])), true, 'a compound read of the plan');
+    assert.equal(run(a([bash(`cat > ${P} <<'EOF'\nstatus: draft\nEOF`)])), false, 'cat writing the plan');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

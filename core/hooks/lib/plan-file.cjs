@@ -14,6 +14,10 @@
  * line. Script, style, svg, textarea, template and other comments give no text.
  */
 const PLAN_EXT = /\.html$/i;
+// A shell command shaped to write a file (a redirect, tee, sed -i, cp, mv, rm, a script runner): the shape
+// every hook uses to tell a plan write from a read that only names the plan (`date; f=<plan>; head "$f"`).
+const SHELL_WRITES = /[^>&2]>{1,2}\s*[^&\s]|\btee\b|\bsed\s+-i|\b(?:cp|mv|rm|python3?|perl|ruby)\b|\bnode\s+-e/;
+const shellWrites = (command) => SHELL_WRITES.test(` ${String(command || '')}`);
 const isHtml = (file) => /\.html$/i.test(String(file || ''));
 const isPlanName = (file) => PLAN_EXT.test(String(file || ''));
 
@@ -50,6 +54,7 @@ function htmlBodyText(html) {
   const lists = []; // { ordered, n }
   const items = []; // { indent, marker, first }
   let table = null; // { head: [], row: [], cell: null, isHead }
+  let quote = 0; // blockquote depth: its lines read as `> ` lines, one passage each, as in markdown
   const write = (text) => { if (table && table.cell !== null) table.cell += text; else cur += text; };
   const flush = () => {
     const t = clean(cur);
@@ -59,7 +64,7 @@ function htmlBodyText(html) {
     if (it) {
       out.push(it.first ? `${it.indent}${it.marker}${t}` : `${it.indent}   ${t}`);
       it.first = false;
-    } else out.push(`${heading}${t}`);
+    } else out.push(`${quote ? '> ' : ''}${heading}${t}`);
   };
   for (const tok of s.split(/(<[^>]*>)/)) {
     if (!tok) continue;
@@ -115,6 +120,8 @@ function htmlBodyText(html) {
       // Inside a table cell a block tag (br, p, div) only separates words.
       if (table && table.cell !== null) { table.cell += ' '; continue; }
       flush();
+      // A blockquote is one passage (a message draft): a blank line ends it, so two drafts never run together.
+      if (tag === 'blockquote') { quote = Math.max(0, quote + (close ? -1 : 1)); if (close && !quote) out.push(''); continue; }
       if (tag === 'h1' || tag === 'h2') heading = close ? '' : (tag === 'h1' ? '# ' : '## ');
       continue;
     }
@@ -160,4 +167,4 @@ function ensureKit(planFile, kitDir = KIT) {
   return written;
 }
 
-module.exports = { isHtml, isPlanName, planText, htmlBodyText, splitHtml, ensureKit, PLAN_EXT };
+module.exports = { isHtml, isPlanName, planText, htmlBodyText, splitHtml, ensureKit, PLAN_EXT, shellWrites };

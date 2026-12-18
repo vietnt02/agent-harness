@@ -129,8 +129,7 @@ của tài khoản agy đang dùng: `~/.claude/knowledge/orca.md` § Antigravity
   lựa chọn đó giữ tới hết khối, kể cả khi builder trượt hai vòng (khi đó park track, report). Chữ agent
   tự nạp: coordinator tự làm (§ 1). Model context ngắn (catalog của agent): task dài chia nhỏ, mỗi task
   một worker, commit, push mỗi nhóm ≤ 30 phút. Dòng terra (`gpt-6.1-terra`): chỉ review khi chọn Codex;
-  dòng luna, sol (mọi bản) chỉ khi user gọi tên. `gemini-4-argon`: Coordinator khi user mở `agy`;
-  worker, reviewer chỉ khi user chỉ định.
+  dòng luna, sol (mọi bản) chỉ khi user gọi tên. Coordinator khi user mở `agy`: `adapters/antigravity.md`.
 - Trước mỗi lần giao (trừ `ntv-scout`) đọc quota model định dùng (lệnh: knowledge), ghi ở `Cần sẵn:`
   (sau duyệt: report). Hết quota thì hỏi user, không tự đổi sang model khác; không đọc được thì giao.
 - **Builder trượt review hai vòng** trên cùng một thiết kế đã duyệt (§ 1, Sửa trên bản sửa): Hydrogen →

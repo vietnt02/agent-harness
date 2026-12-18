@@ -1370,7 +1370,13 @@ test('tier-c-guard: a Lark send matching an approved plan passage (with <…> pl
     assert.equal(run('Dạ em gửi chị bảng số liệu của chị Lan').status, 2, 'dropping following line of multi-line plan block is blocked');
     assert.equal(run('Dạ em gửi chị bảng số liệu của chị Lan\nEm thêm dòng ngoài plan\nEm cảm ơn chị nhiều ạ').status, 2, 'placeholder matching across newline is blocked');
     assert.equal(run('Dạ em gửi chị bảng lúc 10:30 ạ', 'other-session').status, 2, 'approved plan of another session does not pass');
-    fs.writeFileSync(planFile, '---\nstatus: draft\nsession: tierc-lark-plan\n---\n\n## Gửi tin\n> Dạ em gửi chị bảng lúc <giờ> ạ\n');
+    // Drafts written as the HTML plan writes them: each <blockquote> is its own passage, even with no line between.
+    fs.writeFileSync(planFile, '<!--\n---\nstatus: approved\nsession: tierc-lark-plan\n---\n-->\n<h2>Gửi tin</h2>' +
+      '<blockquote><p>Dạ em gửi &lt;người&gt; bảng số liệu cập nhật lúc &lt;giờ&gt; ạ</p></blockquote>' +
+      '<blockquote><p>Dạ em gửi chị bảng số liệu của &lt;người&gt;</p><p>Em cảm ơn chị nhiều ạ</p></blockquote>');
+    assert.equal(run('Dạ em gửi chị Lan bảng số liệu cập nhật lúc 10:30 ạ').status, 0, 'the first of two adjacent blockquotes passes alone');
+    assert.equal(run('Dạ em gửi chị bảng số liệu của chị Lan\nEm cảm ơn chị nhiều ạ').status, 0, 'the second blockquote passes alone');
+    fs.writeFileSync(planFile, htmlPlan('---\nstatus: draft\nsession: tierc-lark-plan\n---\n\n## Gửi tin\n> Dạ em gửi chị bảng lúc <giờ> ạ\n'));
     const draft = run('Dạ em gửi chị bảng lúc 10:30 ạ');
     assert.equal(draft.status, 2, 'draft plan is blocked');
     assert.match(draft.stderr, /never appeared to the user/);
