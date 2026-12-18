@@ -19,8 +19,8 @@ cwd: {path}
     each other cell is read as `<header>: <cell>`; a field written inline (`· tier: A — chốt làm`) stays as text;
   - steps are `li` of `ol.steps` (a next group: `start="{next number}"`), tier and decision inline in the step;
   - `<p><b>Chi phí:</b> …</p>` and the other `<b>Label:</b>` lines of part 2 as below (the strip reads Chi phí);
-  - part 1 opens with `div.tldr` (the approach) and `div.weak` (the step Claude is least sure of, why, what would
-    show it wrong);
+  - part 1 opens with `div.tldr` (the approach) and `div.weak` (the step least sure of, why, and the
+    Rủi ro row or question that checks it);
   - each question a `div.q` whose `data-n` is the number its `p.ask` opens with, options `.opt` with `data-v`
     (the words copied as the answer), each with its gain `p.g`, cost `p.m` and `p.khi` "Chọn khi:"; answered: `<p class="ans">→ bạn: {option}[, {note}]</p>` inside that `div.q`;
   - a check's result goes at the end of its last cell: `→ đạt: {evidence}` or `→ bạn ok: "{words}"`;
@@ -44,7 +44,7 @@ cwd: {path}
 <section class="part">
 <h2>1. Làm gì</h2>
 <div class="tldr"><p>{2–3 lines: the approach, in the user's words (who sees what change is Trước và sau)}</p></div>
-<div class="weak"><b>Điểm yếu nhất của plan:</b> {the step Claude is least sure of, why, and what would show it wrong}</div>
+<div class="weak"><b>Điểm yếu nhất của plan:</b> {bước N, vì …}; kiểm ở: {Rủi ro "dòng" | câu n}</div>
 
 <!-- Hình: only when there is something to see, any picture that fits the work, one or more, e.g.
      video: a storyboard, one .beat per beat (frame image, its seconds, on-screen text and voice);
