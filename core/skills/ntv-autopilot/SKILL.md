@@ -109,7 +109,7 @@ quay lại được. **Gỡ khi:** nền tảng có cơ chế duyệt và chạy
   bằng chứng user mở được; chi tiết kỹ thuật một dòng cuối), `**Quyết định thay bạn:**`,
   `**Đã park:**` (vì sao, cần lệnh hay quyết định gì), `**Ngoài phạm vi:**`, `**CHƯA kiểm:**`; câu hỏi
   đánh số ở cuối, đề xuất trước.
-- `status: done` khi mọi bước đã chạy, mọi khẳng định có `→ đạt:` hay `→ bạn ok:`, và `CHƯA kiểm:` là
+- `status: done` khi mọi bước đã chạy, mọi kết quả và mọi cách kiểm có `→ đạt:` hay `→ bạn ok:`, và `CHƯA kiểm:` là
   "không". Lời user duyệt một việc gọi tên trong báo cáo: thêm vào plan rồi chạy, không trình lại.
 
 ## 8. Khi không có người (automation Orca, bot)
