@@ -4,7 +4,7 @@ Coordinator giữ ý của user, thiết kế, tiêu chí nghiệm thu và các 
 chỉ khi rút được thời gian (mạch song song) hay nâng chất lượng (review độc lập): giao đi tốn hơn tự làm.
 Đọc kèm `lessons.md` trước manifest hay spec đầu tiên của phiên. Lệnh, cờ, hành vi theo bản Orca:
 `adapters/orca.md` (guide `orca skills get orchestration` đi kèm bản Orca đang chạy và thắng về lệnh);
-máy và cấu hình: `~/.claude/knowledge/orca.md`; từng dòng model: `adapters/models/`.
+máy và cấu hình: `~/.claude/knowledge/orca.md`; model theo vai: § 2 **Chọn model**.
 
 ## 1. Ai làm gì
 
@@ -76,7 +76,7 @@ worker một dòng:
 `file:dòng`, bảng, cột); **thiết kế** của coordinator (hướng làm, hàm, luồng, ca biên, hành vi phải canh
 kèm nguồn); khối `Scope:` (chép đúng dòng manifest; ngoài scope thì `ask`); mục **Nghiệm thu** (kết quả
 user thấy, chuẩn đối chiếu trỏ đúng path, bằng chứng coordinator sẽ thu); các trường và các câu chèn
-sẵn của `templates/spec.md`; các câu "Phải nói rõ trong spec" của file model đang dùng. Thêm khi áp:
+sẵn của `templates/spec.md`. Thêm khi áp:
 - đổi logic, viết hay sửa test, chạm hệ ngoài, dữ liệu thật, lịch, quyền: trích `ntv-test` § 1–2;
 - dời, tách, gộp hay bỏ phần đang chạy (cả vòng sửa): liệt kê thứ phải giữ nguyên và số nào phải khớp;
 - mọi cổng "trước khi mark ready" mà `AGENTS.md`/`CLAUDE.md` của repo đòi;
@@ -105,7 +105,7 @@ sẵn của `templates/spec.md`; các câu "Phải nói rõ trong spec" của fi
    một nhánh tích hợp và mở một PR, để pipeline chạy một lần. Gộp nhánh, không gộp worker; không
    `--no-verify`.
 
-**Chọn model** (user chốt; định nghĩa duy nhất; mỗi dòng một file trong `adapters/models/`). Gói Google
+**Chọn model** (user chốt; chỗ duy nhất nói model nào làm gì). Gói Google
 của tài khoản agy đang dùng: `~/.claude/knowledge/orca.md` § Antigravity.
 
 | Việc | Google Ultra | Google Pro |
@@ -128,16 +128,16 @@ của tài khoản agy đang dùng: `~/.claude/knowledge/orca.md` § Antigravity
   và tốc độ. Effort `high` ở mọi vai. Vòng sửa không hạ model của builder gốc.
 - Claude (worker, `kongming`, subagent ngoài `ntv-scout`) hay Codex làm builder chỉ khi user yêu cầu;
   lựa chọn đó giữ tới hết khối, kể cả khi builder trượt hai vòng (khi đó park track, report). Chữ agent
-  tự nạp: coordinator tự làm (§ 1). Không giao task dài cho model context ngắn (frontmatter của file model): chia
-  nhỏ, mỗi task một worker mới, commit và push mỗi nhóm việc ≤ 30 phút. `gpt-luna` không dùng
-  (`adapters/models/gpt-luna.md`).
+  tự nạp: coordinator tự làm (§ 1). Task dài: chia nhỏ, mỗi task một worker mới, commit và push mỗi
+  nhóm việc ≤ 30 phút. Codex: `gpt-terra` chỉ review khi user chọn Codex; `gpt-luna`, `gpt-sol` không
+  dùng. `gemini-argon` chỉ khi user chỉ định.
 - Trước mỗi lần giao (trừ `ntv-scout`) đọc quota model định dùng (lệnh: knowledge), ghi ở `Cần sẵn:`
   (sau duyệt: report). Hết quota thì hỏi user, không tự đổi sang model khác; không đọc được thì giao.
 - **Builder trượt review hai vòng** trên cùng một thiết kế đã duyệt (§ 1, Sửa trên bản sửa): Hydrogen →
   coordinator xem lại spec: giữ thiết kế thì giao Neon ngay; đổi thiết kế thì plan về `draft`, Neon chỉ
   sau khi user duyệt lại plan. Neon trượt, hay gói Pro (không có Neon) → park track, report kèm findings
   hai vòng và đề xuất của coordinator.
-- Truyền model, slug, effort: `adapters/orca.md`, `adapters/antigravity.md`.
+- Agent: `antigravity` cho Gemini, `codex` cho GPT; slug, cách truyền: `adapters/orca.md`, `adapters/antigravity.md`.
 
 ## 3. Trong lúc chạy
 

@@ -6,7 +6,7 @@ it lists (`CLAUDE.md` § Mutation gate, Standing permission).
 ## Write the plan (this turn)
 
 1. Path: `~/.claude/plans/<cwd-slug>/<yymmdd>-<topic>.html`, `<cwd-slug>` the session's launch dir with every character outside `[A-Za-z0-9]` as `-`;
-   Edit and Write only; shapes: `templates/plan.html` (a `.md` plan: `templates/plan.md`).
+   Edit and Write only; shape: `templates/plan.html`.
 2. Front matter: `status: draft`, `session: <id>` (`$CLAUDE_CODE_SESSION_ID`), `cwd: <path>`.
 3. Body, only what the conversation agreed (no new scope; a find is an open question); work already under way in the open
    block goes in too, in the parts of the template, each point written once, in the part where the
@@ -56,7 +56,7 @@ it lists (`CLAUDE.md` § Mutation gate, Standing permission).
        that the user has not seen;
      - a ticket's technical criterion that costs work without making the result better or safer: ask
        to drop it, with the reason (met mid-run: park that part).
-   - **`## 4. Cho agent`** (`.md` plan: part 2):
+   - **`## 4. Cho agent`**:
      - `Kỹ thuật:` for the agents and the reviewer: its reads come before you recommend a design or a
        fix (in answer to a question too):
        - `Giả định:` the premise the work rests on and the read that would differ were it false. A defect:
@@ -98,29 +98,30 @@ it lists (`CLAUDE.md` § Mutation gate, Standing permission).
    § Format): the open questions, numbered, each one line naming what it decides, the recommendation
    first with its reason, work being "do it, at step N" or "not done", never "later". The user's reply
    holding a question or request: that turn only answers it; its other answers go into the plan
-   (`chốt làm` or `chốt không làm`, the answer written as part 3 says, `→ bạn: <option>`, a
+   (`chốt làm` or `chốt không làm`, the answer as part 3 says, a
    prerequisite it changes checked again). What the user's words approve: `CLAUDE.md` § Scope.
    No gate with a point unchecked: free reads first; one that costs money (`CLAUDE.md`), needs the
-   user's access or shows only after the run is an open question saying so. All settled: show the
-   final gate, unasked.
+   user's access or shows only after the run is an open question saying so.
    With every question answered (`→ bạn:`) and `Hợp đồng đầu ra:` complete (a worker build: its `Thiết kế:`), that turn's
    text is the final gate, short since the page holds the rest: the plan's full path and the page's
    `file://` link, each tier C step with its impact (or "không có"), each answer it
    rests on in one line, and the words that run it.
-   Each gate (a question round or the final gate): in Orca, the page in a browser tab beside the chat
-   (`orca tab create --worktree path:<cwd> --url <file:// link>` once per plan; hook `plan-view-refresh`
-   reloads it on each plan write); a `.md` plan's page: `node ~/.claude/scripts/view.cjs plan <file>`. Never the page inline, and the
+   Each gate (question round or final): in Orca, the page in a pane split right of the chat
+   (`orca tab create --worktree path:<cwd> --url <file:// link> --split right` once per plan; hook
+   `plan-view-refresh` reloads it on each plan write). Never the page inline, and the
    text's questions keep the page's numbers. A changed plan shows its gate again (a follow-up joined to it,
    `SKILL.md` § Three levels: only its new actions); an unchanged one, only if the user asks.
-   The plan runs only on the user's answer to its gate, sent after the gate was shown: an order given
+   The plan runs only on the user's answer to a gate it showed (§ Approve): an order given
    before the plan was written opens the plan, never runs it; a reply to another point is no yes.
 
 ## Approve
 
-On a yes to the final gate, with no question left open: set `status: approved` and add
+On a yes to the final gate, or to a question round whose yes (the page's run box, or typed "3 không,
+chạy") gives each open question an option the page showed and adds nothing (else: answers in, final
+gate shown), with no question left open: write any answers in, set `status: approved` and add
 `approved: "<the user's exact reply>" <yyyy-mm-dd HH:MM> UTC+7`. The approval holds for this session
 only. Words in the approval that say who builds ("tự làm": Claude in this session; "giao worker": an
-Orca worker) go into the plan and its `Manifest:` (old layout: `## Manifest`) before the first step. Words that change scope,
+Orca worker) go into the plan and its `Manifest:` before the first step. Words that change scope,
 and any change to scope later: back to `status: draft`, the gate shown again; the one exception is an
 action the user approves by name in reply to the Report's questions (`stages/report.md`).
 

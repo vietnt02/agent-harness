@@ -1,7 +1,7 @@
 'use strict';
 /**
- * plan-file.cjs - a plan is `~/.claude/plans/<slug>/<name>.md` (the older form) or `.html` (ntv-autopilot
- * templates/plan.html). Every hook reads a plan through `planText`, so both forms give the same text: the
+ * plan-file.cjs - a plan is `~/.claude/plans/<slug>/<name>.html` (ntv-autopilot templates/plan.html); a file of
+ * any other kind there is no plan. Every hook reads a plan through `planText`, which gives the markdown text: the
  * front matter block (`---` … `---`), then the body with `#`/`##` headings, `- `/`N. ` list items (nested
  * ones indented three spaces) and `Label:` lines, which lib/artifact-lint.cjs and the other readers parse.
  *
@@ -11,9 +11,9 @@
  * the lines of a block inside it (a detail `div`) indented under it; `code` keeps its backticks; a table row is one item: the first
  * cell, then ` · <header>: <cell>` for each other cell, the header's first letter lowered, so a risk table
  * headed `Rủi ro | Chặn bằng | Tầng | Ai kiểm` reads as the `- <risk> · chặn bằng: … · tầng: … · ai kiểm: …`
- * line of a markdown plan. Script, style, svg, textarea, template and other comments give no text.
+ * line. Script, style, svg, textarea, template and other comments give no text.
  */
-const PLAN_EXT = /\.(?:md|html)$/i;
+const PLAN_EXT = /\.html$/i;
 const isHtml = (file) => /\.html$/i.test(String(file || ''));
 const isPlanName = (file) => PLAN_EXT.test(String(file || ''));
 

@@ -1,7 +1,7 @@
 'use strict';
 /**
- * artifact-lint.cjs - the fixed headings and labels of the ntv-autopilot templates (templates/plan.md,
- * templates/plan.html read as text through lib/plan-file.cjs, templates/spec.md), checked where the artifact passes a gate. Reads headings and labels only, never
+ * artifact-lint.cjs - the fixed headings and labels of the ntv-autopilot templates (templates/plan.html read
+ * as text through lib/plan-file.cjs, templates/spec.md), checked where the artifact passes a gate. Reads headings and labels only, never
  * prose: a lint that guessed from wording would be patched case by case, the loop this ends.
  * A field proves the step was written down, not that it was thought through: each asks for a pointer
  * (a file, a command, a name) the reviewer can check.
@@ -11,7 +11,7 @@ const fs = require('fs');
 const PLAN_HEADINGS = ['Goal', 'Hợp đồng đầu ra', 'Business impact', 'Method', 'Actions', 'Files and repos', 'Done when',
   'Test strategy', 'Prerequisites', 'Không làm', 'Open questions'];
 const PLAN_FIELDS = ['Vấn đề', 'Playbook', 'Nguyên tắc'];
-// The three-part layout (templates/plan.md): numbered parts, each holding `<Label>:` blocks. A plan is in it
+// The three-part layout (templates/plan.html): numbered parts, each holding `<Label>:` blocks. A plan is in it
 // when a level-2 heading opens with a number; older plans keep the headings above, and every reader takes both.
 const STAGED_PARTS = ['1. Làm gì', '2. Được mất và cách kiểm', '3. Cần bạn quyết'];
 const STAGED_BLOCKS = { 'Trước và sau': ['trước:', 'sau:'], 'Việc sẽ làm': [], 'Không làm': [],
@@ -128,7 +128,7 @@ function lintPlan(text) {
     missing.push('Phạm vi dòng:');
   }
   // Each Prerequisites line says how it is checked and when it is ready; each Done when line, at which
-  // layer and who checks it (templates/plan.md).
+  // layer and who checks it (templates/plan.html).
   for (const [heading, fields] of Object.entries(LINE_FIELDS)) {
     const bad = items(sectionBody(body, heading)).filter((it) => fields.some((x) => !it.includes(x)));
     if (bad.length) missing.push(`${fields.join(' ')} on ${bad.length} ${heading} line(s)`);

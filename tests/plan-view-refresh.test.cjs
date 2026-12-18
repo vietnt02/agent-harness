@@ -1,8 +1,9 @@
 'use strict';
 /**
- * plan-view-refresh.cjs: after a plan is written, the Orca tab showing that plan's page gets the rebuilt page
+ * plan-view-refresh.cjs: after a plan (an HTML file) is written, the Orca tab showing that very file is reloaded
  * by its page id; a tab showing another page is never touched; no tab, no Orca or a failing Orca leaves the
- * write alone (exit 0, no output). Orca is a fake script logging its calls; HOME is a temp dir.
+ * write alone (exit 0, no output); a markdown file is no plan. Orca is a fake script logging its calls; HOME is a
+ * temp dir.
  */
 require('./lib/isolated-temp.cjs');
 const test = require('node:test');
@@ -14,15 +15,14 @@ const { pathToFileURL } = require('url');
 const { spawnSync } = require('child_process');
 
 const HOOK = path.join(__dirname, '..', 'core', 'hooks', 'plan-view-refresh.cjs');
-const PLAN = fs.readFileSync(path.join(__dirname, 'fixtures', 'view', 'numbered.md'), 'utf8');
 const HTML_PLAN = fs.readFileSync(path.join(__dirname, 'fixtures', 'view', 'staged.html'), 'utf8');
 
 // A temp HOME with one plan, a page folder, and a fake orca that answers `tab list` with `tabs` and logs argv.
-function setup(tabs, { fail = false, html = false } = {}) {
+function setup(tabs, { fail = false } = {}) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'pvr-'));
-  const plan = path.join(home, '.claude', 'plans', '-x', `261218-demo.${html ? 'html' : 'md'}`);
+  const plan = path.join(home, '.claude', 'plans', '-x', '261218-demo.html');
   fs.mkdirSync(path.dirname(plan), { recursive: true });
-  fs.writeFileSync(plan, html ? HTML_PLAN : PLAN);
+  fs.writeFileSync(plan, HTML_PLAN);
   const pages = path.join(home, 'pages');
   fs.mkdirSync(pages);
   const log = path.join(home, 'orca.log');
@@ -42,40 +42,13 @@ const url = (p) => pathToFileURL(p).href;
 
 const arg = (argv, flag) => argv[argv.indexOf(flag) + 1];
 
-test('the tab showing this plan gets the rebuilt page by its page id; web pages and other plans are left alone', { skip: process.platform === 'win32' }, () => {
-  const env = setup((pages) => {
-    // A web page of the same name, listed first, whose path is a folder the hook could write to.
-    const web = { browserPageId: 'p-web', worktreeId: 'w1::/x', url: `https://example.com${pages}/plan-261218-demo-0000.html` };
-    // A page of another plan with the same basename (another folder): its meta names that plan.
-    const twinPage = path.join(pages, 'twin', 'plan-261218-demo-1111.html');
-    fs.mkdirSync(path.dirname(twinPage));
-    fs.writeFileSync(twinPage, '<!doctype html><meta name="plan-source" content="/elsewhere/261218-demo.md">');
-    return [web,
-      { browserPageId: 'p-twin', worktreeId: 'w1::/x', url: url(twinPage) },
-      { browserPageId: 'p-plan', worktreeId: 'w1::/x', url: url(path.join(pages, 'plan-261218-demo-0000.html')) },
-      { browserPageId: 'p-other', worktreeId: 'w1::/x', url: url(path.join(pages, 'plan-261218-other-0000.html')) }];
-  });
-  const r = fire(env, { tool_name: 'Edit', tool_input: { file_path: env.plan } });
-  assert.strictEqual(r.status, 0);
-  assert.strictEqual(r.stdout, '');
-  const gotos = calls(env).filter((a) => a[0] === 'goto');
-  assert.deepStrictEqual(gotos.map((a) => arg(a, '--page')), ['p-plan'], JSON.stringify(calls(env)));
-  assert.strictEqual(arg(gotos[0], '--worktree'), 'id:w1::/x');
-  assert.strictEqual(arg(gotos[0], '--expect-url'), url(path.join(env.pages, 'plan-261218-demo-0000.html')), 'loads only if the tab still shows that page');
-  const page = decodeURIComponent(new URL(arg(gotos[0], '--url')).pathname);
-  assert.match(page, /\/pages\/plan-261218-demo-[0-9a-f]{4}\.html$/, 'rebuilt into the folder the tab reads from');
-  assert.ok(fs.existsSync(page));
-  assert.ok(fs.readFileSync(page, 'utf8').includes(`<meta name="plan-source" content="${env.plan}">`));
-  assert.deepStrictEqual(fs.readdirSync(env.pages).filter((f) => f.endsWith('.tmp')), [], 'no torn snapshot left');
-});
-
 test('an HTML plan: the tab showing that very file is reloaded by its page id, nothing is built; other tabs are left alone', { skip: process.platform === 'win32' }, () => {
   const env = setup((pages) => [
     // A web page whose path is the plan's: not the plan.
     { browserPageId: 'p-web', worktreeId: 'w1::/x', url: `https://example.com${pages}/../.claude/plans/-x/261218-demo.html` },
     { browserPageId: 'p-other', worktreeId: 'w1::/x', url: url(path.join(pages, '261218-demo.html')) },
     { browserPageId: 'p-plan', worktreeId: 'w1::/x', url: `${url(path.join(pages, '..', '.claude', 'plans', '-x', '261218-demo.html'))}#p3` },
-  ], { html: true });
+  ]);
   const r = fire(env, { tool_name: 'Edit', tool_input: { file_path: env.plan } });
   assert.deepStrictEqual([r.status, r.stdout], [0, '']);
   const reloads = calls(env).filter((a) => a[0] === 'reload');
@@ -105,13 +78,16 @@ test('an HTML plan: the tab showing that very file is reloaded by its page id, n
 });
 
 test('a shell write naming the plan refreshes too; a command naming no plan calls nothing', { skip: process.platform === 'win32' }, () => {
-  const env = setup((pages) => [{ browserPageId: 'p1', url: url(path.join(pages, 'plan-261218-demo-0000.html')) }]);
-  fire(env, { tool_name: 'Bash', tool_input: { command: 'sed -i "" "s/x/y/" ~/.claude/plans/-x/261218-demo.md' } });
-  assert.strictEqual(calls(env).filter((a) => a[0] === 'goto').length, 1);
+  const env = setup(() => [{ browserPageId: 'p1', url: url(path.join(os.homedir(), 'none.html')) }]);
+  fire(env, { tool_name: 'Bash', tool_input: { command: 'sed -i "" "s/x/y/" ~/.claude/plans/-x/261218-demo.html' } });
+  assert.strictEqual(calls(env).filter((a) => a[0] === 'tab').length, 1, 'the plan named: its tabs are listed');
   const before = calls(env).length;
+  const md = path.join(path.dirname(env.plan), '261218-old.md');
+  fs.writeFileSync(md, '---\nstatus: draft\n---\n');
   fire(env, { tool_name: 'Bash', tool_input: { command: 'ls ~/.claude/plans' } });
-  fire(env, { tool_name: 'Bash', tool_input: { command: 'cat ~/.claude/plans/-x/261218-demo.md' } });
-  fire(env, { tool_name: 'Bash', tool_input: { command: 'node ~/.claude/scripts/view.cjs plan ~/.claude/plans/-x/261218-demo.md' } });
+  fire(env, { tool_name: 'Bash', tool_input: { command: 'cat ~/.claude/plans/-x/261218-demo.html' } });
+  fire(env, { tool_name: 'Bash', tool_input: { command: 'sed -i "" "s/x/y/" ~/.claude/plans/-x/261218-old.md' } });
+  fire(env, { tool_name: 'Edit', tool_input: { file_path: md } });
   fire(env, { tool_name: 'Edit', tool_input: { file_path: path.join(env.home, 'notes.md') } });
   assert.strictEqual(calls(env).length, before, 'no Orca call for writes that are not a plan');
 });
@@ -119,7 +95,7 @@ test('a shell write naming the plan refreshes too; a command naming no plan call
 test('no tab for the plan, a failing Orca, or no Orca at all: silent, exit 0', { skip: process.platform === 'win32' }, () => {
   const none = setup(() => []);
   let r = fire(none, { tool_name: 'Write', tool_input: { file_path: none.plan } });
-  assert.deepStrictEqual([r.status, r.stdout, calls(none).filter((a) => a[0] === 'goto').length], [0, '', 0]);
+  assert.deepStrictEqual([r.status, r.stdout, calls(none).filter((a) => a[0] === 'reload').length], [0, '', 0]);
   const broken = setup(() => [], { fail: true });
   r = fire(broken, { tool_name: 'Write', tool_input: { file_path: broken.plan } });
   assert.deepStrictEqual([r.status, r.stdout], [0, '']);
@@ -131,7 +107,7 @@ test('agy: a plan written with a file tool reaches the hook through the bridge; 
   const agy = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'settings', 'agy-hooks.shared.json'), 'utf8'))['claude-bridge'];
   const matcher = new RegExp(`^(?:${agy.PostToolUse[0].matcher})$`);
   for (const tool of ['write_to_file', 'replace_file_content', 'multi_replace_file_content', 'write_file', 'edit_file', 'run_command']) assert.ok(matcher.test(tool), tool);
-  const env = setup((pages) => [{ browserPageId: 'p1', url: url(path.join(pages, 'plan-261218-demo-0000.html')) }]);
+  const env = setup((pages) => [{ browserPageId: 'p1', url: url(path.join(pages, '..', '.claude', 'plans', '-x', '261218-demo.html')) }]);
   const bridge = path.join(__dirname, '..', 'agy', 'claude-hook-bridge.cjs');
   const t0 = Date.now();
   const r = spawnSync(process.execPath, [bridge, 'PostToolUse'], {
@@ -140,7 +116,7 @@ test('agy: a plan written with a file tool reaches the hook through the bridge; 
     env: { ...process.env, HOME: env.home, USERPROFILE: env.home, PLAN_VIEW_ORCA: env.bin } });
   const ms = Date.now() - t0;
   assert.strictEqual(r.status, 0, r.stderr);
-  assert.deepStrictEqual(calls(env).filter((a) => a[0] === 'goto').map((a) => arg(a, '--page')), ['p1']);
+  assert.deepStrictEqual(calls(env).filter((a) => a[0] === 'reload').map((a) => arg(a, '--page')), ['p1']);
   // A file that is not a plan costs the bridge no Orca call.
   const before = calls(env).length;
   spawnSync(process.execPath, [bridge, 'PostToolUse'], {
@@ -157,19 +133,74 @@ test('plan paths in a command: ~, $HOME and absolute forms; only files under ~/.
   process.env.USERPROFILE = env.home;
   try {
     delete require.cache[require.resolve(HOOK)];
-    const { planPathsIn, tabsFor } = require(HOOK);
-    assert.deepStrictEqual(planPathsIn(`cat > ~/.claude/plans/-x/261218-demo.md <<EOF`), [env.plan]);
-    assert.deepStrictEqual(planPathsIn(`python3 x.py "$HOME/.claude/plans/-x/261218-demo.md"`), [env.plan]);
+    const { planPathsIn } = require(HOOK);
+    assert.deepStrictEqual(planPathsIn(`cat > ~/.claude/plans/-x/261218-demo.html <<EOF`), [env.plan]);
+    assert.deepStrictEqual(planPathsIn(`python3 x.py "$HOME/.claude/plans/-x/261218-demo.html"`), [env.plan]);
     assert.deepStrictEqual(planPathsIn(`cp a ${env.plan}`), [env.plan]);
-    assert.deepStrictEqual(planPathsIn(`P=~/.claude/plans/-x/261218-demo.md; sed -i '' 's/^status: draft$/status: approved/' "$P"`), [env.plan], 'a path assigned to a variable');
-    assert.deepStrictEqual(planPathsIn(`P=~/.claude/plans/-x/261218-demo.md; head -5 "$P"`), [], 'a variable only read');
-    assert.deepStrictEqual(planPathsIn('cp a ~/.claude/plans/-x/missing.md'), [], 'a file that does not exist');
-    assert.deepStrictEqual(planPathsIn('cat ~/.claude/plans/README.md'), [], 'not inside a slug folder');
-    const tabs = [{ url: 'file:///a/plan-261218-demo-1a2b.html' }, { url: 'file:///a/plan-261218-demo-x-1a2b.html' }, { url: 'file:///a/plan-261218-demo.html' }];
-    assert.deepStrictEqual(tabsFor(tabs, env.plan).map((t) => t.url), ['file:///a/plan-261218-demo-1a2b.html']);
+    assert.deepStrictEqual(planPathsIn(`P=~/.claude/plans/-x/261218-demo.html; sed -i '' 's/^status: draft$/status: approved/' "$P"`), [env.plan], 'a path assigned to a variable');
+    assert.deepStrictEqual(planPathsIn(`P=~/.claude/plans/-x/261218-demo.html; head -5 "$P"`), [], 'a variable only read');
+    assert.deepStrictEqual(planPathsIn('cp a ~/.claude/plans/-x/missing.html'), [], 'a file that does not exist');
+    assert.deepStrictEqual(planPathsIn('cat ~/.claude/plans/README.html'), [], 'not inside a slug folder');
+    const md = path.join(path.dirname(env.plan), '261218-old.md');
+    fs.writeFileSync(md, 'x');
+    assert.deepStrictEqual(planPathsIn(`cp a ${md}`), [], 'a markdown file is no plan');
   } finally {
     process.env.HOME = prev;
     process.env.USERPROFILE = prev;
     delete require.cache[require.resolve(HOOK)];
   }
+});
+
+test('prune: what nothing changed in for 30 days goes, once a day; a live plan keeps its files, the kit and top-level files stay', () => {
+  const { prune, PRUNE_DAYS } = require(HOOK);
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'prune-'));
+  const DAY = 24 * 3600 * 1000;
+  const now = Date.now();
+  const put = (rel, ageDays, body = 'x') => {
+    const f = path.join(root, rel);
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, body);
+    const t = new Date(now - ageDays * DAY);
+    fs.utimesSync(f, t, t);
+    return f;
+  };
+  const age = (rel, ageDays) => { const t = new Date(now - ageDays * DAY); fs.utimesSync(path.join(root, rel), t, t); };
+  try {
+    put('a/old.html', PRUNE_DAYS + 1);
+    put('a/old.files/f.jpg', PRUNE_DAYS + 5);
+    put('a/live.html', PRUNE_DAYS - 1);
+    put('a/live.files/f.jpg', PRUNE_DAYS + 5);
+    put('a/old-spec/w1.md', PRUNE_DAYS + 2);
+    put('a/busy/w1.md', PRUNE_DAYS + 2);
+    put('a/busy/w2.md', 1);
+    put('a/.plan-kit/plan.js', PRUNE_DAYS + 9);
+    put('b/gone.html', PRUNE_DAYS + 3);
+    put('b/.plan-kit/plan.js', PRUNE_DAYS + 9);
+    put('top-level.md', PRUNE_DAYS + 40);
+    for (const d of ['a/old.files', 'a/live.files', 'a/old-spec', 'a/busy', 'a/.plan-kit', 'b/.plan-kit', 'a', 'b']) age(d, PRUNE_DAYS + 9);
+    const gone = prune(root, now).map((p) => path.relative(root, p)).sort();
+    assert.deepStrictEqual(gone, ['a/old-spec', 'a/old.files', 'a/old.html', 'b', 'b/gone.html'].sort());
+    const left = (d) => fs.readdirSync(path.join(root, d)).sort();
+    assert.deepStrictEqual(left('a'), ['.plan-kit', 'busy', 'live.files', 'live.html']);
+    assert.ok(fs.existsSync(path.join(root, 'top-level.md')), 'a file directly in the plans folder is never touched');
+    // Once a day: a second write the same day scans nothing; the next day it does.
+    put('a/later.html', PRUNE_DAYS + 1);
+    assert.deepStrictEqual(prune(root, now), []);
+    assert.ok(fs.existsSync(path.join(root, 'a', 'later.html')));
+    assert.deepStrictEqual(prune(root, now + DAY).map((p) => path.relative(root, p)), ['a/later.html']);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('a plan write prunes the plan folders through the hook', { skip: process.platform === 'win32' }, () => {
+  const env = setup(() => []);
+  const plansRoot = path.join(env.home, '.claude', 'plans');
+  const old = path.join(plansRoot, '-y', '261101-old.html');
+  fs.mkdirSync(path.dirname(old), { recursive: true });
+  fs.writeFileSync(old, 'x');
+  const t = new Date(Date.now() - 40 * 24 * 3600 * 1000);
+  fs.utimesSync(old, t, t);
+  fire(env, { tool_name: 'Write', tool_input: { file_path: env.plan } });
+  assert.ok(!fs.existsSync(old), 'the old plan is gone');
+  assert.ok(fs.existsSync(env.plan), 'the plan just written stays');
+  assert.ok(fs.existsSync(path.join(plansRoot, '.pruned')));
 });

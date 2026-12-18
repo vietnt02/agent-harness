@@ -2,8 +2,8 @@
 /**
  * rules-budget.cjs - the shape of a plan. The rule files' character budgets are checked in CI on the
  * tracked copy (tools/rules-budget.cjs), not here.
- * PreToolUse(Edit|Write|MultiEdit) on a plan (~/.claude/plans/<slug>/*.md): a heading or field of
- * ntv-autopilot templates/plan.md missing, or a pstack file its `Playbook:`/`Nguyên tắc:` names that
+ * PreToolUse(Edit|Write|MultiEdit) on a plan (~/.claude/plans/<slug>/*.html): a heading or field of
+ * ntv-autopilot templates/plan.html missing, or a pstack file its `Playbook:`/`Nguyên tắc:` names that
  * this session never read, is noted back as context (lib/artifact-lint.cjs): the gate comes after the
  * write, so a note lands in time; never a blocking error.
  * A plan of this session set to `status: approved` whose `approved:` quote is neither the user's message
@@ -75,7 +75,7 @@ function planProblem(file, after, transcript, sessionId) {
   const known = knownMethodNames(METHOD_MAP);
   const unread = unreadMethod(methodNames(after).filter((n) => !known || known.has(n)), transcript);
   const parts = [];
-  if (missing.length) parts.push(`lacks ${missing.join(', ')} (ntv-autopilot templates/plan.${/\.html$/i.test(file) ? 'html' : 'md'})`);
+  if (missing.length) parts.push(`lacks ${missing.join(', ')} (ntv-autopilot templates/plan.html)`);
   if (sessionId && draft && named !== sessionId) {
     parts.push(`says session: ${named || '(none)'}, but this session is ${sessionId} (\`$CLAUDE_CODE_SESSION_ID\`): write that id`);
   }

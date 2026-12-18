@@ -45,7 +45,9 @@ function isApproval(text) {
     return clauses.every((c) => { const a = c.replace(ITEM, ''); return !STOPS.test(a) && !REFUSAL.test(a) && (OPENS_APPROVAL.test(a) || ONLY_RUN.test(a)); });
   }
   if (!clauses.length || clauses.some((c) => STOPS.test(c))) return false;
-  return ONLY_RUN.test(clauses[0]) || clauses.some((c) => OPENS_APPROVAL.test(c));
+  // Numbered answers then a bare "chạy" ("3 không, chạy"): a question round answered and run at once.
+  const answersThenRun = clauses.length > 1 && clauses.slice(0, -1).every((c) => ITEM.test(c)) && ONLY_RUN.test(clauses[clauses.length - 1]);
+  return answersThenRun || ONLY_RUN.test(clauses[0]) || clauses.some((c) => OPENS_APPROVAL.test(c));
 }
 
 // Question words that only ask at the end of a clause ("không cần" is not a question).

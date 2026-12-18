@@ -10,6 +10,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 require('./lib/isolated-temp.cjs');
+const { htmlPlan } = require('./lib/html-plan.cjs');
 const { spawnSync, execFileSync } = require('child_process');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -1326,8 +1327,8 @@ test('tier-c-guard: a Lark send matching an approved plan passage (with <…> pl
     });
   };
   try {
-    const planFile = path.join(plans, 'p.md');
-    fs.writeFileSync(planFile, [
+    const planFile = path.join(plans, 'p.html');
+    fs.writeFileSync(planFile, htmlPlan([
       '---',
       'status: approved',
       'session: tierc-lark-plan',
@@ -1336,23 +1337,23 @@ test('tier-c-guard: a Lark send matching an approved plan passage (with <…> pl
       '- Push `<branch>`',
       '## Gửi tin',
       '> Dạ em gửi chị **bảng** lúc `<giờ>` ạ',
-      '',
+      '>',
       '> Dạ em gửi <người> bảng số liệu cập nhật lúc <giờ> ạ',
-      '',
+      '>',
       '> Dạ em gửi chị bảng số liệu của <người>',
       '> Em cảm ơn chị nhiều ạ',
-      '',
+      '>',
       '> Gửi: <nội dung> ạ',
-      '',
+      '>',
       '> <người> gửi <việc>',
-      '',
+      '>',
       '> Dạ <người>',
       '> Cảm ơn',
-      '',
+      '>',
       '> Nội dung:',
       '> <nội dung>',
       '',
-    ].join('\r\n'));
+    ].join('\n')));
     assert.equal(run('Dạ em gửi chị bảng lúc 10:30 ạ').status, 0, 'message matching approved plan template passes');
     assert.equal(run('Dạ em gửi chị Lan bảng số liệu cập nhật lúc 10:30 ạ').status, 0, 'multi-placeholder template with enough fixed text passes');
     assert.equal(run('Dạ em gửi chị bảng số liệu của chị Lan\nEm cảm ơn chị nhiều ạ').status, 0, 'multi-line template matching every line passes');
@@ -2160,7 +2161,7 @@ test('tier-c-guard: a docker write over ssh is a production write; a subagent an
     const home = path.join(tmp, 'home');
     const plans = path.join(home, '.claude', 'plans', tmp.replace(/[^A-Za-z0-9]/g, '-'));
     fs.mkdirSync(plans, { recursive: true });
-    fs.writeFileSync(path.join(plans, 'p.md'), '---\nstatus: approved\nsession: tierc-remote\n---\n');
+    fs.writeFileSync(path.join(plans, 'p.html'), htmlPlan('---\nstatus: approved\nsession: tierc-remote\n---\n'));
     assert.equal(run([user('xoá image chưa?')], {}, home).status, 0, 'an approved plan of this session covers it');
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
@@ -2286,6 +2287,9 @@ test('user-intent isApproval: approval read clause by clause; a stop, a negated 
     'merge đi, rồi chạy merged, tôi sẽ gửi lỗi nếu có']) assert.equal(isApproval(t), true, t);
   // A question with no "?" and a negated fix stay no approval.
   for (const t of ['thế chốt cái nào đây', 'ok, đừng sửa prod']) assert.equal(isApproval(t), false, t);
+  // Numbered answers ending in a bare "chạy" answer a question round and run it; a negated run or no run word does not.
+  for (const t of ['3 không, chạy', '1 đồng ý, 3 không, chạy', '3. không\n5. có\nchạy']) assert.equal(isApproval(t), true, t);
+  for (const t of ['3 không, chưa chạy', '3 không, đừng chạy', '3 không', 'xong bước 3, chạy']) assert.equal(isApproval(t), false, t);
 });
 
 test('tier-c-guard: right after an interrupt, a correction that names an approval word still stops a tier-C step', () => {
@@ -2316,7 +2320,7 @@ test('tier-c-guard: right after an interrupt a tier-C step is asked again, under
   const said = JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'đang chạy' }] } });
   const plans = path.join(home, '.claude', 'plans', 'slug');
   fs.mkdirSync(plans, { recursive: true });
-  fs.writeFileSync(path.join(plans, 'p.md'), `---\nstatus: approved\nsession: ${sid}\n---\n\n## Actions\n1. unpause mdl_x\n`);
+  fs.writeFileSync(path.join(plans, 'p.html'), htmlPlan(`---\nstatus: approved\nsession: ${sid}\n---\n\n## Actions\n1. unpause mdl_x\n`));
   const run = (lines) => {
     fs.writeFileSync(t, lines.join('\n') + '\n');
     return spawnSync(process.execPath, [path.join(HOOKS_DIR, 'tier-c-guard.cjs')], { encoding: 'utf8',
@@ -2349,7 +2353,7 @@ test('merge-test-strategy: blocks gh/glab merge once with approved Test strategy
 
     // Approved plan with >15 Test strategy lines.
     const lines = Array.from({ length: 18 }, (_, i) => `- check ${i + 1}`);
-    fs.writeFileSync(path.join(plansDir, 'p.md'), `---\nstatus: approved\nsession: ${sid}\n---\n\n## Goal\ng\n\n## Test strategy\n${lines.join('\n')}\n\n## Done when\nd\n`);
+    fs.writeFileSync(path.join(plansDir, 'p.html'), htmlPlan(`---\nstatus: approved\nsession: ${sid}\n---\n\n## Goal\ng\n\n## Test strategy\n${lines.join('\n')}\n\n## Done when\nd\n`));
 
     const first = run('glab mr merge 1 --yes');
     assert.equal(first.status, 2, first.stderr);
@@ -2383,7 +2387,7 @@ test('merge-test-strategy: blocks gh/glab merge once with approved Test strategy
 
     // Empty Test strategy section -> passes.
     const emptySid = `${sid}-empty`;
-    fs.writeFileSync(path.join(plansDir, 'empty.md'), `---\nstatus: approved\nsession: ${emptySid}\n---\n\n## Test strategy\n\n## Done when\nd\n`);
+    fs.writeFileSync(path.join(plansDir, 'empty.html'), htmlPlan(`---\nstatus: approved\nsession: ${emptySid}\n---\n\n## Test strategy\n\n## Done when\nd\n`));
     assert.equal(run('glab mr merge 1 --yes', emptySid).status, 0);
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
@@ -2398,30 +2402,30 @@ test('session-end: once every plan of the session is done, the turn is sent back
   const plans = path.join(home, '.claude', 'plans', 'slug');
   fs.mkdirSync(plans, { recursive: true });
   const sid = `se-${process.pid}-${Date.now()}`;
-  const plan = (name, status, extra = '') => fs.writeFileSync(path.join(plans, name), `---\nstatus: ${status}\nsession: ${sid}\ncwd: ${home}\n---\n\n# x\n${extra}`);
+  const plan = (name, status, extra = '') => fs.writeFileSync(path.join(plans, name), htmlPlan(`---\nstatus: ${status}\nsession: ${sid}\ncwd: ${home}\n---\n\n# x\n${extra}`));
   const stop = (extra = {}) => spawnSync(process.execPath, [path.join(HOOKS_DIR, 'session-end.cjs')], {
     input: JSON.stringify({ hook_event_name: 'Stop', session_id: sid, cwd: home, transcript_path: '/p/claude.jsonl', ...extra }),
     encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home, TMPDIR: tmp, TEMP: tmp, TMP: tmp } });
   try {
     assert.equal(stop().status, 0, 'no plan: nothing to sum up');
-    plan('a.md', 'approved');
+    plan('a.html', 'approved');
     assert.equal(stop().status, 0, 'a plan still running');
-    plan('a.md', 'done');
+    plan('a.html', 'done');
     const first = stop({ source_transcript_path: '/agy/transcript_full.jsonl' });
     assert.equal(first.status, 2);
-    assert.match(first.stderr, /session-end: Every plan of this session is now `status: done` \(a\.md\)/);
+    assert.match(first.stderr, /session-end: Every plan of this session is now `status: done` \(a\.html\)/);
     assert.match(first.stderr, /\/agy\/transcript_full\.jsonl/, 'Agy\'s own transcript, passed by its bridge');
     assert.equal(stop().status, 0, 'once per plan set');
     // A reboot empties the temp dir; the session resumes and its plans are still done: not told again.
     for (const f of fs.readdirSync(tmp)) fs.rmSync(path.join(tmp, f), { recursive: true, force: true });
     assert.equal(stop().status, 0, 'the mark outlives the temp dir');
-    plan('b.md', 'approved');
+    plan('b.html', 'approved');
     assert.equal(stop().status, 0, 'a new plan open');
-    plan('b.md', 'done');
+    plan('b.html', 'done');
     const again = stop();
     assert.equal(again.status, 2, 'a new plan set closing reminds again');
     assert.match(again.stderr, /\/p\/claude\.jsonl/);
-    plan('c.md', 'done');
+    plan('c.html', 'done');
     assert.equal(stop({ stop_hook_active: true }).status, 0, 'a turn already sent back passes');
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
@@ -2459,8 +2463,8 @@ test('session-end Stop: a summed-up turn passes when its repos are clean and nam
   try {
     for (const [n, dirty] of [[1, false], [2, true]]) {
       const sid = `secli-${n}-${process.pid}`;
-      fs.writeFileSync(path.join(plans, `p${n}.md`), `---\nstatus: done\nsession: ${sid}\ncwd: ${repo}\n---\n\n# x\n`);
-      fs.writeFileSync(claudeT, [a([{ type: 'tool_use', name: 'Bash', input: { command: `sed -i 's/approved/done/' p${n}.md # status: done` } }]),
+      fs.writeFileSync(path.join(plans, `p${n}.html`), htmlPlan(`---\nstatus: done\nsession: ${sid}\ncwd: ${repo}\n---\n\n# x\n`));
+      fs.writeFileSync(claudeT, [a([{ type: 'tool_use', name: 'Bash', input: { command: `sed -i 's/approved/done/' p${n}.html # status: done` } }]),
         a([{ type: 'tool_use', name: 'Write', input: { file_path: '/Users/u/Desktop/kaizen-261218-x.md', content: 'x' } }])].join('\n') + '\n');
       if (dirty) fs.writeFileSync(path.join(repo, 'left.txt'), 'x');
       const r = spawnSync(process.execPath, [path.join(HOOKS_DIR, 'session-end.cjs')], {
@@ -2503,16 +2507,16 @@ test('session-end: after a compaction or resume, the session\'s open plans are n
   const plans = path.join(home, '.claude', 'plans', 'slug');
   fs.mkdirSync(plans, { recursive: true });
   const sid = `ses-${process.pid}-${Date.now()}`;
-  fs.writeFileSync(path.join(plans, 'open.md'), `---\nstatus: approved\nsession: ${sid}\n---\n`);
-  fs.writeFileSync(path.join(plans, 'old.md'), `---\nstatus: done\nsession: ${sid}\n---\n`);
+  fs.writeFileSync(path.join(plans, 'open.html'), htmlPlan(`---\nstatus: approved\nsession: ${sid}\n---\n`));
+  fs.writeFileSync(path.join(plans, 'old.html'), htmlPlan(`---\nstatus: done\nsession: ${sid}\n---\n`));
   const start = () => spawnSync(process.execPath, [path.join(HOOKS_DIR, 'session-end.cjs')], {
     input: JSON.stringify({ hook_event_name: 'SessionStart', source: 'compact', session_id: sid }),
     encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home } });
   try {
     const r = start();
     assert.equal(r.status, 0);
-    assert.match(r.stdout, /open\.md/);
-    assert.doesNotMatch(r.stdout, /old\.md/, 'a done plan is not named');
+    assert.match(r.stdout, /open\.html/);
+    assert.doesNotMatch(r.stdout, /old\.html/, 'a done plan is not named');
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
 
@@ -2530,7 +2534,7 @@ test('plan lint: Prerequisites and Done when lines carry their fields; done need
   assert.ok(lint.lintPlan(plan(okDone, '- login · kiểm: whoami · sẵn: có')).some((x) => /kiểm: → sẵn: on 1 Prerequisites line/.test(x)));
   assert.deepEqual(lint.doneGap(plan(okDone, okPre)), []);
   assert.equal(lint.doneGap(plan('- b · tầng: số · ai kiểm: bạn (xem)', okPre)).length, 1);
-  const file = path.join(os.homedir(), '.claude', 'plans', 'slug', 'p.md');
+  const file = path.join(os.homedir(), '.claude', 'plans', 'slug', 'p.html');
   const open = plan('- b · tầng: số · ai kiểm: bạn (xem)', okPre);
   assert.match(rb.doneProblem(file, open, open.replace('status: approved', 'status: done')), /cannot be done yet/);
   assert.equal(rb.doneProblem(file, plan(okDone, okPre), plan(okDone, okPre).replace('status: approved', 'status: done')), null);
@@ -2543,11 +2547,11 @@ test('rules-budget gateAnswered: a plan approved in words after a closing text n
   const t = path.join(dir, 't.jsonl');
   const rec = (type, content) => JSON.stringify({ type, message: { content } });
   try {
-    fs.writeFileSync(t, [rec('user', 'làm đi'), rec('assistant', [{ type: 'text', text: '# Plan\n\nPlan: ~/.claude/plans/x/261212-a.md. Gõ "chạy".' }]), rec('user', 'chạy')].join('\n') + '\n');
-    assert.equal(rb.gateAnswered(t, '261212-a.md', 'chạy'), true);
+    fs.writeFileSync(t, [rec('user', 'làm đi'), rec('assistant', [{ type: 'text', text: '# Plan\n\nPlan: ~/.claude/plans/x/261212-a.html. Gõ "chạy".' }]), rec('user', 'chạy')].join('\n') + '\n');
+    assert.equal(rb.gateAnswered(t, '261212-a.html', 'chạy'), true);
     assert.equal(rb.gateAnswered(t, '261212-b.md', 'chạy'), false, 'a gate naming another plan');
-    fs.writeFileSync(t, [rec('user', 'chạy'), rec('assistant', [{ type: 'text', text: 'Plan 261212-a.md đã viết.' }])].join('\n') + '\n');
-    assert.equal(rb.gateAnswered(t, '261212-a.md', 'chạy'), false, 'words before the gate approve nothing');
+    fs.writeFileSync(t, [rec('user', 'chạy'), rec('assistant', [{ type: 'text', text: 'Plan 261212-a.html đã viết.' }])].join('\n') + '\n');
+    assert.equal(rb.gateAnswered(t, '261212-a.html', 'chạy'), false, 'words before the gate approve nothing');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -2557,44 +2561,44 @@ test('rules-budget gateAnswered: only the closing text of a turn, sent after the
   const t = path.join(dir, 't.jsonl');
   const rec = (type, content) => JSON.stringify({ type, message: { content } });
   const text = (x) => rec('assistant', [{ type: 'text', text: x }]);
-  const write = rec('assistant', [{ type: 'tool_use', id: 'w1', name: 'Write', input: { file_path: '/h/.claude/plans/x/261212-a.md', content: 'status: draft' } }]);
+  const write = rec('assistant', [{ type: 'tool_use', id: 'w1', name: 'Write', input: { file_path: '/h/.claude/plans/x/261212-a.html', content: 'status: draft' } }]);
   const done = rec('user', [{ type: 'tool_result', tool_use_id: 'w1', content: 'ok' }]);
   try {
-    fs.writeFileSync(t, [rec('user', 'làm đi'), text('Đang viết 261212-a.md.'), write, done, text('# Xong phần đọc'), rec('user', 'chạy')].join('\n') + '\n');
-    assert.equal(rb.gateAnswered(t, '261212-a.md', 'chạy'), false, 'a text mid-turn naming the plan is no gate');
-    fs.writeFileSync(t, [rec('user', 'làm đi'), text('Gate: 261212-a.md. Gõ "chạy".'), rec('user', 'đổi mục 2'), write, done, text('Đã sửa mục 2.'), rec('user', 'chạy')].join('\n') + '\n');
-    assert.equal(rb.gateAnswered(t, '261212-a.md', 'chạy'), false, 'a gate shown before the plan changed again is spent');
-    fs.writeFileSync(t, [rec('user', 'làm đi'), write, done, text('Gate: 261212-a.md. Gõ "chạy".'), rec('user', 'chạy')].join('\n') + '\n');
-    assert.equal(rb.gateAnswered(t, '261212-a.md', 'chạy'), true);
-    fs.writeFileSync(t, [rec('user', 'làm đi'), text('Gate: 261212-a.md. Gõ "chạy".'), write, done, rec('user', 'chạy')].join('\n') + '\n');
-    assert.equal(rb.gateAnswered(t, '261212-a.md', 'chạy'), false, 'a write after the gate spends it, with no text after the write');
-    const edit = (id, x) => rec('assistant', [{ type: 'tool_use', id, name: 'Edit', input: { file_path: '/h/.claude/plans/x/261212-a.md', new_string: x } }]);
-    fs.writeFileSync(t, [text('Gate: 261212-a.md. Gõ "chạy".'), rec('user', 'chạy'), edit('e1', 'status: approved'),
+    fs.writeFileSync(t, [rec('user', 'làm đi'), text('Đang viết 261212-a.html.'), write, done, text('# Xong phần đọc'), rec('user', 'chạy')].join('\n') + '\n');
+    assert.equal(rb.gateAnswered(t, '261212-a.html', 'chạy'), false, 'a text mid-turn naming the plan is no gate');
+    fs.writeFileSync(t, [rec('user', 'làm đi'), text('Gate: 261212-a.html. Gõ "chạy".'), rec('user', 'đổi mục 2'), write, done, text('Đã sửa mục 2.'), rec('user', 'chạy')].join('\n') + '\n');
+    assert.equal(rb.gateAnswered(t, '261212-a.html', 'chạy'), false, 'a gate shown before the plan changed again is spent');
+    fs.writeFileSync(t, [rec('user', 'làm đi'), write, done, text('Gate: 261212-a.html. Gõ "chạy".'), rec('user', 'chạy')].join('\n') + '\n');
+    assert.equal(rb.gateAnswered(t, '261212-a.html', 'chạy'), true);
+    fs.writeFileSync(t, [rec('user', 'làm đi'), text('Gate: 261212-a.html. Gõ "chạy".'), write, done, rec('user', 'chạy')].join('\n') + '\n');
+    assert.equal(rb.gateAnswered(t, '261212-a.html', 'chạy'), false, 'a write after the gate spends it, with no text after the write');
+    const edit = (id, x) => rec('assistant', [{ type: 'tool_use', id, name: 'Edit', input: { file_path: '/h/.claude/plans/x/261212-a.html', new_string: x } }]);
+    fs.writeFileSync(t, [text('Gate: 261212-a.html. Gõ "chạy".'), rec('user', 'chạy'), edit('e1', 'status: approved'),
       edit('e2', 'status: draft'), text('Đã sửa mục 2.'), rec('user', 'chạy')].join('\n') + '\n');
-    assert.equal(rb.gateAnswered(t, '261212-a.md', 'chạy'), false, 'a plan sent back to draft needs a new gate');
-    const read = rec('assistant', [{ type: 'tool_use', id: 'r1', name: 'Read', input: { file_path: '/h/.claude/plans/x/261212-a.md' } }]);
-    fs.writeFileSync(t, [text('Gate: 261212-a.md. Gõ "chạy".'), rec('user', 'mục 2 là gì?'), read, text('Mục 2 là bước merge. Plan 261212-a.md: chạy không?'), rec('user', 'chạy')].join('\n') + '\n');
-    assert.equal(rb.gateAnswered(t, '261212-a.md', 'chạy'), true, 'reading the plan spends no gate');
-    const realEdit = (id, from, to) => rec('assistant', [{ type: 'tool_use', id, name: 'Edit', input: { file_path: '/h/.claude/plans/x/261212-a.md', old_string: from, new_string: to } }]);
-    fs.writeFileSync(t, [text('Gate: 261212-a.md. Gõ "chạy".'), rec('user', 'chạy'), realEdit('e1', 'status: draft', 'status: approved'),
+    assert.equal(rb.gateAnswered(t, '261212-a.html', 'chạy'), false, 'a plan sent back to draft needs a new gate');
+    const read = rec('assistant', [{ type: 'tool_use', id: 'r1', name: 'Read', input: { file_path: '/h/.claude/plans/x/261212-a.html' } }]);
+    fs.writeFileSync(t, [text('Gate: 261212-a.html. Gõ "chạy".'), rec('user', 'mục 2 là gì?'), read, text('Mục 2 là bước merge. Plan 261212-a.html: chạy không?'), rec('user', 'chạy')].join('\n') + '\n');
+    assert.equal(rb.gateAnswered(t, '261212-a.html', 'chạy'), true, 'reading the plan spends no gate');
+    const realEdit = (id, from, to) => rec('assistant', [{ type: 'tool_use', id, name: 'Edit', input: { file_path: '/h/.claude/plans/x/261212-a.html', old_string: from, new_string: to } }]);
+    fs.writeFileSync(t, [text('Gate: 261212-a.html. Gõ "chạy".'), rec('user', 'chạy'), realEdit('e1', 'status: draft', 'status: approved'),
       realEdit('e2', 'status: approved', 'status: draft'), text('Đã sửa mục 2.'), rec('user', 'chạy')].join('\n') + '\n');
-    assert.equal(rb.gateAnswered(t, '261212-a.md', 'chạy'), false, 'an Edit from approved back to draft spends the answer');
-    const sedBack = rec('assistant', [{ type: 'tool_use', id: 's1', name: 'Bash', input: { command: "sed -i '' 's/status: approved/status: draft/' ~/.claude/plans/x/261212-a.md" } }]);
-    fs.writeFileSync(t, [text('Gate: 261212-a.md. Gõ "chạy".'), rec('user', 'chạy'), sedBack, text('Về draft.'), rec('user', 'chạy')].join('\n') + '\n');
-    assert.equal(rb.gateAnswered(t, '261212-a.md', 'chạy'), false, 'a shell edit back to draft spends the answer');
-    fs.writeFileSync(t, [text('Gate: 261212-a.md. Gõ "chạy".'), rec('user', 'chạy'), read].join('\n') + '\n');
-    assert.equal(rb.gateAnswered(t, '261212-a.md', 'chạy'), true, 'reading the plan after the answer keeps it');
-    const cat = rec('assistant', [{ type: 'tool_use', id: 'c1', name: 'Bash', input: { command: 'cat ~/.claude/plans/x/261212-a.md' } }]);
-    fs.writeFileSync(t, [text('Gate: 261212-a.md. Gõ "chạy".'), rec('user', 'chạy'), cat].join('\n') + '\n');
-    assert.equal(rb.gateAnswered(t, '261212-a.md', 'chạy'), true, 'a shell read keeps it');
-    fs.writeFileSync(t, [text('Gate: 261212-a.md. Gõ "chạy".'), rec('user', 'đổi mục 2'), write, done, rec('user', 'chạy')].join('\n') + '\n');
-    assert.equal(rb.gateAnswered(t, '261212-a.md', 'chạy'), false, 'a gate the user answered with a change, then a write: spent');
+    assert.equal(rb.gateAnswered(t, '261212-a.html', 'chạy'), false, 'an Edit from approved back to draft spends the answer');
+    const sedBack = rec('assistant', [{ type: 'tool_use', id: 's1', name: 'Bash', input: { command: "sed -i '' 's/status: approved/status: draft/' ~/.claude/plans/x/261212-a.html" } }]);
+    fs.writeFileSync(t, [text('Gate: 261212-a.html. Gõ "chạy".'), rec('user', 'chạy'), sedBack, text('Về draft.'), rec('user', 'chạy')].join('\n') + '\n');
+    assert.equal(rb.gateAnswered(t, '261212-a.html', 'chạy'), false, 'a shell edit back to draft spends the answer');
+    fs.writeFileSync(t, [text('Gate: 261212-a.html. Gõ "chạy".'), rec('user', 'chạy'), read].join('\n') + '\n');
+    assert.equal(rb.gateAnswered(t, '261212-a.html', 'chạy'), true, 'reading the plan after the answer keeps it');
+    const cat = rec('assistant', [{ type: 'tool_use', id: 'c1', name: 'Bash', input: { command: 'cat ~/.claude/plans/x/261212-a.html' } }]);
+    fs.writeFileSync(t, [text('Gate: 261212-a.html. Gõ "chạy".'), rec('user', 'chạy'), cat].join('\n') + '\n');
+    assert.equal(rb.gateAnswered(t, '261212-a.html', 'chạy'), true, 'a shell read keeps it');
+    fs.writeFileSync(t, [text('Gate: 261212-a.html. Gõ "chạy".'), rec('user', 'đổi mục 2'), write, done, rec('user', 'chạy')].join('\n') + '\n');
+    assert.equal(rb.gateAnswered(t, '261212-a.html', 'chạy'), false, 'a gate the user answered with a change, then a write: spent');
     // One shell call that approves the plan, then edits another file whose new text holds `status: draft`.
     const bundled = rec('assistant', [{ type: 'tool_use', id: 'b1', name: 'Bash', input: { command:
-      "f=~/.claude/plans/x/261212-a.md; python3 - \"$f\" <<'EOF'\nt=open(p).read().replace('status: draft', 'status: approved')\nEOF\n" +
+      "f=~/.claude/plans/x/261212-a.html; python3 - \"$f\" <<'EOF'\nt=open(p).read().replace('status: draft', 'status: approved')\nEOF\n" +
       "head -3 $f; python3 - <<'EOF'\nedit('stages/plan.md', 'back to `status: draft`, the gate shown again')\nEOF" } }]);
-    fs.writeFileSync(t, [text('Gate: 261212-a.md. Gõ "chạy".'), rec('user', 'chạy'), bundled].join('\n') + '\n');
-    assert.equal(rb.gateAnswered(t, '261212-a.md', 'chạy'), true, 'only the part of a shell call that writes the plan counts');
+    fs.writeFileSync(t, [text('Gate: 261212-a.html. Gõ "chạy".'), rec('user', 'chạy'), bundled].join('\n') + '\n');
+    assert.equal(rb.gateAnswered(t, '261212-a.html', 'chạy'), true, 'only the part of a shell call that writes the plan counts');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -2626,7 +2630,7 @@ test('tier-c-guard: a force push is blocked unless the user\'s latest words or a
     encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home } });
   try {
     say('chạy');
-    fs.writeFileSync(path.join(plans, 'p.md'), `---\nstatus: approved\nsession: ${sid}\n---\n\n## Actions\n1. Push nhánh, mở PR\n`);
+    fs.writeFileSync(path.join(plans, 'p.html'), htmlPlan(`---\nstatus: approved\nsession: ${sid}\n---\n\n## Actions\n1. Push nhánh, mở PR\n`));
     for (const c of ['git push --force-with-lease origin feat/x', 'git push -f', 'git push origin +main', 'cd r && git push --force', 'bash -c "git push --force"']) {
       const r = run(c);
       assert.equal(r.status, 2, `${c} is blocked under a plan that does not name it`);
@@ -2644,11 +2648,11 @@ test('tier-c-guard: a force push is blocked unless the user\'s latest words or a
     assert.equal(run('echo git push -f').status, 0, 'a word an echo prints runs nothing');
     assert.equal(run('git --git-dir /r/.git push --force').status, 2, 'a global flag with a value');
     say('chạy');
-    fs.writeFileSync(path.join(plans, 'p.md'), `---\nstatus: approved\nsession: ${sid}\n---\n\n## Actions\n1. Rebase rồi đẩy lại (tier C), force push: \`feat/x\`\n`);
+    fs.writeFileSync(path.join(plans, 'p.html'), htmlPlan(`---\nstatus: approved\nsession: ${sid}\n---\n\n## Actions\n1. Rebase rồi đẩy lại (tier C), force push: \`feat/x\`\n`));
     assert.equal(run('git push --force-with-lease origin feat/x').status, 0, 'an approved plan names it');
-    fs.writeFileSync(path.join(plans, 'p.md'), `---\nstatus: approved\nsession: ${sid}\n---\n\n## Method\nVấn đề: force push lọt qua hook.\n\n## Actions\n1. Hook chặn force push (\`--force-with-lease\`), test (tier A)\n`);
+    fs.writeFileSync(path.join(plans, 'p.html'), htmlPlan(`---\nstatus: approved\nsession: ${sid}\n---\n\n## Method\nVấn đề: force push lọt qua hook.\n\n## Actions\n1. Hook chặn force push (\`--force-with-lease\`), test (tier A)\n`));
     assert.equal(run('git push --force-with-lease origin feat/x').status, 2, 'a plan that only talks about force pushes approves none');
-    fs.writeFileSync(path.join(plans, 'p.md'), `---\nstatus: approved\nsession: ${sid}\n---\n\n## Actions\n1. Rebase rồi đẩy lại (tier C), force push: \`feat/y\`\n`);
+    fs.writeFileSync(path.join(plans, 'p.html'), htmlPlan(`---\nstatus: approved\nsession: ${sid}\n---\n\n## Actions\n1. Rebase rồi đẩy lại (tier C), force push: \`feat/y\`\n`));
     assert.equal(run('git push --force-with-lease origin feat/x').status, 2, 'a plan naming another branch');
     assert.equal(run('git push --force-with-lease origin HEAD:refs/heads/feat/y').status, 0, 'its branch, as a refspec destination');
     assert.equal(run('git push --force', { agent_id: 'sub-1' }).status, 2, 'a subagent never force-pushes');

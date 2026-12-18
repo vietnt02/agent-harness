@@ -57,5 +57,5 @@ all of them:
 | `arena`, `interrogate`, `swarm` (nhiều model, tốn token), `bro`, `in-your-own-words`, `reframe`, `sharpen` | chỉ khi user gõ tên |
 | `correct`, `no-prose` | dùng trong phiên kaizen (`ntv-kaizen`) |
 | `show-me-your-work` | chỉ ở chế độ không người (`modes/unattended.md`) |
-| `automate-me`, `make-bot-ui`, `ketchup`, `ketchup-video`, `poteto-help`, `reflect`, `setup-pstack` | không dùng (ketchup đọc lịch sử chat Cursor; `method.md` thay poteto-help; `ntv-kaizen` thay reflect; model do `adapters/models` chọn) |
+| `automate-me`, `make-bot-ui`, `ketchup`, `ketchup-video`, `poteto-help`, `reflect`, `setup-pstack` | không dùng (ketchup đọc lịch sử chat Cursor; `method.md` thay poteto-help; `ntv-kaizen` thay reflect; model do `stages/build.md` § 2 chọn) |
 | `poteto-mode` | không nạp (Autonomy, model theo vai, subagent viết code trái hợp đồng, `adapters/pstack.md`); chỉ đọc playbook trong thư mục của nó |
