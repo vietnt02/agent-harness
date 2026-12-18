@@ -89,8 +89,14 @@ function planProblem(file, after, transcript, sessionId) {
 // of a turn naming it, shown after the plan was last written (an ask box is no gate). With no quote:
 // that gate was answered. Unreadable: true (fail-open).
 function gateAnswered(transcript, planBase, quote) {
+  return gateAnswer(transcript, planBase, quote).answered;
+}
+
+// gateAnswered, with the time of the answer that counts (`at`, ms; null when unknown).
+function gateAnswer(transcript, planBase, quote) {
   let text;
-  try { text = fs.readFileSync(transcript, 'utf8'); } catch { return true; }
+  try { text = fs.readFileSync(transcript, 'utf8'); } catch { return { answered: true, at: null }; }
+  let at = null;
   const norm = (x) => String(x).replace(/\s+/g, ' ').trim().toLowerCase();
   const q = quote ? norm(quote) : '';
   // The gate is the closing text of a turn that names the plan (stages/plan.md step 5), shown after the
@@ -170,9 +176,18 @@ function gateAnswered(transcript, planBase, quote) {
     if (!typed.trim()) continue;
     if (closing) gate = closing.includes(planBase);
     closing = '';
-    if (gate && (!q || norm(typed).includes(q))) answered = true;
+    if (gate && (!q || norm(typed).includes(q))) { answered = true; at = Date.parse(rec.timestamp || '') || null; }
   }
-  return answered;
+  return { answered, at: answered ? at : null };
+}
+
+// Minutes between the `approved:` line's time (`yyyy-mm-dd HH:MM UTC+7`) and the answer, or null.
+const APPROVED_SKEW_MIN = 10;
+function approvalSkew(after, at) {
+  const m = /^approved:.*?(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}) UTC\+7/m.exec(String(after));
+  if (!m || !at) return null;
+  const written = Date.parse(`${m[1]}T${m[2]}:00+07:00`);
+  return Number.isNaN(written) ? null : Math.round((written - at) / 60000);
 }
 
 const isDone = (text) => /^status:\s*done\s*$/m.test(String(text || '').split(/\n---\s*\n/)[0]);
@@ -197,7 +212,14 @@ function approvalProblem(file, before, after, transcript, sessionId) {
   const quote = (/^approved:\s*"([^"]*)"/m.exec(after) || [])[1];
   const mark = (/^approved:.*$/m.exec(after) || ['(no approved line)'])[0];
   if (sessionId && !firstTold(sessionId, `approve:${path.resolve(file)}`, mark)) return null;
-  if (gateAnswered(transcript, path.basename(file), quote)) return null;
+  const answer = gateAnswer(transcript, path.basename(file), quote);
+  if (answer.answered) {
+    const skew = approvalSkew(after, answer.at);
+    if (skew === null || Math.abs(skew) <= APPROVED_SKEW_MIN) return null;
+    const real = new Date(answer.at + 7 * 3600000).toISOString().replace('T', ' ').slice(0, 16);
+    return `plan ${path.basename(file)}: the time on its approved: line is ${Math.abs(skew)} min off the user's answer ` +
+      `(${real} UTC+7). Write that time. Git Bash on Windows ignores TZ=Asia/Ho_Chi_Minh and prints UTC: use TZ=UTC-7 date.`;
+  }
   return `plan ${path.basename(file)} is set to status: approved, but no gate naming it (the closing text of a turn) ` +
     (quote ? `was answered with "${quote}" ` : 'was answered ') +
     'after the plan was last written. Only the user\'s answer to its final gate approves it (ntv-autopilot stages/plan.md § Approve; ' +

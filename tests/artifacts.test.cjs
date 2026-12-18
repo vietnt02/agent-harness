@@ -558,3 +558,22 @@ test('rules-budget gateAnswered: bookkeeping on an approved plan (approved: line
     assert.equal(run(a([bash(`sed -i 's/^status: approved$/status: draft/' ${P}`)])), false, 'back to draft');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('rules-budget approvalProblem: an approved: time more than 10 minutes off the user\'s answer is told; the right time passes', () => {
+  const { approvalProblem } = require('../core/hooks/rules-budget.cjs');
+  const plansDir = path.join(os.homedir(), '.claude', 'plans', 'w');
+  const P = path.join(plansDir, '261218-skew.md');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skew-'));
+  try {
+    const t = path.join(dir, 't.jsonl');
+    fs.writeFileSync(t, [
+      JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: `Cổng duyệt ${P}` }] } }),
+      JSON.stringify({ type: 'user', timestamp: '2026-12-16T08:25:10Z', message: { content: 'chạy' } }),
+    ].join('\n') + '\n');
+    const plan = (time) => `---\nstatus: approved\napproved: "chạy" 2026-12-16 ${time} UTC+7\n---\n`;
+    assert.match(approvalProblem(P, '', plan('08:25'), t, null) || '', /420 min/, "UTC written as UTC+7");
+    assert.match(approvalProblem(P, '', plan('08:25'), t, null) || '', /15:25 UTC\+7/);
+    assert.equal(approvalProblem(P, '', plan('15:25'), t, null), null);
+    assert.equal(approvalProblem(P, '', plan('15:31'), t, null), null, 'within 10 minutes');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
