@@ -515,6 +515,7 @@ function planNamesForce(planText, branches = []) {
   if (!branches.length) return false;
   const actions = planSteps(String(planText).replace(/\r\n/g, '\n'));
   return actions.split('\n').some((l) => {
+    if (/chốt không làm/.test(l)) return false;
     const m = l.match(/\bforce push:\s*(.+)$/i);
     if (!m) return false;
     const named = new Set(m[1].split(/[\s,]+/).map((w) => w.replace(/^[`'"(]+|[`'").;:]+$/g, '')).filter(Boolean));

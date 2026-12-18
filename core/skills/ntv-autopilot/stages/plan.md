@@ -9,11 +9,12 @@ it lists (`CLAUDE.md` § Mutation gate, Standing permission).
 2. Front matter: `status: draft`, `session: <id>` (`$CLAUDE_CODE_SESSION_ID`), `cwd: <path>`.
 3. Body, only what the conversation agreed (no new scope; a find is an open question); work already under way in the open
    block goes in too, in the three parts of `templates/plan.md`, each point written once, in the part where the
-   user decides on it; technique only under `Kỹ thuật:`:
+   user decides on it; a block label stands alone on its line or carries its one-line text; design, premise and
+   method under `Kỹ thuật:`, a step's own files and commands on its indented lines:
    - **`## 1. Làm gì`**:
-     - `Trước và sau:` one line per thing the user does or sees that changes, in the user's terms, not the
-       ticket's framing.
-     - `Việc sẽ làm:` a lead-in naming the repo, branch or host, then one numbered step each: what, in the
+     - `Trước và sau:` one line per thing a person (the user, a teammate, a reader of the data) does or sees
+       that changes, the problem in the user's terms, not the ticket's framing.
+     - `Việc sẽ làm:` per group, a lead-in naming its repo, branch, table or host, then one numbered step each: what, in the
        user's words, `· tier:` per `CLAUDE.md` § Irreversible actions, then `chốt làm` or `chốt không làm`;
        files and commands on indented lines under it. Name each tier C step in full ("merge `x` → deploys
        the VPS"); a force push carries `force push: <branch>`. One writing a decision or rule into a shared
@@ -47,7 +48,7 @@ it lists (`CLAUDE.md` § Mutation gate, Standing permission).
        - `không chờ`: the code accepts old and new state until the user switches.
        `trước duyệt` or `sau duyệt` is the user's pick, an open question till then. A secret is never
        pasted into the conversation.
-     - `Kỹ thuật:` for the agents, never needed to decide: its reads come before you recommend a design or a
+     - `Kỹ thuật:` for the agents and the reviewer: its reads come before you recommend a design or a
        fix (in answer to a question too):
        - `Giả định:` the premise the work rests on and the read that would differ were it false. A defect:
          also `git log` the files the fix touches; fixes on fixes mean the cause may sit in another
@@ -85,7 +86,7 @@ it lists (`CLAUDE.md` § Mutation gate, Standing permission).
    Every step carries `chốt làm` or `chốt không làm`; anything else, including a content review
    promised for later (an outline, a draft), is an open question.
 4. Check or render everything the block has produced so far, and run every prerequisite check and every
-   step **Tried first** names. Read the rules each action touches (`CLAUDE.md`, the stage files it
+   step run under **Tried first** (step 3). Read the rules each action touches (`CLAUDE.md`, the stage files it
    runs under, the repo's `AGENTS.md`): a sentence that reads two fair ways leading to different
    actions becomes an open question now, and is named for `ntv-kaizen`, since no ambiguity stops the
    run later (`CLAUDE.md` § Who decides what). An open question also asks, with its cost, whether a
@@ -101,13 +102,14 @@ it lists (`CLAUDE.md` § Mutation gate, Standing permission).
    No gate with a point unchecked: free reads first; one that costs money (`CLAUDE.md`), needs the
    user's access or shows only after the run is an open question saying so. All settled: show the
    final gate, unasked.
-   With no question open and `Hợp đồng đầu ra:` complete (a worker build: its `Thiết kế:`), that turn's
+   With every question answered (`→ bạn:`) and `Hợp đồng đầu ra:` complete (a worker build: its `Thiết kế:`), that turn's
    text is the final gate: the plan's full path, the steps by group with each tier C step, the
    prerequisites with their results, the `ai kiểm: bạn` lines (what the user will check), what is not
    done, and the words that run it.
-   Each gate shown: `node ~/.claude/scripts/view.cjs plan <file>`, the page in an Orca browser tab beside
-   the chat (`orca tab create` once; hook `plan-view-refresh` reloads it on each plan write), the reply
-   giving its `file://` link, never the page inline, its questions with the page's numbers. A changed plan shows its gate again (a follow-up joined to it,
+   Each gate (a question round or the final gate): `node ~/.claude/scripts/view.cjs plan <file>`; in Orca,
+   the page in a browser tab beside the chat (`orca tab create --worktree path:<cwd> --url <file:// link>`
+   once per plan; hook `plan-view-refresh` reloads it on each plan write); the text gate above stays, with
+   the page's `file://` link, never the page inline, and its questions keep the page's numbers. A changed plan shows its gate again (a follow-up joined to it,
    `SKILL.md` § Three levels: only its new actions); an unchanged one, only if the user asks.
    The plan runs only on the user's answer to its gate, sent after the gate was shown: an order given
    before the plan was written opens the plan, never runs it; a reply to another point is no yes.
@@ -117,7 +119,7 @@ it lists (`CLAUDE.md` § Mutation gate, Standing permission).
 On a yes to the final gate, with no question left open: set `status: approved` and add
 `approved: "<the user's exact reply>" <yyyy-mm-dd HH:MM> UTC+7`. The approval holds for this session
 only. Words in the approval that say who builds ("tự làm": Claude in this session; "giao worker": an
-Orca worker) go into the plan and its `## Manifest` before the first step. Words that change scope,
+Orca worker) go into the plan and its `Manifest:` (old layout: `## Manifest`) before the first step. Words that change scope,
 and any change to scope later: back to `status: draft`, the gate shown again; the one exception is an
 action the user approves by name in reply to the Report's questions (`stages/report.md`).
 

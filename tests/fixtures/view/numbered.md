@@ -38,7 +38,7 @@ Repo `vietnt02/agent-harness`, worktree mới từ `origin/main`, một PR (tier
 1. `core/hooks/rules-budget.cjs`: không tiêu lời duyệt khi chỉ ghi dòng `approved:`. Fixture: 4 ca. — chốt làm
 2. Đổi lint · đích: core/hooks/lib/artifact-lint.cjs · tier: A — chốt làm
    dòng thụt vào thuộc bước 2, có "ngoặc kép" và <thẻ> & ký tự lạ
-Máy VPS `alomix-vps`:
+Máy VPS `may-chu-a`:
 3. Merge `x` → deploy VPS (tier C) — chốt làm
 4. Bỏ hook cũ: Viet "không cần" — chốt không làm
 5. Đổi tên nhánh mặc định (chưa quyết)

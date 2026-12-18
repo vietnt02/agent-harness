@@ -12,8 +12,8 @@ Bảng việc trên Postgres.
 ## Actions
 | ID | Việc | Repo | Tier | Chốt |
 |---|---|---|---|---|
-| T1 | Tạo bảng `task` | data_platform | A | chốt làm |
-| T2 | Bật job theo lịch | data_platform | C | chốt làm |
+| T1 | Tạo bảng `task` | kho-du-lieu | A | chốt làm |
+| T2 | Bật job theo lịch | kho-du-lieu | C | chốt làm |
 
 ## Out of scope
 - Dashboard mới.

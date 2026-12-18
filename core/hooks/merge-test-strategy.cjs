@@ -16,7 +16,7 @@ const { isMergeCommand } = require('./tier-c-guard.cjs');
 const { planTests } = require('./lib/artifact-lint.cjs');
 
 const MAX_LINES = 15;
-const HEADER = 'merge-test-strategy: plan đã duyệt của phiên ghi Test strategy dưới đây. ' +
+const HEADER = 'merge-test-strategy: plan đã duyệt của phiên ghi Test strategy (mẫu 3 phần: Rủi ro và cách chặn) dưới đây. ' +
   'Trước khi merge, đối chiếu từng dòng với bằng chứng đã có (output, link); ' +
   'dòng chưa có bằng chứng thì chạy kiểm, hoặc nêu nó là CHƯA kiểm trong câu hỏi merge gửi user.';
 

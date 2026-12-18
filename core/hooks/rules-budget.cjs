@@ -197,7 +197,7 @@ function doneProblem(file, before, after) {
   if (!isPlan(file) || !isDone(after) || isDone(before)) return null;
   const gap = doneGap(after);
   if (!gap.length) return null;
-  return `rules-budget: plan ${path.basename(file)} cannot be done yet: ${gap.length} Done when line(s) hold no result ` +
+  return `rules-budget: plan ${path.basename(file)} cannot be done yet: ${gap.length} Done when / Rủi ro và cách chặn line(s) hold no result ` +
     `("${gap[0]}"${gap.length > 1 ? ', …' : ''}). Check each at its layer and append \`→ đạt: <evidence>\`; a line only the user ` +
     'can check: ask them in the report and append `→ bạn ok: "<their words>"` once they answer (ntv-autopilot stages/report.md).';
 }

@@ -18,7 +18,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { pathToFileURL } = require('url');
 const { execFileSync } = require('child_process');
-const { sectionBody } = require('../hooks/lib/artifact-lint.cjs');
+const { sectionBody, BLOCK_LABELS } = require('../hooks/lib/artifact-lint.cjs');
 
 const VERSION = '1';
 // Page names change with the source and with this script, so a chat never shows a stale page.
@@ -217,14 +217,19 @@ function parseQuestions(md) {
   if (!text || /^\(?(không|không còn|không có|none|-)\)?\.?$/i.test(text)) return [];
   const qs = parseSteps(md).filter((s) => !/^\(?\s*(không|không còn|không có|none)\s*\)?\.?$/i.test(s.text.trim()));
   return qs.map((q0) => {
-    // The user's answer, written after approval as `→ bạn: <option>[, <note>]`, is kept apart from the question.
+    // The user's answer, written after the question as `→ bạn: <option>[, <note>]`, is kept apart from it.
     const ans = q0.text.match(/\s*→\s*bạn(?: chọn)?:\s*(.+)$/mu);
     const q = ans ? { ...q0, text: q0.text.replace(ans[0], '') } : q0;
     const choose = fieldOf(q.text, 'chọn');
     const opts = choose ? choose.split('|').map((o) => o.trim()).filter(Boolean) : [];
     // The recommendation, its reason and what follows, split out of "<question> Đề xuất: <rec>, vì <reason>. <rest>"
     // (or the `· đề xuất: <rec> vì <reason>` field) so the card shows them on their own lines.
-    const flat = q.text.replace(/\s*\n\s*/g, ' ');
+    // New format: the first line holds the fields, indented lines under it are its detail. Old format: the
+    // question may wrap over lines, read as one.
+    const lines = q.text.split('\n');
+    const fielded = lines[0].includes(' · ');
+    const detail = fielded ? lines.slice(1).map((l) => l.trim()).filter(Boolean) : [];
+    const flat = (fielded ? lines[0] : q.text).replace(/\s*\n\s*/g, ' ');
     let ask = flat.split(' · ')[0];
     let recText = fieldOf(flat, 'đề xuất');
     let rest = '';
@@ -236,7 +241,7 @@ function parseQuestions(md) {
     if (why) { const end = why.search(/\.(\s|$)/); if (end >= 0) { rest = why.slice(end + 1).trim(); why = why.slice(0, end); } }
     else if (m) rest = recText.slice(rec.length).replace(/^[.;,]\s*/, '').trim();
     rec = rec.replace(/[.,;]$/, '');
-    return { n: q.n, text: q.text, title: ask.trim() || q.text.split('\n')[0], rec, why: why.trim(), rest, opts, answer: ans ? ans[1].trim() : '' };
+    return { n: q.n, text: q.text, title: ask.trim() || q.text.split('\n')[0], rec, why: why.trim(), rest, detail, opts, answer: ans ? ans[1].trim() : '' };
   });
 }
 
@@ -244,11 +249,16 @@ function parseQuestions(md) {
 // state: { mode: 'questions'|'final', answers: [{ n, value, note }], other }
 function buildAnswer(state) {
   const other = String(state.other || '').trim();
-  if (state.mode === 'final') return other ? `Chưa chạy, sửa plan trước: ${other}` : '';
-  const lines = (state.answers || []).filter((a) => (a.value || '').trim() || (a.note || '').trim())
-    .map((a) => `${a.n}. ${[(a.value || '').trim(), (a.note || '').trim()].filter(Boolean).join(', ')}`);
-  const next = (state.answers || []).reduce((m, a) => Math.max(m, Number(a.n) || 0), 0) + 1;
-  if (other) lines.push(`${next}. Ý khác: ${other}`);
+  // One line per text: a line break typed in a box would start a clause the hooks read on its own.
+  const one = (t) => String(t || '').trim().replace(/\s*\n\s*/g, ' / ');
+  if (state.mode === 'final') return other ? `Chưa chạy, sửa plan trước: ${one(other)}` : '';
+  const answers = state.answers || [];
+  if (!other && !answers.some((a) => one(a.value) || one(a.note))) return '';
+  // Every question gets a line: one left blank says so, so a partial answer never reads as a full yes. "Ý khác"
+  // opens with "chưa chạy", so whatever it says, the hooks read the message as no approval.
+  const lines = answers.map((a) => `${a.n}. ${[one(a.value), one(a.note)].filter(Boolean).join(', ') || '(chưa trả lời)'}`);
+  const next = answers.reduce((m, a) => Math.max(m, Number(a.n) || 0), 0) + 1;
+  if (other) lines.push(`${next}. Ý khác, chưa chạy: ${one(other)}`);
   return lines.join('\n');
 }
 
@@ -537,11 +547,11 @@ del{background:rgba(220,38,38,.28);border-radius:2px}
 
 const STANDALONE = "if(window.self===window.top)document.documentElement.classList.add('standalone');";
 
-function page(title, bodyHtml, script) {
+function page(title, bodyHtml, script, source) {
   return `<!doctype html>
 <html lang="vi">
 <head>
-<meta charset="utf-8">
+<meta charset="utf-8">${source ? `\n<meta name="plan-source" content="${esc(source)}">` : ''}
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title>
 <style>${CSS}</style>
@@ -675,21 +685,24 @@ function renderPlan(text, opts = {}) {
   let script = g.script;
   parts.push(`<div class="footer">Dựng từ <code>${esc(opts.source || '')}</code>${opts.when ? ` lúc ${esc(opts.when)}` : ''} bằng view.cjs v${VERSION}. Trang chỉ để đọc: sửa plan ở file .md.</div>`);
   if (steps.length) script = filterScript() + script;
-  return page(plan.title, parts.join('\n'), script);
+  return page(plan.title, parts.join('\n'), script, opts.source);
 }
 
 
 // ---------- plan page, staged layout ----------
-// A plan whose parts are numbered (`## 1. Vấn đề và kết quả` …) reads one part at a time: tabs on top,
+// A plan whose parts are numbered (`## 1. Làm gì` …) reads one part at a time: tabs on top,
 // Trước / Tiếp at the bottom, a decision strip above that never moves. Nothing is folded; with no JS
 // every part shows in order. Inside a part a line `<Label>:` alone opens a sub-block (`Không làm:`).
 const STAGE = /^\d+\.\s+/;
 
+// Only the layout's block labels (artifact-lint BLOCK_LABELS) open a block, the same reading the hooks use; text
+// after a label on its line is the block's first line.
 function subBlocks(md) {
   const out = [{ label: '', lines: [] }];
   for (const l of norm(md).split('\n')) {
-    const m = l.match(/^(\p{Lu}[\p{L} ]{1,30}):\s*$/u);
-    if (m) out.push({ label: m[1], lines: [] }); else out[out.length - 1].lines.push(l);
+    const m = l.match(/^[ \t]*([\p{L} ]{2,30}):[ \t]*(.*)$/u);
+    if (m && BLOCK_LABELS.includes(m[1])) out.push({ label: m[1], lines: m[2].trim() ? [m[2].trim()] : [] });
+    else out[out.length - 1].lines.push(l);
   }
   return out.filter((b) => b.label || b.lines.join('').trim());
 }
@@ -754,7 +767,7 @@ function renderStaged(plan, opts) {
     const body = [];
     const answered = questions.length > 0 && questions.every((q) => q.answer);
     if (x === ask && questions.length && (st !== 'draft' || answered)) {
-      body.push(lockedHtml(plan, questions));
+      body.push(lockedHtml(plan, questions, parseSteps(x.md).leads));
     } else if (x === ask && st === 'draft' && questions.length) {
       const g = gateHtml(plan, questions, tierC, parseSteps(x.md).leads);
       body.push(g.html.replace(/^<h2>[^<]*<\/h2>/, ''));
@@ -787,7 +800,7 @@ function renderStaged(plan, opts) {
   });
   parts.push(`<div class="footer">Dựng từ <code>${esc(opts.source || '')}</code>${opts.when ? ` lúc ${esc(opts.when)}` : ''} bằng view.cjs v${VERSION}. Trang chỉ để đọc: sửa plan ở file .md.</div>`);
   script += stageScript();
-  return page(plan.title, parts.join('\n'), script);
+  return page(plan.title, parts.join('\n'), script, opts.source);
 }
 
 // ---------- structured blocks of the staged layout ----------
@@ -914,23 +927,26 @@ function stepsHtml(steps, change, open) {
 
 // Part 3 once the plan is approved: the same cards, nothing to press; the chosen option green with ✓, the
 // others faded, and a line saying the answers are locked.
-function lockedHtml(plan, questions) {
+function lockedHtml(plan, questions, leads = []) {
   const when = (plan.approvals[0] || '').match(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/);
   const cards = questions.map((q) => {
     const own = q.opts.length > 0;
     const recIdx = own && q.rec ? Math.max(0, q.opts.findIndex((o) => o.toLowerCase() === q.rec.toLowerCase())) : 0;
     const opts = own ? q.opts : ['đồng ý', 'không'];
     const pick = q.answer.split(/,\s*/)[0].toLowerCase();
-    const note = q.answer.includes(',') ? q.answer.slice(q.answer.indexOf(',') + 1).trim() : '';
+    const matched = opts.some((o) => o.toLowerCase() === pick);
+    // An answer that is none of the options shows whole; a matched one shows what follows its comma as a note.
+    const note = !matched ? q.answer : q.answer.includes(',') ? q.answer.slice(q.answer.indexOf(',') + 1).trim() : '';
     const tag = `<span class="rec-tag">đề xuất</span>${q.why ? `<span class="why">vì ${inline(q.why)}</span>` : ''}`;
     return `<div class="q"><div class="ask"><b>${esc(q.n)}.</b> ${inline(q.title)}</div>`
       + (q.rest ? `<div class="note" style="margin-top:6px">${inline(q.rest)}</div>` : '')
+      + (q.detail.length ? `<div class="note">${blocks(q.detail.join('\n'))}</div>` : '')
       + `<div class="opts locked">${opts.map((o, i) => `<div class="opt${o.toLowerCase() === pick ? ' on' : ' off'}">${inline(own ? o : (i === 0 && q.rec ? `Đồng ý: ${q.rec}` : o))}${i === recIdx && q.rec ? tag : ''}</div>`).join('')}</div>`
-      + (q.answer ? (note ? `<div class="note">Ghi chú của bạn: ${inline(note)}</div>` : '') : '<div class="note">Chưa ghi câu trả lời.</div>')
+      + (q.answer ? (note ? `<div class="note">${matched ? 'Ghi chú của bạn' : 'Câu trả lời của bạn'}: ${inline(note)}</div>` : '') : '<div class="note">Chưa ghi câu trả lời.</div>')
       + '</div>';
   }).join('');
   const head = plan.status.trim() === 'draft' ? 'Bạn đã trả lời các câu dưới; còn chờ chữ "chạy" ở cổng cuối.' : `🔒 Đã duyệt${when ? ` lúc ${esc(when[0])}` : ''}: câu trả lời đã khoá.`;
-  return `<div class="gate locked-gate"><div class="note">${head}</div>${cards}</div>`;
+  return `<div class="gate locked-gate"><div class="note">${head}</div>${leads.map((x) => `<p>${inline(x)}</p>`).join('')}${cards}</div>`;
 }
 
 // The gate block for the plan's state: question cards, the final gate, or the approval lines.
@@ -948,6 +964,7 @@ function gateHtml(plan, questions, tierC, qLeads) {
         : [{ v: 'đồng ý', label: q.rec ? `Đồng ý: ${inline(q.rec)}${tag}` : 'Đồng ý' }, { v: 'không', label: 'Không' }];
       return `<div class="q" data-n="${esc(q.n)}" data-rec="${recIdx}"><div class="ask"><b>${esc(q.n)}.</b> ${inline(q.title)}</div>`
         + (q.rest ? `<div class="note" style="margin-top:6px">${inline(q.rest)}</div>` : '')
+        + (q.detail.length ? `<div class="note">${blocks(q.detail.join('\n'))}</div>` : '')
         + `<div class="opts">${opts.map((o) => `<button type="button" data-v="${esc(o.v)}">${o.label}</button>`).join('')}</div>`
         + '<textarea rows="1" data-note placeholder="Ghi chú (tuỳ chọn)"></textarea></div>';
     }).join('');
@@ -1062,7 +1079,12 @@ function main(argv) {
     const h = hash4(text + SELF);
     const prevText = mem.hash === h ? mem.prev : mem.text;
     const html = renderPlan(text, { source: path.resolve(src), when: nowStr(), prevText: prevText == null ? undefined : prevText });
-    if (mem.hash !== h) fs.writeFileSync(snap, JSON.stringify({ hash: h, text, prev: mem.text == null ? null : mem.text }));
+    // Written whole then renamed: two renders at once never leave a torn snapshot.
+    if (mem.hash !== h) {
+      const tmp = `${snap}.${process.pid}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify({ hash: h, text, prev: mem.text == null ? null : mem.text }));
+      fs.renameSync(tmp, snap);
+    }
     return emit(dir, `plan-${base}-${h}.html`, html);
   }
   if (cmd === 'diff') {

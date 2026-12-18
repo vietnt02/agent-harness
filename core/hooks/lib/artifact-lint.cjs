@@ -16,7 +16,11 @@ const PLAN_FIELDS = ['Vấn đề', 'Playbook', 'Nguyên tắc'];
 const STAGED_PARTS = ['1. Làm gì', '2. Được mất và cách kiểm', '3. Cần bạn quyết'];
 const STAGED_BLOCKS = { 'Trước và sau': ['trước:', 'sau:'], 'Việc sẽ làm': [], 'Không làm': [],
   'Rủi ro và cách chặn': ['chặn bằng:', 'tầng:', 'ai kiểm:'], 'Cần sẵn': ['kiểm:', '→', 'sẵn:'], 'Kỹ thuật': [] };
-const STAGED_FIELDS = ['Chi phí', 'Đường lui', 'Hợp đồng đầu ra', 'Giả định', 'Thiết kế', 'Playbook', 'Nguyên tắc'];
+const STAGED_FIELDS = ['Chi phí', 'Từ khi nào', 'Đường lui', 'Hợp đồng đầu ra', 'Giả định', 'Thiết kế', 'Thư mục', 'Playbook', 'Nguyên tắc'];
+// Only these labels open a block: any other "Words:" line (a lead-in such as "Trong repo X:") is block content.
+const BLOCK_LABELS = Object.keys(STAGED_BLOCKS);
+const blockStart = (label) => new RegExp(`^[ \\t]*${esc(label)}:[ \\t]*(.*)$`);
+const anyBlockStart = (l) => BLOCK_LABELS.some((b) => blockStart(b).test(l));
 const SPEC_FIELDS = ['Lệnh test của repo', 'Docs của repo phải đọc', 'Mâu thuẫn'];
 
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -50,14 +54,18 @@ function fieldValue(text, label) {
 
 const isStaged = (body) => /^##[ \t]+\d+\.[ \t]/m.test(String(body || ''));
 
-// The lines of a `<Label>:` block of the three-part layout: from the line holding only the label to the next
-// such line or `## ` heading, or ''.
+// The lines of a `<Label>:` block of the three-part layout (one of BLOCK_LABELS): text after the label on its
+// own line, then every line up to the next block label or `## ` heading; '' when the label is absent.
 function planBlock(body, label) {
   const lines = String(body || '').split('\n');
-  const start = lines.findIndex((l) => new RegExp(`^[ \\t]*${esc(label)}:[ \\t]*$`).test(l));
+  // Lines inside a fenced code block never open or close a block.
+  let fence = false;
+  const inFence = lines.map((l) => { const was = fence; if (/^[ \t]*(```|~~~)/.test(l)) fence = !fence; return was || /^[ \t]*(```|~~~)/.test(l); });
+  const start = lines.findIndex((l, i) => !inFence[i] && blockStart(label).test(l));
   if (start < 0) return '';
-  const end = lines.findIndex((l, i) => i > start && (/^##[ \t]+/.test(l) || /^\p{Lu}[\p{L} ]{1,30}:[ \t]*$/u.test(l)));
-  return lines.slice(start + 1, end < 0 ? lines.length : end).join('\n');
+  const end = lines.findIndex((l, i) => i > start && !inFence[i] && (/^##[ \t]+/.test(l) || anyBlockStart(l)));
+  const inline = lines[start].match(blockStart(label))[1].trim();
+  return [...(inline ? [inline] : []), ...lines.slice(start + 1, end < 0 ? lines.length : end)].join('\n');
 }
 
 // The steps of a plan (`## Actions`, or the `Việc sẽ làm:` block), its checks (`## Done when`, or
@@ -68,7 +76,16 @@ function planChecks(text) { const b = bodyOf(text); return isStaged(b) ? planBlo
 function planTests(text) { const b = bodyOf(text); return isStaged(b) ? planBlock(b, 'Rủi ro và cách chặn') : sectionBody(b, 'Test strategy'); }
 function planDirsText(text) {
   const b = bodyOf(text);
-  return isStaged(b) ? b.split('\n').filter((l) => /^[ \t]*(?:[-*][ \t]+)?Thư mục:/.test(l)).join('\n') : sectionBody(b, 'Files and repos');
+  if (!isStaged(b)) return sectionBody(b, 'Files and repos');
+  // Each `Thư mục:` line (bold label allowed) with the indented lines under it.
+  const out = [];
+  let open = false;
+  for (const l of b.split('\n')) {
+    if (/^[ \t]*(?:[-*][ \t]+)?(?:\*\*)?Thư mục:/.test(l)) { out.push(l); open = true; continue; }
+    if (open && /^[ \t]{2,}\S/.test(l)) { out.push(l); continue; }
+    open = false;
+  }
+  return out.join('\n');
 }
 
 // Lines inside a level-2 heading (`## <heading>`) up to the next `## ` heading, or ''.
@@ -125,9 +142,13 @@ function lintStaged(body) {
   const missing = STAGED_PARTS.filter((h) => !have.has(h)).map((h) => `## ${h}`);
   for (const [label, fields] of Object.entries(STAGED_BLOCKS)) {
     const block = planBlock(body, label);
-    if (!new RegExp(`^[ \\t]*${esc(label)}:[ \\t]*$`, 'm').test(body)) { missing.push(`${label}:`); continue; }
-    const bad = items(block.replace(/^(\d+)[.)][ \t]+/gm, '- ')).filter((it) => fields.some((x) => !it.includes(x)));
+    if (!body.split('\n').some((l) => blockStart(label).test(l))) { missing.push(`${label}:`); continue; }
+    // A block a small task does not use holds `skip: <reason>`: no labels asked of it.
+    const bad = items(block.replace(/^(\d+)[.)][ \t]+/gm, '- ')).filter((it) => !/^[-*][ \t]+skip:/.test(it) && fields.some((x) => !it.includes(x)));
     if (fields.length && bad.length) missing.push(`${fields.join(' ')} on ${bad.length} ${label} line(s)`);
+    // A block that asks labels of its lines needs at least one line; the steps block, at least one step.
+    const listed = items(block.replace(/^(\d+)[.)][ \t]+/gm, '- '));
+    if ((fields.length || label === 'Việc sẽ làm') && !listed.length) missing.push(`a line under ${label}:`);
   }
   for (const f of STAGED_FIELDS) if (!fieldValue(body, f)) missing.push(`${f}:`);
   const output = fieldValue(body, 'Hợp đồng đầu ra') || '';
@@ -193,5 +214,5 @@ function unreadMethod(names, transcriptPath) {
   return names.filter((n) => !opened(n));
 }
 
-module.exports = { doneGap, PLAN_HEADINGS, PLAN_FIELDS, STAGED_PARTS, SPEC_FIELDS, fieldValue, lintPlan, lintSpec, methodNames, knownMethodNames,
+module.exports = { doneGap, PLAN_HEADINGS, PLAN_FIELDS, STAGED_PARTS, BLOCK_LABELS, SPEC_FIELDS, fieldValue, lintPlan, lintSpec, methodNames, knownMethodNames,
   unreadMethod, isStaged, planBlock, planSteps, planChecks, planTests, planDirsText };

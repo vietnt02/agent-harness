@@ -39,21 +39,33 @@ function fire(env, input) {
 const calls = (env) => (fs.existsSync(env.log) ? fs.readFileSync(env.log, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
 const url = (p) => pathToFileURL(p).href;
 
-test('the tab showing this plan gets the rebuilt page by its page id; another page is left alone', { skip: process.platform === 'win32' }, () => {
-  const env = setup((pages) => [
-    { browserPageId: 'p-plan', worktreeId: 'w1::/x', url: url(path.join(pages, 'plan-261218-demo-0000.html')) },
-    { browserPageId: 'p-other', worktreeId: 'w1::/x', url: url(path.join(pages, 'plan-261218-other-0000.html')) },
-    { browserPageId: 'p-web', worktreeId: 'w1::/x', url: 'https://example.com/plan-261218-demo-0000.html' },
-  ]);
+const arg = (argv, flag) => argv[argv.indexOf(flag) + 1];
+
+test('the tab showing this plan gets the rebuilt page by its page id; web pages and other plans are left alone', { skip: process.platform === 'win32' }, () => {
+  const env = setup((pages) => {
+    // A web page of the same name, listed first, whose path is a folder the hook could write to.
+    const web = { browserPageId: 'p-web', worktreeId: 'w1::/x', url: `https://example.com${pages}/plan-261218-demo-0000.html` };
+    // A page of another plan with the same basename (another folder): its meta names that plan.
+    const twinPage = path.join(pages, 'twin', 'plan-261218-demo-1111.html');
+    fs.mkdirSync(path.dirname(twinPage));
+    fs.writeFileSync(twinPage, '<!doctype html><meta name="plan-source" content="/elsewhere/261218-demo.md">');
+    return [web,
+      { browserPageId: 'p-twin', worktreeId: 'w1::/x', url: url(twinPage) },
+      { browserPageId: 'p-plan', worktreeId: 'w1::/x', url: url(path.join(pages, 'plan-261218-demo-0000.html')) },
+      { browserPageId: 'p-other', worktreeId: 'w1::/x', url: url(path.join(pages, 'plan-261218-other-0000.html')) }];
+  });
   const r = fire(env, { tool_name: 'Edit', tool_input: { file_path: env.plan } });
   assert.strictEqual(r.status, 0);
   assert.strictEqual(r.stdout, '');
   const gotos = calls(env).filter((a) => a[0] === 'goto');
-  assert.strictEqual(gotos.length, 1, JSON.stringify(calls(env)));
-  assert.deepStrictEqual(gotos[0].slice(0, 5), ['goto', '--worktree', 'id:w1::/x', '--page', 'p-plan']);
-  const page = decodeURIComponent(new URL(gotos[0][6]).pathname);
+  assert.deepStrictEqual(gotos.map((a) => arg(a, '--page')), ['p-plan'], JSON.stringify(calls(env)));
+  assert.strictEqual(arg(gotos[0], '--worktree'), 'id:w1::/x');
+  assert.strictEqual(arg(gotos[0], '--expect-url'), url(path.join(env.pages, 'plan-261218-demo-0000.html')), 'loads only if the tab still shows that page');
+  const page = decodeURIComponent(new URL(arg(gotos[0], '--url')).pathname);
   assert.match(page, /\/pages\/plan-261218-demo-[0-9a-f]{4}\.html$/, 'rebuilt into the folder the tab reads from');
   assert.ok(fs.existsSync(page));
+  assert.ok(fs.readFileSync(page, 'utf8').includes(`<meta name="plan-source" content="${env.plan}">`));
+  assert.deepStrictEqual(fs.readdirSync(env.pages).filter((f) => f.endsWith('.tmp')), [], 'no torn snapshot left');
 });
 
 test('a shell write naming the plan refreshes too; a command naming no plan calls nothing', { skip: process.platform === 'win32' }, () => {
@@ -62,6 +74,8 @@ test('a shell write naming the plan refreshes too; a command naming no plan call
   assert.strictEqual(calls(env).filter((a) => a[0] === 'goto').length, 1);
   const before = calls(env).length;
   fire(env, { tool_name: 'Bash', tool_input: { command: 'ls ~/.claude/plans' } });
+  fire(env, { tool_name: 'Bash', tool_input: { command: 'cat ~/.claude/plans/-x/261218-demo.md' } });
+  fire(env, { tool_name: 'Bash', tool_input: { command: 'node ~/.claude/scripts/view.cjs plan ~/.claude/plans/-x/261218-demo.md' } });
   fire(env, { tool_name: 'Edit', tool_input: { file_path: path.join(env.home, 'notes.md') } });
   assert.strictEqual(calls(env).length, before, 'no Orca call for writes that are not a plan');
 });

@@ -42,6 +42,29 @@ test('readers: steps, checks, tests and directories come from the new blocks, an
   assert.strictEqual(planNamesForce(STAGED.replace('· force push: feat/x ', ''), ['feat/x']), false);
 });
 
+test('blocks: only the layout\'s labels open a block; a lead-in or sub-label line stays inside it', () => {
+  const lead = STAGED.replace('Repo `vietnt02/agent-harness`, một PR (tier A):', 'Trong repo chính:')
+    .replace('- Trang sai trên máy bạn', 'Phần dữ liệu:\n- Trang sai trên máy bạn');
+  assert.match(lint.planSteps(lead), /^2\. Ép đẩy/m, 'steps after a plain lead-in are still steps');
+  assert.strictEqual(planNamesForce(lead, ['feat/x']), true, 'force push: after a lead-in is still seen');
+  assert.strictEqual(lint.doneGap(lead).length, 2, 'a sub-label inside the checks hides no unchecked line');
+  assert.deepStrictEqual(lint.lintPlan(lead), []);
+  assert.deepStrictEqual(lint.lintPlan(STAGED.replace('Không làm:\n- Merge PR (bạn: "chưa merge").', 'Không làm: không có')), [], 'a label with its text on the same line');
+  assert.deepStrictEqual(lint.lintPlan(STAGED.replace('- Đọc plan · trước: file dài · sau: trang ba phần', '- skip: việc nhỏ')), [], 'a block a small task skips');
+  assert.match(view.renderPlan(lead), /Trong repo chính:/, 'the page shows the lead-in as text');
+});
+
+test('edge cases: empty blocks, a declined force push, folders written bold or as a sub-list, labels inside code', () => {
+  assert.deepStrictEqual(lint.lintPlan(STAGED.replace(/Rủi ro và cách chặn:\n(- .*\n)+/, 'Rủi ro và cách chặn:\n')), ['a line under Rủi ro và cách chặn:']);
+  assert.ok(lint.lintPlan(STAGED.replace(/Việc sẽ làm:\n[\s\S]*?(?=Không làm:)/, 'Việc sẽ làm:\n')).includes('a line under Việc sẽ làm:'));
+  assert.strictEqual(planNamesForce(STAGED.replace('tier: C — chốt làm', 'tier: C — chốt không làm'), ['feat/x']), false, 'a step decided not done opens no force push');
+  const dirs = (t) => planDirs(t).slice(1);
+  assert.deepStrictEqual(dirs(STAGED.replace('- Thư mục: `/tmp/demo-repo`', '- **Thư mục:** `/tmp/a`')), ['/tmp/a']);
+  assert.deepStrictEqual(dirs(STAGED.replace('- Thư mục: `/tmp/demo-repo`', '- Thư mục:\n  - `/tmp/a`\n  - `/tmp/b`')), ['/tmp/a', '/tmp/b']);
+  const fenced = STAGED.replace('   `core/scripts/view.cjs`', '   ```\n   Không làm:\n   ```');
+  assert.match(lint.planSteps(fenced), /^2\. Ép đẩy/m, 'a label inside a code block does not end the steps');
+});
+
 const textOf = (html) => html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
 test('page: tabs per part, before/after table, steps with their repo, panels, a question round', () => {
@@ -67,6 +90,14 @@ test('page: an approved plan locks its answers; answered on a draft shows them l
   assert.match(a, /<div class="opt on">tách/);
   assert.match(a, /<div class="opt off">gom/);
   assert.match(textOf(a), /Ghi chú của bạn: CI riêng/);
+  // Nothing of part 3 is lost once locked: its note lines, a question's detail lines, an answer that is no option.
+  const rich = approved.replace('## 3. Cần bạn quyết\n', '## 3. Cần bạn quyết\nGhi chú trước câu hỏi.\n')
+    .replace('→ bạn: tách, CI riêng', '→ bạn: tách, CI riêng\n   Dòng chi tiết dưới câu hỏi.')
+    + '2. Đặt tên nhánh? · đề xuất: feat/x vì ngắn · chọn: feat/x | feat/y → bạn: fix/z\n';
+  const t = textOf(view.renderPlan(rich));
+  assert.match(t, /Ghi chú trước câu hỏi/);
+  assert.match(t, /Dòng chi tiết dưới câu hỏi/);
+  assert.match(t, /Câu trả lời của bạn: fix\/z/);
   const d = view.renderPlan(answered);
   assert.match(d, /data-mode="final"/);
   assert.match(d, /<div class="opts locked">/);

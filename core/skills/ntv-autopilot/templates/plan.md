@@ -18,7 +18,7 @@ cwd: <path>
 Trước và sau:
 - <what the user does or sees> · trước: <today> · sau: <after this block>
 Việc sẽ làm:
-<lead-in naming the repo, branch or host of the steps below>
+<lead-in naming the repo, branch, table or host of the steps below; one per group>
 1. <what, in the user's words> · tier: A | C — chốt làm | chốt không làm
    <detail lines, indented: files, commands>
 Không làm:
@@ -44,4 +44,5 @@ Kỹ thuật:
 
 ## 3. Cần bạn quyết
 1. <what it decides> · đề xuất: <option> vì <reason> · chọn: <option> | <option>
+   (answered: the line ends ` → bạn: <option>[, <note>]`)
 ```

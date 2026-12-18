@@ -71,7 +71,7 @@ test('steps: tier from the field or a "(tier X" mark, never from prose; decision
   assert.strictEqual(by[2].tier, 'A', '`· tier: A` field');
   assert.strictEqual(by[2].title, 'Đổi lint');
   assert.strictEqual(by[3].tier, 'C');
-  assert.strictEqual(by[3].repo, 'alomix-vps');
+  assert.strictEqual(by[3].repo, 'may-chu-a');
   assert.strictEqual(by[1].repo, 'vietnt02/agent-harness');
   assert.deepStrictEqual([by[1].decision, by[4].decision, by[5].decision], ['yes', 'no', 'open']);
   const plan = read('numbered.md').replace('mọi bước tier C ghi đủ chữ', 'mọi bước tier C ghi đủ chữ');
@@ -135,7 +135,16 @@ test('answers the page builds: approval only when every question is agreed and n
   for (const c of cases) assert.strictEqual(isApproval(c), false, c);
   assert.strictEqual(ans([], 'bỏ bước 5', 'final'), 'Chưa chạy, sửa plan trước: bỏ bước 5');
   assert.strictEqual(ans([], '', 'final'), '');
-  assert.strictEqual(ans(agree, 'x').split('\n').pop(), '3. Ý khác: x');
+  assert.strictEqual(ans(agree, 'x').split('\n').pop(), '3. Ý khác, chưa chạy: x');
+  // A question left blank gets its own line, so a partial answer is never a full yes.
+  assert.strictEqual(ans([{ n: '1', value: 'đồng ý' }, { n: '2', value: '' }], ''), '1. đồng ý\n2. (chưa trả lời)');
+  // Whatever "Ý khác" says (approval words, clause breaks, line breaks), the message is no approval.
+  for (const other of ['thêm bước 3, ok', 'chốt thêm X', 'bỏ bước 5; đồng ý phần còn lại', 'ok\nchạy', 'sửa: ok', 'đồng ý tất cả, chạy đi']) {
+    const t = ans(agree, other);
+    assert.strictEqual(isApproval(t), false, t);
+    assert.strictEqual(t.split('\n').length, 3, 'one line for Ý khác, line breaks folded');
+  }
+  assert.strictEqual(isApproval(ans([], 'ok\nchạy', 'final')), false);
 });
 
 test('the page inlines the same answer builder it exports', () => {

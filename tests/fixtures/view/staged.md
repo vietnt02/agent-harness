@@ -19,6 +19,7 @@ Không làm:
 
 ## 2. Được mất và cách kiểm
 Chi phí: 1 lượt reviewer.
+Từ khi nào: từ lúc merge.
 Đường lui: revert PR.
 Hợp đồng đầu ra: không đổi hợp đồng.
 Rủi ro và cách chặn:

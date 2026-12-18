@@ -15,12 +15,21 @@ const { execFileSync } = require('child_process');
 const PLANS_DIR = path.join(os.homedir(), '.claude', 'plans');
 const VIEW = path.join(__dirname, '..', 'scripts', 'view.cjs');
 const ORCA = process.env.PLAN_VIEW_ORCA || 'orca';
+// The hook's own time, under the 30 s settings timeout: each call gets what is left, at most 5 s.
+const BUDGET_MS = 20000;
+const CALL_MS = 5000;
+// A shell command that only reads (or renders a page itself) writes no plan: nothing to refresh.
+const READS = /^\s*(?:\w+=\S*\s+)*(?:cat|head|tail|grep|rg|wc|ls|less|more|bat|nl|diff|sed\s+-n|stat|file|open)\b|view\.cjs\s+plan\b/;
+const WRITES = /[^>&2]>{1,2}\s*[^&\s]|\btee\b|\bsed\s+-i|\b(?:cp|mv|python3?|perl|ruby)\b|\bnode\s+-e/;
+const readOnly = (c) => READS.test(c) && !WRITES.test(` ${c}`);
 
 const isPlan = (f) => path.resolve(path.dirname(path.dirname(f))) === path.resolve(PLANS_DIR) && f.endsWith('.md');
 
-// The plan files a shell command names (`~/.claude/plans/…/x.md`, `$HOME/…`, absolute), existing ones only.
+// The plan files a shell command names (`~/.claude/plans/…/x.md`, `$HOME/…`, absolute), existing ones only;
+// none for a command that only reads.
 function planPathsIn(command) {
   const out = new Set();
+  if (readOnly(String(command || ''))) return [];
   for (const m of String(command || '').matchAll(/(?:~|\$HOME|\$\{HOME\}|[A-Za-z]:)?[^\s'"`;|&<>]*[\\/]\.claude[\\/]plans[\\/][^\s'"`;|&<>]+?\.md/g)) {
     const p = m[0].replace(/^(?:~|\$HOME|\$\{HOME\})(?=[\\/])/, os.homedir());
     if (isPlan(p) && fs.existsSync(p)) out.add(path.resolve(p));
@@ -28,27 +37,49 @@ function planPathsIn(command) {
   return [...out];
 }
 
-// The open tabs showing a page of this plan: view.cjs names them `plan-<basename>-<hash4>.html`.
+const localPath = (u) => decodeURIComponent(new URL(u).pathname).replace(/^\/([A-Za-z]:)/, '$1');
+
+// The open tabs showing a page of this plan: a local file (`file:` only, never a web page of the same name)
+// named `plan-<basename>-<hash4>.html` whose `plan-source` meta names this very plan (two plans may share a
+// basename in different folders).
 function tabsFor(tabs, file) {
   const base = path.basename(file, '.md');
   const re = new RegExp(`/plan-${base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-[0-9a-f]{4}\\.html$`);
   return (tabs || []).filter((t) => {
-    try { return t.url && re.test(decodeURIComponent(new URL(t.url).pathname)); } catch { return false; }
+    try {
+      const u = new URL(t.url);
+      if (u.protocol !== 'file:' || !re.test(decodeURIComponent(u.pathname))) return false;
+      let head = '';
+      try { head = fs.readFileSync(localPath(t.url), 'utf8').slice(0, 2000); } catch { /* page gone: its name decides */ }
+      const m = head.match(/<meta name="plan-source" content="([^"]*)">/);
+      return !m || m[1].replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>') === path.resolve(file);
+    } catch { return false; }
   });
 }
 
-const run = (cmd, args) => execFileSync(cmd, args, { encoding: 'utf8', timeout: 8000, stdio: ['ignore', 'pipe', 'ignore'], shell: process.platform === 'win32' });
+const started = Date.now();
+// Each call gets what is left of the budget (5 s at most); none left: throws, and the hook stops.
+function run(cmd, args) {
+  const left = Math.min(CALL_MS, BUDGET_MS - (Date.now() - started));
+  if (left < 500) throw new Error('out of time');
+  return execFileSync(cmd, args, { encoding: 'utf8', timeout: left, stdio: ['ignore', 'pipe', 'ignore'], shell: process.platform === 'win32' });
+}
 
-// Rebuild into the folder the tab already reads from, then load the new page into that tab.
+// Rebuild into the folder the tab already reads from, then load the new page into that tab, only if the tab
+// still shows the page it showed when listed (`--expect-url`: the user may have moved it meanwhile).
 function refresh(file) {
   const list = JSON.parse(run(ORCA, ['tab', 'list', '--worktree', 'all', '--json']));
   const tabs = tabsFor(((list || {}).result || {}).tabs, file);
   for (const t of tabs) {
-    const dir = path.dirname(decodeURIComponent(new URL(t.url).pathname).replace(/^\/([A-Za-z]:)/, '$1'));
-    const page = run(process.execPath, [VIEW, 'plan', file, '--out-dir', dir]).split(/\r?\n/)[1];
-    if (!page || page === t.url) continue;
-    const where = t.worktreeId ? ['--worktree', `id:${t.worktreeId}`] : [];
-    run(ORCA, ['goto', ...where, '--page', t.browserPageId, '--url', page]);
+    try {
+      const page = run(process.execPath, [VIEW, 'plan', file, '--out-dir', path.dirname(localPath(t.url))]).split(/\r?\n/)[1];
+      if (!page || page === t.url) continue;
+      const where = t.worktreeId ? ['--worktree', `id:${t.worktreeId}`] : [];
+      run(ORCA, ['goto', ...where, '--page', t.browserPageId, '--expect-url', t.url, '--url', page]);
+    } catch (e) {
+      if (e && e.message === 'out of time') throw e;
+      /* this tab failed: the next one still gets its page */
+    }
   }
   return tabs.length;
 }
