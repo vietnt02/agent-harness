@@ -39,8 +39,8 @@ next one starts from. An ordinary block starts at `stages/plan.md`; `stages/fram
 - **Small work** (the one definition; repo code, not text an agent loads; a rename or changed existing
   value, an existing field carried through, a find & replace; no new logic branch or computation; no
   money, access, private data or send): Claude does it reading only `stages/plan.md`, `stages/ship.md`.
-  Plan from `templates/plan.md`: every heading stays, one it does not use holds `skip: việc nhỏ` on its
-  line, Done when is always filled; Hợp đồng đầu ra lists each reader (repos, BI, Base). No worker and no
+  Plan from `templates/plan.md`: every block stays, one it does not use holds `skip: việc nhỏ`,
+  `Rủi ro và cách chặn:` always filled; `Hợp đồng đầu ra:` lists each reader (repos, BI, Base). No worker and no
   reviewer, also when it touches data others read: instead, before merge, branch and main code run on real
   data in a state copy (`ntv-test` § 2), outputs compared, plus CI.
 - A question or read-only work opens no plan: answer it; recommending a design or a fix in the answer

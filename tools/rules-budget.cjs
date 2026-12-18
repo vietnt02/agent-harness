@@ -16,11 +16,11 @@ const path = require('path');
 
 const BUDGETS = {
   'CLAUDE.md': 8615,
-  'rules/agent-harness/communication-style.md': 1705,
+  'rules/agent-harness/communication-style.md': 1818,
   'rules/agent-harness/purpose-and-numbers.md': 1715,
 };
 const NEW_FILE_CHARS = 2000;
-const TOTAL_CHARS = 12030;
+const TOTAL_CHARS = 12137;
 const RULES_DIR = 'rules/agent-harness';
 
 // "<path> n/budget" for each rule file of `claudeDir` (a checkout's `core/`) over its budget, and
@@ -44,15 +44,15 @@ const SKILL_BUDGETS = {
   'SKILL.md': 4700,
   'stages/frame.md': 1510,
   'stages/design.md': 1410,
-  'stages/plan.md': 11460,
+  'stages/plan.md': 12354,
   'stages/build.md': 12730,
   'stages/review.md': 4675,
   'stages/ship.md': 2530,
-  'stages/report.md': 1470,
+  'stages/report.md': 1482,
   'modes/unattended.md': 850,
-  'lessons.md': 3570,
+  'lessons.md': 3577,
   'method.md': 5310,
-  'templates/plan.md': 1100,
+  'templates/plan.md': 2050,
   'templates/spec.md': 2810,
   'templates/review-brief.md': 1100,
   'templates/report.md': 860,

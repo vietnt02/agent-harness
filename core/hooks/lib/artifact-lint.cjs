@@ -11,6 +11,12 @@ const fs = require('fs');
 const PLAN_HEADINGS = ['Goal', 'Hợp đồng đầu ra', 'Business impact', 'Method', 'Actions', 'Files and repos', 'Done when',
   'Test strategy', 'Prerequisites', 'Không làm', 'Open questions'];
 const PLAN_FIELDS = ['Vấn đề', 'Playbook', 'Nguyên tắc'];
+// The three-part layout (templates/plan.md): numbered parts, each holding `<Label>:` blocks. A plan is in it
+// when a level-2 heading opens with a number; older plans keep the headings above, and every reader takes both.
+const STAGED_PARTS = ['1. Làm gì', '2. Được mất và cách kiểm', '3. Cần bạn quyết'];
+const STAGED_BLOCKS = { 'Trước và sau': ['trước:', 'sau:'], 'Việc sẽ làm': [], 'Không làm': [],
+  'Rủi ro và cách chặn': ['chặn bằng:', 'tầng:', 'ai kiểm:'], 'Cần sẵn': ['kiểm:', '→', 'sẵn:'], 'Kỹ thuật': [] };
+const STAGED_FIELDS = ['Chi phí', 'Đường lui', 'Hợp đồng đầu ra', 'Giả định', 'Thiết kế', 'Playbook', 'Nguyên tắc'];
 const SPEC_FIELDS = ['Lệnh test của repo', 'Docs của repo phải đọc', 'Mâu thuẫn'];
 
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -42,6 +48,29 @@ function fieldValue(text, label) {
   return block.join('\n');
 }
 
+const isStaged = (body) => /^##[ \t]+\d+\.[ \t]/m.test(String(body || ''));
+
+// The lines of a `<Label>:` block of the three-part layout: from the line holding only the label to the next
+// such line or `## ` heading, or ''.
+function planBlock(body, label) {
+  const lines = String(body || '').split('\n');
+  const start = lines.findIndex((l) => new RegExp(`^[ \\t]*${esc(label)}:[ \\t]*$`).test(l));
+  if (start < 0) return '';
+  const end = lines.findIndex((l, i) => i > start && (/^##[ \t]+/.test(l) || /^\p{Lu}[\p{L} ]{1,30}:[ \t]*$/u.test(l)));
+  return lines.slice(start + 1, end < 0 ? lines.length : end).join('\n');
+}
+
+// The steps of a plan (`## Actions`, or the `Việc sẽ làm:` block), its checks (`## Done when`, or
+// `Rủi ro và cách chặn:`, which also is its test strategy) and the text naming its directories
+// (`## Files and repos`, or the `Thư mục:` lines): one reading for every hook.
+function planSteps(text) { const b = bodyOf(text); return isStaged(b) ? planBlock(b, 'Việc sẽ làm') : sectionBody(b, 'Actions'); }
+function planChecks(text) { const b = bodyOf(text); return isStaged(b) ? planBlock(b, 'Rủi ro và cách chặn') : sectionBody(b, 'Done when'); }
+function planTests(text) { const b = bodyOf(text); return isStaged(b) ? planBlock(b, 'Rủi ro và cách chặn') : sectionBody(b, 'Test strategy'); }
+function planDirsText(text) {
+  const b = bodyOf(text);
+  return isStaged(b) ? b.split('\n').filter((l) => /^[ \t]*(?:[-*][ \t]+)?Thư mục:/.test(l)).join('\n') : sectionBody(b, 'Files and repos');
+}
+
 // Lines inside a level-2 heading (`## <heading>`) up to the next `## ` heading, or ''.
 function sectionBody(body, heading) {
   const lines = body.split('\n');
@@ -66,13 +95,14 @@ const DONE_MARK = /→\s*(?:đạt|bạn ok)\s*:/;
 
 // The Done when items of a plan with no result yet (`→ đạt:` evidence, or `→ bạn ok:` the user's words).
 function doneGap(text) {
-  return items(sectionBody(bodyOf(text), 'Done when')).filter((it) => !DONE_MARK.test(it))
+  return items(planChecks(text)).filter((it) => !DONE_MARK.test(it))
     .map((it) => it.replace(/^[-*][ \t]+/, '').split('\n')[0].slice(0, 80));
 }
 
 // What a plan lacks: `## <heading>` for each missing heading, `<label>:` for each empty field.
 function lintPlan(text) {
   const body = bodyOf(text);
+  if (isStaged(body)) return lintStaged(body);
   const have = new Set([...body.matchAll(/^##[ \t]+(.+?)[ \t]*$/gm)].map((m) => m[1]));
   const missing = PLAN_HEADINGS.filter((h) => !have.has(h)).map((h) => `## ${h}`);
   for (const f of PLAN_FIELDS) if (!fieldValue(body, f)) missing.push(`${f}:`);
@@ -86,6 +116,22 @@ function lintPlan(text) {
     const bad = items(sectionBody(body, heading)).filter((it) => fields.some((x) => !it.includes(x)));
     if (bad.length) missing.push(`${fields.join(' ')} on ${bad.length} ${heading} line(s)`);
   }
+  return missing;
+}
+
+// What a three-part plan lacks: each part, each block, each field, and the labels each block's lines carry.
+function lintStaged(body) {
+  const have = new Set([...body.matchAll(/^##[ \t]+(.+?)[ \t]*$/gm)].map((m) => m[1]));
+  const missing = STAGED_PARTS.filter((h) => !have.has(h)).map((h) => `## ${h}`);
+  for (const [label, fields] of Object.entries(STAGED_BLOCKS)) {
+    const block = planBlock(body, label);
+    if (!new RegExp(`^[ \\t]*${esc(label)}:[ \\t]*$`, 'm').test(body)) { missing.push(`${label}:`); continue; }
+    const bad = items(block.replace(/^(\d+)[.)][ \t]+/gm, '- ')).filter((it) => fields.some((x) => !it.includes(x)));
+    if (fields.length && bad.length) missing.push(`${fields.join(' ')} on ${bad.length} ${label} line(s)`);
+  }
+  for (const f of STAGED_FIELDS) if (!fieldValue(body, f)) missing.push(`${f}:`);
+  const output = fieldValue(body, 'Hợp đồng đầu ra') || '';
+  if (output && !/không đổi hợp đồng/i.test(output) && !fieldValue(body, 'Phạm vi dòng')) missing.push('Phạm vi dòng:');
   return missing;
 }
 
@@ -147,4 +193,5 @@ function unreadMethod(names, transcriptPath) {
   return names.filter((n) => !opened(n));
 }
 
-module.exports = { doneGap, PLAN_HEADINGS, PLAN_FIELDS, SPEC_FIELDS, fieldValue, lintPlan, lintSpec, methodNames, knownMethodNames, unreadMethod };
+module.exports = { doneGap, PLAN_HEADINGS, PLAN_FIELDS, STAGED_PARTS, SPEC_FIELDS, fieldValue, lintPlan, lintSpec, methodNames, knownMethodNames,
+  unreadMethod, isStaged, planBlock, planSteps, planChecks, planTests, planDirsText };

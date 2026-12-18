@@ -47,6 +47,7 @@ const os = require('os');
 const path = require('path');
 const { isApproval, isQuestion, promptText, dispatchedWorker } = require('./lib/user-intent.cjs');
 const { approvedPlan, approvedPlans } = require('./lib/approved-plan.cjs');
+const { planSteps } = require('./lib/artifact-lint.cjs');
 const { commands, program, innerScript, assignments, scriptsRun } = require('./lib/shell-words.cjs');
 
 const TAIL_BYTES = 1024 * 1024;
@@ -507,12 +508,12 @@ function forcePush(command, depth = 0) {
   return null;
 }
 
-// True when a line under the plan's `## Actions` carries the label `force push: <branch>[, <branch>]`
+// True when a line among the plan's steps (`## Actions`, or the `Việc sẽ làm:` block) carries the label `force push: <branch>[, <branch>]`
 // naming every branch the command rewrites. A fixed label, never prose: a plan that only talks about
 // force pushes, or names a branch in passing, approves none.
 function planNamesForce(planText, branches = []) {
   if (!branches.length) return false;
-  const actions = (String(planText).replace(/\r\n/g, '\n').match(/^## Actions[ \t]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m) || ['', ''])[1];
+  const actions = planSteps(String(planText).replace(/\r\n/g, '\n'));
   return actions.split('\n').some((l) => {
     const m = l.match(/\bforce push:\s*(.+)$/i);
     if (!m) return false;

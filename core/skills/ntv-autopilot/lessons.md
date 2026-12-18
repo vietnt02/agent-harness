@@ -18,9 +18,9 @@ cùng `stages/build.md` trước manifest hay spec đầu tiên của phiên.
   nghĩ tới → coordinator tự thiết kế; việc khó đảo ngược thì có thêm một thiết kế độc lập để so
   (`stages/build.md` § 1).
 - **Vá đúng triệu chứng mà issue nêu, trong code đã bị vá nối nhau, thì mỗi vòng review lộ một lỗ cùng
-  lớp**: tiêu chí "khó đảo ngược" không bắt được việc đúng phạm vi mà sai tầng → plan ghi `Vấn đề:` viết
-  lại không theo khung issue, đọc `git log` các file sẽ chạm, kiểm giả định của bản sửa
-  (`stages/plan.md` bước 3, Method); vòng sửa thứ hai thì spec có `Giả định:` (`stages/build.md` § 1).
+  lớp**: tiêu chí "khó đảo ngược" không bắt được việc đúng phạm vi mà sai tầng → plan ghi `Trước và sau:`
+  theo lời user, không theo khung issue, đọc `git log` các file sẽ chạm, kiểm `Giả định:` của bản sửa
+  (`stages/plan.md` bước 3); vòng sửa thứ hai thì spec có `Giả định:` (`stages/build.md` § 1).
 - **Reviewer nhận lập luận hay báo cáo của tác giả thì đi theo lập luận đó** → review độc lập: context
   mới, chỉ nhận sản phẩm, Nghiệm thu và câu hỏi cố định, brief không gợi kết luận (`stages/review.md`).
 - **Mỗi lượt spawn tốn nạp lại cả harness, và một reviewer dùng lại dễ xác nhận chính finding của nó** →

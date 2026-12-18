@@ -21,6 +21,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { execFileSync } = require('child_process');
+const { planDirsText } = require('./lib/artifact-lint.cjs');
 
 const PLANS_DIR = path.join(os.homedir(), '.claude', 'plans');
 // Beside the plans, not in the temp dir: a session resumes across a reboot, which empties $TMPDIR on macOS.
@@ -69,10 +70,11 @@ function closedPlans(id, root = PLANS_DIR, markDir = MARK_DIR) {
   return plans;
 }
 
-// The directories a plan names: its `cwd:` and every absolute path in `## Files and repos`.
+// The directories a plan names: its `cwd:` and every absolute path in `## Files and repos` (in the
+// three-part layout, its `Thư mục:` lines).
 function planDirs(text) {
   const dirs = [field(frontOf(text), 'cwd').replace(/^~(?=[\\/])/, os.homedir())];
-  const section = (String(text).replace(/\r\n/g, '\n').match(/^## Files and repos[ \t]*\n([\s\S]*?)(?=^## |\s*$(?![\s\S]))/m) || ['', ''])[1];
+  const section = planDirsText(String(text).replace(/\r\n/g, '\n'));
   for (const m of section.matchAll(/`([^`]+)`/g)) {
     const p = m[1].replace(/^~(?=[\\/])/, os.homedir());
     if (/^(?:[A-Za-z]:[\\/]|\/)/.test(p)) dirs.push(p);
