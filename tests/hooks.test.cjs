@@ -670,6 +670,20 @@ test('worker-start-receipt: only a dispatch the command runs is read back', () =
   assert.equal(receipt.dispatches(`git commit -m "docs: \\\`orca orchestration ${ws}\\\`"`), false);
 });
 
+test('worker-start-receipt: selector_not_found names the wait for a worktree just made and the flags only new-* takes', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wsr-sel-'));
+  try {
+    const r = spawnSync(process.execPath, [path.join(HOOKS_DIR, 'worker-start-receipt.cjs')], {
+      input: JSON.stringify({ hook_event_name: 'PostToolUseFailure', tool_name: 'Bash', session_id: 'wsr-sel',
+        tool_input: { command: 'orca orchestration worker-start --spec-file s.md --worktree path:/w/new --agent antigravity' },
+        error: 'Error: selector_not_found: No workspace matches --worktree path:/w/new' }),
+      encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home, PATH: '' } });
+    assert.match(r.stdout, /vừa `git worktree add`/);
+    assert.match(r.stdout, /orca worktree ps --json/);
+    assert.match(r.stdout, /`--name`, `--repo`, `--base-branch`, `--display-name`, `--comment`, `--setup` chỉ đi với `--worktree new-child\|new-top-level`/);
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});
+
 test('worker-start-receipt: a text receipt gives its dispatch; selector_not_found is named', () => {
   const { receipts } = require('../core/hooks/worker-start-receipt.cjs');
   const out = '== /tmp/w1.out\nWorker ctx_1ad8a46f5dff [ready] for task_566d5e54e91a\n== /tmp/w2.out\n' +
@@ -750,6 +764,27 @@ test('worker-start-receipt: a send to a running worker says the receipt is only 
   assert.deepEqual(receipt.sendLines(send, next, (d) => orig[d], () => { throw new Error('x'); }), [], 'worker-list unreadable: silent');
 });
 
+
+test('secret-file-guard: a print sent into a regular file prints nothing; a print to the terminal, stderr or tee still blocks', () => {
+  const guard = require('../core/hooks/secret-file-guard.cjs');
+  const E = '.e' + 'nv';
+  const checker = guard.loadChecker();
+  const run = (x) => guard.decide({ tool_name: 'Bash', tool_input: { command: x }, transcript_path: '/t' }, { checker, userTexts: () => [] });
+  for (const c of [
+    `grep -E "^(A|B)=" ${E} > out.txt`,
+    `grep K ${E} >> "$R/.dev.vars"`,
+    `rm -rf x; mkdir x; grep -E "^(A)=" "$W/../../a/${E}" > "$R/.dev.vars"; ls "$R"; cat "$R/f.ts"`,
+    `grep K ${E} 1>/tmp/x`,
+  ]) assert.equal(run(c), '', c);
+  for (const c of [
+    `grep K ${E}`,
+    `cat ${E} | tee out`,
+    `grep K ${E} > /dev/stdout`,
+    `grep K ${E} >&2`,
+    `grep K ${E} 2>/tmp/err`,
+    `grep K ${E} > /dev/tty`,
+  ]) assert.match(run(c), /would print a secret file/, c);
+});
 
 test('secret-file-guard: closed blocklist blocks printing secret files or loaded vars and passes other uses', () => {
   const guard = require('../core/hooks/secret-file-guard.cjs');
@@ -970,6 +1005,58 @@ test('main-checkout-guard: a repo in the session scratchpad is a fixture, made o
   } finally {
     fs.rmSync(base, { recursive: true, force: true });
   }
+});
+
+test('main-checkout-guard: a repo in the Orca chat scratch dir (ORCA_CHAT_SCRATCH_DIR) is a fixture; a sibling chat dir is not', () => {
+  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'orca-chat-'));
+  const chat = path.join(root, 'chat-scratch', 'abc');
+  const other = path.join(root, 'chat-scratch', 'abcd');
+  const before = process.env.ORCA_CHAT_SCRATCH_DIR;
+  try {
+    for (const d of [path.join(chat, 'snap'), path.join(other, 'snap')]) {
+      execFileSync('git', ['init', '-q', d]);
+      execFileSync('git', ['-C', d, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'x', '--allow-empty']);
+    }
+    process.env.ORCA_CHAT_SCRATCH_DIR = chat;
+    const writes = (command) => mainCheckoutGuard.writesMainCheckout(command, root);
+    assert.equal(writes(`cd "${path.join(chat, 'snap')}" && git checkout -q -- .`), false, 'a repo the chat session made');
+    assert.equal(writes(`cd "${path.join(other, 'snap')}" && git checkout -q -- .`), true, 'another chat dir sharing the prefix');
+    delete process.env.ORCA_CHAT_SCRATCH_DIR;
+    assert.equal(writes(`cd "${path.join(chat, 'snap')}" && git checkout -q -- .`), true, 'no Orca chat: gated as before');
+  } finally {
+    if (before === undefined) delete process.env.ORCA_CHAT_SCRATCH_DIR; else process.env.ORCA_CHAT_SCRATCH_DIR = before;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('Orca chat scratch dir: reached through a symlink it is still the scratch dir (main-checkout-guard); a change there gets no plan nudge (rules-budget)', () => {
+  // Outside the temp dir, which noPlanNudge skips on its own.
+  const root = fs.mkdtempSync(path.join(__dirname, '.tmp-orca-link-'));
+  const real = path.join(root, 'real', 'chat');
+  const link = path.join(root, 'link');
+  try {
+    fs.mkdirSync(real, { recursive: true });
+    fs.symlinkSync(path.join(root, 'real'), link);
+    const viaLink = path.join(link, 'chat');
+    const r = spawnSync(process.execPath, ['-e', `
+      const g = require(${JSON.stringify(path.join(HOOKS_DIR, 'main-checkout-guard.cjs'))});
+      const rb = require(${JSON.stringify(path.join(HOOKS_DIR, 'rules-budget.cjs'))});
+      const repo = process.argv[1];
+      require('child_process').execFileSync('git', ['init', '-q', repo]);
+      const f = require('path').join(repo, 'a.txt');
+      require('fs').writeFileSync(f, 'x');
+      console.log(JSON.stringify({ scratch: g.inScratchpad(repo), nudge: rb.noPlanNudge(f, 'orca-link-sess', '', '') }));
+    `, path.join(real, 'snap')], { encoding: 'utf8', env: { ...process.env, HOME: root, USERPROFILE: root, ORCA_CHAT_SCRATCH_DIR: viaLink } });
+    assert.equal(r.status, 0, r.stderr);
+    const out = JSON.parse(r.stdout.trim().split('\n').pop());
+    assert.equal(out.scratch, true, 'the real path of a repo under a linked scratch dir');
+    assert.equal(out.nudge, null, 'no plan nudge for a file in the scratch dir');
+    const bare = spawnSync(process.execPath, ['-e', `
+      const rb = require(${JSON.stringify(path.join(HOOKS_DIR, 'rules-budget.cjs'))});
+      console.log(JSON.stringify(rb.noPlanNudge(require('path').join(process.argv[1], 'a.txt'), 'orca-link-sess-2', '', '')));
+    `, path.join(real, 'snap')], { encoding: 'utf8', env: { ...process.env, HOME: root, USERPROFILE: root, ORCA_CHAT_SCRATCH_DIR: '' } });
+    assert.notEqual(JSON.parse(bare.stdout.trim().split('\n').pop()), null, 'the same file outside an Orca chat is nudged');
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
 test('main-checkout-guard: a dir mkdir makes, an absolute -C after an unknown cd, and Windows paths are judged where they lead', () => {
@@ -2336,6 +2423,56 @@ test('session-end: once every plan of the session is done, the turn is sent back
     assert.match(again.stderr, /\/p\/claude\.jsonl/);
     plan('c.md', 'done');
     assert.equal(stop({ stop_hook_active: true }).status, 0, 'a turn already sent back passes');
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});
+
+test('session-end: a turn that summed up the kaizen after its plans went done is not told again; dirty repos still are', () => {
+  const se = require('../core/hooks/session-end.cjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'se-sum-'));
+  const a = (content) => JSON.stringify({ type: 'assistant', message: { content } });
+  const tool = (name, input) => ({ type: 'tool_use', name, input });
+  const done = tool('Bash', { command: "sed -i 's/^status: approved$/status: done/' /h/.claude/plans/w/p.md" });
+  const t = (...lines) => { const f = path.join(dir, `${Math.random()}.jsonl`); fs.writeFileSync(f, lines.join('\n') + '\n'); return f; };
+  try {
+    assert.equal(se.summedUp(t(a([done]), a([tool('Write', { file_path: '/Users/u/Desktop/kaizen-261218-x.md', content: 'x' })])), ['p.md']), true, 'a kaizen file written after done');
+    assert.equal(se.summedUp(t(a([done]), a([tool('Skill', { skill: 'ntv-kaizen' })])), ['p.md']), true, 'the kaizen skill loaded after done');
+    assert.equal(se.summedUp(t(a([tool('Skill', { skill: 'ntv-kaizen' })]), a([done])), ['p.md']), false, 'loaded before the plan closed');
+    assert.equal(se.summedUp(t(a([done])), ['p.md']), false, 'nothing summed up');
+    assert.equal(se.summedUp(path.join(dir, 'missing.jsonl'), ['p.md']), false, 'unreadable: told as before');
+    assert.equal(se.summedUp(t(a([done]), a([tool('Read', { file_path: '/Users/u/.gemini/config/skills/ntv-kaizen/SKILL.md' })])), ['p.md']), true, 'Agy loads the skill by reading it');
+    assert.equal(se.summedUp(t(a([done]), a([tool('Skill', { skill: 'ntv-kaizen' })]), a([done])), ['p.md']), false, 'a plan closed again after the summary: told again');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('session-end Stop: a summed-up turn passes when its repos are clean and names only the dirty repos otherwise; the Claude-shaped transcript is read', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'se-cli-'));
+  const tmp = path.join(home, 'tmp');
+  fs.mkdirSync(tmp);
+  const plans = path.join(home, '.claude', 'plans', 'slug');
+  fs.mkdirSync(plans, { recursive: true });
+  const repo = path.join(home, 'repo');
+  execFileSync('git', ['init', '-q', repo]);
+  const a = (content) => JSON.stringify({ type: 'assistant', message: { content } });
+  const claudeT = path.join(home, 'claude.jsonl');
+  const agyT = path.join(home, 'agy.jsonl');
+  fs.writeFileSync(agyT, JSON.stringify({ type: 'PLANNER_RESPONSE', tool_calls: [] }) + '\n');
+  try {
+    for (const [n, dirty] of [[1, false], [2, true]]) {
+      const sid = `secli-${n}-${process.pid}`;
+      fs.writeFileSync(path.join(plans, `p${n}.md`), `---\nstatus: done\nsession: ${sid}\ncwd: ${repo}\n---\n\n# x\n`);
+      fs.writeFileSync(claudeT, [a([{ type: 'tool_use', name: 'Bash', input: { command: `sed -i 's/approved/done/' p${n}.md # status: done` } }]),
+        a([{ type: 'tool_use', name: 'Write', input: { file_path: '/Users/u/Desktop/kaizen-261218-x.md', content: 'x' } }])].join('\n') + '\n');
+      if (dirty) fs.writeFileSync(path.join(repo, 'left.txt'), 'x');
+      const r = spawnSync(process.execPath, [path.join(HOOKS_DIR, 'session-end.cjs')], {
+        input: JSON.stringify({ hook_event_name: 'Stop', session_id: sid, cwd: repo, transcript_path: claudeT, source_transcript_path: agyT }),
+        encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home, TMPDIR: tmp, TEMP: tmp, TMP: tmp } });
+      if (!dirty) assert.equal(r.status, 0, r.stderr);
+      else {
+        assert.equal(r.status, 2);
+        assert.match(r.stderr, /left\.txt/);
+        assert.doesNotMatch(r.stderr, /sum up this session's kaizen/);
+      }
+    }
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
 

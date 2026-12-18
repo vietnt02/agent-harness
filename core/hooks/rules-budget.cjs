@@ -89,8 +89,14 @@ function planProblem(file, after, transcript, sessionId) {
 // of a turn naming it, shown after the plan was last written (an ask box is no gate). With no quote:
 // that gate was answered. Unreadable: true (fail-open).
 function gateAnswered(transcript, planBase, quote) {
+  return gateAnswer(transcript, planBase, quote).answered;
+}
+
+// gateAnswered, with the time of the answer that counts (`at`, ms; null when unknown).
+function gateAnswer(transcript, planBase, quote) {
   let text;
-  try { text = fs.readFileSync(transcript, 'utf8'); } catch { return true; }
+  try { text = fs.readFileSync(transcript, 'utf8'); } catch { return { answered: true, at: null }; }
+  let at = null;
   const norm = (x) => String(x).replace(/\s+/g, ' ').trim().toLowerCase();
   const q = quote ? norm(quote) : '';
   // The gate is the closing text of a turn that names the plan (stages/plan.md step 5), shown after the
@@ -121,6 +127,25 @@ function gateAnswered(transcript, planBase, quote) {
     const end = lines.findIndex((l, i) => i > at && l.trim() === tag);
     return lines.slice(at, end < 0 ? lines.length : end + 1).join('\n');
   };
+  // Bookkeeping on a plan already approved spends no answer: the `approved:` line (its time fixed), a
+  // `→ đạt:`/`→ bạn ok:` mark on Done when (stages/plan.md step 3), or a turn writing `approved_followup:`
+  // for actions the user approved by name (stages/report.md). An Edit counts when every line it changes is
+  // one of those; a shell write when its plan part writes one of them and no `status: draft`.
+  const BOOK = /^\s*approved(?:_followup)?:|→ (?:đạt|bạn ok):/;
+  const bookkeeping = (input) => {
+    const pairs = [[input.old_string, input.new_string], ...(input.edits || []).map((e) => [e && e.old_string, e && e.new_string])]
+      .filter(([o, n]) => typeof o === 'string' && typeof n === 'string');
+    if (pairs.length) {
+      return pairs.every(([o, n]) => {
+        const ol = o.split('\n'), nl = n.split('\n');
+        const added = nl.filter((l) => !ol.includes(l));
+        const gone = ol.filter((l) => !nl.includes(l));
+        return added.every((l) => BOOK.test(l)) && gone.every((l) => BOOK.test(l) || added.some((x) => x.startsWith(l)));
+      });
+    }
+    const part = planPart(input.command);
+    return typeof part === 'string' && !/status:\s*draft/.test(part) && part.split('\n').some((l) => BOOK.test(l) || /approved(?:_followup)?:/.test(l));
+  };
   const writesPlan = (b) => {
     if (b?.type !== 'tool_use') return false;
     const input = b.input || {};
@@ -132,13 +157,15 @@ function gateAnswered(transcript, planBase, quote) {
     try { rec = JSON.parse(line); } catch { continue; }
     const content = rec?.message?.content;
     if (rec?.type === 'assistant') {
-      for (const b of Array.isArray(content) ? content : []) {
+      const blocks = Array.isArray(content) ? content : [];
+      const followup = blocks.some((b) => writesPlan(b) && /approved_followup:/.test(JSON.stringify(b.input || {})));
+      for (const b of blocks) {
         if (b?.type === 'text') { closing = String(b.text || ''); continue; }
         if (b?.type !== 'tool_use') continue;
         closing = '';
         if (writesPlan(b)) {
           gate = false;
-          if (!setsApproved(b.input || {})) answered = false;
+          if (!setsApproved(b.input || {}) && !followup && !(answered && bookkeeping(b.input || {}))) answered = false;
         }
       }
       continue;
@@ -149,9 +176,18 @@ function gateAnswered(transcript, planBase, quote) {
     if (!typed.trim()) continue;
     if (closing) gate = closing.includes(planBase);
     closing = '';
-    if (gate && (!q || norm(typed).includes(q))) answered = true;
+    if (gate && (!q || norm(typed).includes(q))) { answered = true; at = Date.parse(rec.timestamp || '') || null; }
   }
-  return answered;
+  return { answered, at: answered ? at : null };
+}
+
+// Minutes between the `approved:` line's time (`yyyy-mm-dd HH:MM UTC+7`) and the answer, or null.
+const APPROVED_SKEW_MIN = 10;
+function approvalSkew(after, at) {
+  const m = /^approved:.*?(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}) UTC\+7/m.exec(String(after));
+  if (!m || !at) return null;
+  const written = Date.parse(`${m[1]}T${m[2]}:00+07:00`);
+  return Number.isNaN(written) ? null : Math.round((written - at) / 60000);
 }
 
 const isDone = (text) => /^status:\s*done\s*$/m.test(String(text || '').split(/\n---\s*\n/)[0]);
@@ -176,7 +212,14 @@ function approvalProblem(file, before, after, transcript, sessionId) {
   const quote = (/^approved:\s*"([^"]*)"/m.exec(after) || [])[1];
   const mark = (/^approved:.*$/m.exec(after) || ['(no approved line)'])[0];
   if (sessionId && !firstTold(sessionId, `approve:${path.resolve(file)}`, mark)) return null;
-  if (gateAnswered(transcript, path.basename(file), quote)) return null;
+  const answer = gateAnswer(transcript, path.basename(file), quote);
+  if (answer.answered) {
+    const skew = approvalSkew(after, answer.at);
+    if (skew === null || Math.abs(skew) <= APPROVED_SKEW_MIN) return null;
+    const real = new Date(answer.at + 7 * 3600000).toISOString().replace('T', ' ').slice(0, 16);
+    return `plan ${path.basename(file)}: the time on its approved: line is ${Math.abs(skew)} min off the user's answer ` +
+      `(${real} UTC+7). Write that time. Git Bash on Windows ignores TZ=Asia/Ho_Chi_Minh and prints UTC: use TZ=UTC-7 date.`;
+  }
   return `plan ${path.basename(file)} is set to status: approved, but no gate naming it (the closing text of a turn) ` +
     (quote ? `was answered with "${quote}" ` : 'was answered ') +
     'after the plan was last written. Only the user\'s answer to its final gate approves it (ntv-autopilot stages/plan.md § Approve; ' +
@@ -236,8 +279,9 @@ function alreadyTold(sessionId, key) {
 // for a subagent or an Orca worker: they follow their brief or spec, and ntv-autopilot is not theirs.
 function noPlanNudge(file, sessionId, transcript, agentId) {
   if (!sessionId || agentId || isPlan(file) || alreadyTold(sessionId, '<no plan>')) return null;
-  const skip = [CLAUDE_DIR, process.env.CLAUDE_CONFIG_DIR, os.tmpdir()].filter(Boolean);
-  if (skip.some((d) => inside(file, path.resolve(d))) || !inWorkTree(file)) return null;
+  const skip = [CLAUDE_DIR, process.env.CLAUDE_CONFIG_DIR, os.tmpdir(), process.env.ORCA_CHAT_SCRATCH_DIR].filter(Boolean);
+  const real = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
+  if (skip.some((d) => inside(file, path.resolve(d)) || inside(real(file), real(d))) || !inWorkTree(file)) return null;
   if ((transcript && dispatchedWorker(transcript)) || sessionHasPlan(sessionId)) return null;
   if (!firstTold(sessionId, '<no plan>', 'once')) return null;
   return 'this is a change to a repo and no plan names this session (CLAUDE.md § Mutation gate: a change lives under a plan ' +

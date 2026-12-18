@@ -10,7 +10,7 @@
  *   `grep`/`egrep`/`fgrep`/`rg`/`select-string`/`sls` that print matching lines (`grep -o` of key
  *   names only, `^[A-Z_][A-Z0-9_]*=`, passes), `cut`,
  *   `awk`/`gawk`, `sed` without `-i`/`--in-place`, `<`/`<>` into one of those printing commands,
- *   `base64`, `xxd`, `strings`.
+ *   `base64`, `xxd`, `strings`; one whose stdout goes to a regular file or `/dev/null` prints nothing and passes.
  * - The `Read` and `Edit`/`MultiEdit` tools on a secret file (`Write` and `.pub` public keys pass).
  * - Loading a secret file (`source`, `.`) in the same command as shell trace (`set -x`, `set -v`,
  *   `set -o xtrace|verbose`) or a variable-printing command (`env` with no command to run,
@@ -124,9 +124,16 @@ function splitRedirects(words) {
   return { argv, stdinFiles };
 }
 
-// True when a simple command sends its stdout to null (`>/dev/null`, `1> /dev/null`, `&>/dev/null`): it prints nothing.
-const dropsStdout = (words) => words.some((w, k) => /^(1?>>?|&>>?)\/dev\/null$/.test(w) ||
-  (/^(1?>>?|&>>?)$/.test(w) && words[k + 1] === '/dev/null'));
+// True when a simple command sends its stdout away from the conversation (`>/dev/null`, `> out.txt`,
+// `1>> f`, `&> f`): it prints nothing. A target that is the terminal, stderr or a process (`/dev/stdout`,
+// `/dev/tty`, `>&2`, `>(cmd)`) still prints.
+const SHOWN = /^["']?(\/dev\/(stdout|stderr|tty|fd\/[12])["']?$|&|\()/;
+const dropsStdout = (words) => words.some((w, k) => {
+  const m = /^(?:1?>>?|&>>?)(.*)$/.exec(String(w));
+  if (!m) return false;
+  const target = m[1] !== '' ? m[1] : String(words[k + 1] ?? '');
+  return target !== '' && !SHOWN.test(target);
+});
 
 function grepFiles(args) {
   const pos = [];

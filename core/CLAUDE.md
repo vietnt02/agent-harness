@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Personal overlay: it beats every rule file the harness installs; my `rules/mine/*` and
+Personal overlay: it beats every rule file, a project's too; my `rules/mine/*` and
 `rules/agent-harness/*` decide wherever it is silent. Knowledge a repo never recorded
 (deploy, logs, DNS) goes into its own PR.
 

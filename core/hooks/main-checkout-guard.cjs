@@ -72,13 +72,18 @@ const absolute = (p) => path.isAbsolute(fromMsys(expandHome(unquote(p))));
 
 // True for a path inside a Claude Code session scratchpad (`<tmp>/claude-<uid>/<project>/<session>/
 // scratchpad`; on Windows `<tmp>/claude/<hash>/<session>/scratchpad`), made or not yet: a repo there is a
-// fixture of the session, never the user's checkout.
+// fixture of the session, never the user's checkout. A session in an Orca chat has its own scratch dir
+// (`ORCA_CHAT_SCRATCH_DIR`), which counts the same.
 const TMP_ROOTS = [...new Set(['/tmp', '/private/tmp', os.tmpdir()].flatMap((r) => {
   try { return [r, fs.realpathSync(r)]; } catch { return [r]; }
 }).map(toSlash))];
 const inScratchpad = (dir) => {
   const fold = (x) => (process.platform === 'win32' ? x.toLowerCase() : x);
   const d = fold(toSlash(dir));
+  const env = process.env.ORCA_CHAT_SCRATCH_DIR;
+  const chats = env ? [path.resolve(env), (() => { try { return fs.realpathSync(env); } catch { return ''; } })()]
+    .filter(Boolean).map((c) => fold(toSlash(c)).replace(/\/+$/, '')) : [];
+  if (chats.some((c) => d === c || d.startsWith(`${c}/`))) return true;
   return TMP_ROOTS.map(fold).some((r) => d.startsWith(`${r}/`) && /^\/claude(-\d+)?\/[^/]+\/[^/]+\/scratchpad(\/|$)/.test(d.slice(r.length)));
 };
 
