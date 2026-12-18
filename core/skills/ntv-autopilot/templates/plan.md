@@ -16,7 +16,7 @@ cwd: <path>
 
 ## 1. Làm gì
 Trước và sau:
-- <what the user does or sees> · trước: <today> · sau: <after this block>
+- <what a person (the user, a teammate, a reader of the data) does or sees> · trước: <today> · sau: <after this block>
 Việc sẽ làm:
 <lead-in naming the repo, branch, table or host of the steps below; one per group>
 1. <what, in the user's words> · tier: A | C — chốt làm | chốt không làm

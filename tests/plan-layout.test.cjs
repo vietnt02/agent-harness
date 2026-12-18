@@ -51,6 +51,9 @@ test('blocks: only the layout\'s labels open a block; a lead-in or sub-label lin
   assert.deepStrictEqual(lint.lintPlan(lead), []);
   assert.deepStrictEqual(lint.lintPlan(STAGED.replace('Không làm:\n- Merge PR (bạn: "chưa merge").', 'Không làm: không có')), [], 'a label with its text on the same line');
   assert.deepStrictEqual(lint.lintPlan(STAGED.replace('- Đọc plan · trước: file dài · sau: trang ba phần', '- skip: việc nhỏ')), [], 'a block a small task skips');
+  assert.deepStrictEqual(lint.lintPlan(STAGED.replace('Cần sẵn:\n- Orca chạy', 'Cần sẵn: Orca chạy')), [], 'a fielded line on the label line counts');
+  assert.deepStrictEqual(lint.lintPlan(STAGED.replace('Cần sẵn:\n- Orca chạy · kiểm: `orca status` → running · sẵn: có\n- Token VPS · kiểm: `ls ~/.ssh` → thiếu · sẵn: trước duyệt', 'Cần sẵn: skip: việc nhỏ')), [], 'skip on the label line');
+  assert.deepStrictEqual(lint.lintPlan(STAGED.replace('Cần sẵn:', '**Cần sẵn:**')), [], 'a bold label opens its block');
   assert.match(view.renderPlan(lead), /Trong repo chính:/, 'the page shows the lead-in as text');
 });
 
@@ -63,6 +66,10 @@ test('edge cases: empty blocks, a declined force push, folders written bold or a
   assert.deepStrictEqual(dirs(STAGED.replace('- Thư mục: `/tmp/demo-repo`', '- Thư mục:\n  - `/tmp/a`\n  - `/tmp/b`')), ['/tmp/a', '/tmp/b']);
   const fenced = STAGED.replace('   `core/scripts/view.cjs`', '   ```\n   Không làm:\n   ```');
   assert.match(lint.planSteps(fenced), /^2\. Ép đẩy/m, 'a label inside a code block does not end the steps');
+  assert.match(textOf(view.renderPlan(fenced)), /Bước tier C \(1\)/, 'the page keeps the step after the code block too');
+  assert.deepStrictEqual(dirs(STAGED.replace('- Thư mục: `/tmp/demo-repo`', '- **Thư mục**: `/tmp/a`')), ['/tmp/a']);
+  const indented = STAGED.replace('2. Ép đẩy nhánh thử `feat/x` · force push: feat/x · tier: C — chốt làm', '2. Ép đẩy nhánh thử · tier: C — chốt không làm\n   force push: feat/x');
+  assert.strictEqual(planNamesForce(indented, ['feat/x']), false, 'a declined step opens no force push on its indented lines');
 });
 
 const textOf = (html) => html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');

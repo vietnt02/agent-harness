@@ -19,7 +19,7 @@ const STAGED_BLOCKS = { 'Trước và sau': ['trước:', 'sau:'], 'Việc sẽ 
 const STAGED_FIELDS = ['Chi phí', 'Từ khi nào', 'Đường lui', 'Hợp đồng đầu ra', 'Giả định', 'Thiết kế', 'Thư mục', 'Playbook', 'Nguyên tắc'];
 // Only these labels open a block: any other "Words:" line (a lead-in such as "Trong repo X:") is block content.
 const BLOCK_LABELS = Object.keys(STAGED_BLOCKS);
-const blockStart = (label) => new RegExp(`^[ \\t]*${esc(label)}:[ \\t]*(.*)$`);
+const blockStart = (label) => new RegExp(`^[ \\t]*(?:\\*\\*)?${esc(label)}:(?:\\*\\*)?[ \\t]*(.*)$`);
 const anyBlockStart = (l) => BLOCK_LABELS.some((b) => blockStart(b).test(l));
 const SPEC_FIELDS = ['Lệnh test của repo', 'Docs của repo phải đọc', 'Mâu thuẫn'];
 
@@ -81,7 +81,7 @@ function planDirsText(text) {
   const out = [];
   let open = false;
   for (const l of b.split('\n')) {
-    if (/^[ \t]*(?:[-*][ \t]+)?(?:\*\*)?Thư mục:/.test(l)) { out.push(l); open = true; continue; }
+    if (/^[ \t]*(?:[-*][ \t]+)?(?:\*\*)?Thư mục(?::\*\*|\*\*:|:)/.test(l)) { out.push(l); open = true; continue; }
     if (open && /^[ \t]{2,}\S/.test(l)) { out.push(l); continue; }
     open = false;
   }
@@ -144,10 +144,14 @@ function lintStaged(body) {
     const block = planBlock(body, label);
     if (!body.split('\n').some((l) => blockStart(label).test(l))) { missing.push(`${label}:`); continue; }
     // A block a small task does not use holds `skip: <reason>`: no labels asked of it.
-    const bad = items(block.replace(/^(\d+)[.)][ \t]+/gm, '- ')).filter((it) => !/^[-*][ \t]+skip:/.test(it) && fields.some((x) => !it.includes(x)));
+    // Text on the label's own line counts as the block's first line.
+    const lines = block.split('\n');
+    if (lines[0] && !/^[ \t]*(?:[-*]|\d+[.)])[ \t]+/.test(lines[0]) && body.split('\n').some((l) => (blockStart(label).exec(l) || [])[1])) lines[0] = `- ${lines[0]}`;
+    const listedBlock = lines.join('\n');
+    const bad = items(listedBlock.replace(/^(\d+)[.)][ \t]+/gm, '- ')).filter((it) => !/^[-*][ \t]+skip:/.test(it) && fields.some((x) => !it.includes(x)));
     if (fields.length && bad.length) missing.push(`${fields.join(' ')} on ${bad.length} ${label} line(s)`);
     // A block that asks labels of its lines needs at least one line; the steps block, at least one step.
-    const listed = items(block.replace(/^(\d+)[.)][ \t]+/gm, '- '));
+    const listed = items((label === 'Việc sẽ làm' ? block : listedBlock).replace(/^(\d+)[.)][ \t]+/gm, '- '));
     if ((fields.length || label === 'Việc sẽ làm') && !listed.length) missing.push(`a line under ${label}:`);
   }
   for (const f of STAGED_FIELDS) if (!fieldValue(body, f)) missing.push(`${f}:`);

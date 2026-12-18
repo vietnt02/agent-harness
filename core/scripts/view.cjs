@@ -247,6 +247,7 @@ function parseQuestions(md) {
 
 // ---------- answers (pure: tested in Node, inlined into the page) ----------
 // state: { mode: 'questions'|'final', answers: [{ n, value, note }], other }
+const CLOSING = 'Chưa chạy: đây là câu trả lời, chưa phải lời duyệt.';
 function buildAnswer(state) {
   const other = String(state.other || '').trim();
   // One line per text: a line break typed in a box would start a clause the hooks read on its own.
@@ -259,6 +260,9 @@ function buildAnswer(state) {
   const lines = answers.map((a) => `${a.n}. ${[one(a.value), one(a.note)].filter(Boolean).join(', ') || '(chưa trả lời)'}`);
   const next = answers.reduce((m, a) => Math.max(m, Number(a.n) || 0), 0) + 1;
   if (other) lines.push(`${next}. Ý khác, chưa chạy: ${one(other)}`);
+  // Answers to a question round never run the plan: its last line says so, so no wording in a note or a
+  // blank question can read as approval to the hooks; the run waits for "chạy" at the final gate.
+  lines.push(CLOSING);
   return lines.join('\n');
 }
 
@@ -695,12 +699,15 @@ function renderPlan(text, opts = {}) {
 // every part shows in order. Inside a part a line `<Label>:` alone opens a sub-block (`Không làm:`).
 const STAGE = /^\d+\.\s+/;
 
-// Only the layout's block labels (artifact-lint BLOCK_LABELS) open a block, the same reading the hooks use; text
-// after a label on its line is the block's first line.
+// Only the layout's block labels (artifact-lint BLOCK_LABELS) open a block, the same reading the hooks use, never
+// inside a fenced code block; text after a label on its line is the block's first line.
 function subBlocks(md) {
   const out = [{ label: '', lines: [] }];
+  let fence = false;
   for (const l of norm(md).split('\n')) {
-    const m = l.match(/^[ \t]*([\p{L} ]{2,30}):[ \t]*(.*)$/u);
+    if (/^[ \t]*(```|~~~)/.test(l)) { fence = !fence; out[out.length - 1].lines.push(l); continue; }
+    if (fence) { out[out.length - 1].lines.push(l); continue; }
+    const m = l.match(/^[ \t]*(?:\*\*)?([\p{L} ]{2,30}):(?:\*\*)?[ \t]*(.*)$/u);
     if (m && BLOCK_LABELS.includes(m[1])) out.push({ label: m[1], lines: m[2].trim() ? [m[2].trim()] : [] });
     else out[out.length - 1].lines.push(l);
   }
@@ -993,7 +1000,7 @@ function filterScript() {
 }
 
 function gateScript() {
-  return `var buildAnswer=${buildAnswer.toString()};
+  return `var CLOSING=${JSON.stringify(CLOSING)};var buildAnswer=${buildAnswer.toString()};
 (function(){var g=document.getElementById('gate');if(!g)return;var mode=g.dataset.mode;var KEY='view-gate:'+document.title;
 function state(){return{mode:mode,other:document.getElementById('other').value,answers:[].map.call(g.querySelectorAll('.q[data-n]'),function(q){var on=q.querySelector('.opts button.on');return{n:q.dataset.n,value:on?on.dataset.v:'',note:q.querySelector('[data-note]').value}})}}
 function save(){try{var s={other:document.getElementById('other').value,q:[].map.call(g.querySelectorAll('.q[data-n]'),function(q){var on=q.querySelector('.opts button.on');return{i:on?[].indexOf.call(q.querySelectorAll('.opts button'),on):-1,note:q.querySelector('[data-note]').value}})};localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}}

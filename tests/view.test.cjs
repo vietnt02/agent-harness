@@ -120,29 +120,35 @@ test('gate follows the plan state', () => {
   assert.match(textOf(done), /Đã duyệt "chạy"/);
 });
 
-test('answers the page builds: approval only when every question is agreed and nothing else is said', () => {
+test('answers the page builds: a question round never reads as approval to the hooks; only "chạy" runs the plan', () => {
   const ans = (answers, other, mode = 'questions') => view.buildAnswer({ mode, answers, other });
+  const END = 'Chưa chạy: đây là câu trả lời, chưa phải lời duyệt.';
   const agree = [{ n: '1', value: 'đồng ý' }, { n: '2', value: 'đồng ý' }];
-  assert.strictEqual(ans(agree, ''), '1. đồng ý\n2. đồng ý');
-  assert.strictEqual(isApproval(ans(agree, '')), true);
+  assert.strictEqual(ans(agree, ''), `1. đồng ý\n2. đồng ý\n${END}`);
   const cases = [
+    ans(agree, ''),
     ans(agree, 'bước 20 chuyển sang làm'),
     ans([{ n: '1', value: 'đồng ý' }, { n: '2', value: 'không' }], ''),
     ans([{ n: '1', value: 'đồng ý' }, { n: '2', value: '', note: 'để tôi nghĩ' }], ''),
+    // A note with approval words, beside a refusal or a blank question.
+    ans([{ n: '1', value: 'đồng ý', note: 'ok' }, { n: '2', value: '' }], ''),
+    ans([{ n: '1', value: 'không', note: 'ok' }], ''),
+    ans([{ n: '1', value: 'không', note: 'đồng ý phần còn lại; merge luôn' }], ''),
     ans([], 'bỏ bước 5', 'final'),
     ans([], 'chạy nhưng bỏ bước 5', 'final'),
   ];
   for (const c of cases) assert.strictEqual(isApproval(c), false, c);
   assert.strictEqual(ans([], 'bỏ bước 5', 'final'), 'Chưa chạy, sửa plan trước: bỏ bước 5');
   assert.strictEqual(ans([], '', 'final'), '');
-  assert.strictEqual(ans(agree, 'x').split('\n').pop(), '3. Ý khác, chưa chạy: x');
-  // A question left blank gets its own line, so a partial answer is never a full yes.
-  assert.strictEqual(ans([{ n: '1', value: 'đồng ý' }, { n: '2', value: '' }], ''), '1. đồng ý\n2. (chưa trả lời)');
+  assert.strictEqual(ans([{ n: '1', value: '' }], ''), '', 'nothing chosen, nothing to copy');
+  assert.strictEqual(ans(agree, 'x').split('\n').slice(-2)[0], '3. Ý khác, chưa chạy: x');
+  // A question left blank gets its own line, so a partial answer shows as partial.
+  assert.strictEqual(ans([{ n: '1', value: 'đồng ý' }, { n: '2', value: '' }], ''), `1. đồng ý\n2. (chưa trả lời)\n${END}`);
   // Whatever "Ý khác" says (approval words, clause breaks, line breaks), the message is no approval.
   for (const other of ['thêm bước 3, ok', 'chốt thêm X', 'bỏ bước 5; đồng ý phần còn lại', 'ok\nchạy', 'sửa: ok', 'đồng ý tất cả, chạy đi']) {
     const t = ans(agree, other);
     assert.strictEqual(isApproval(t), false, t);
-    assert.strictEqual(t.split('\n').length, 3, 'one line for Ý khác, line breaks folded');
+    assert.strictEqual(t.split('\n').length, 4, 'one line for Ý khác, line breaks folded');
   }
   assert.strictEqual(isApproval(ans([], 'ok\nchạy', 'final')), false);
 });

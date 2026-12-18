@@ -514,8 +514,11 @@ function forcePush(command, depth = 0) {
 function planNamesForce(planText, branches = []) {
   if (!branches.length) return false;
   const actions = planSteps(String(planText).replace(/\r\n/g, '\n'));
+  // A step decided not done (`chốt không làm`) opens nothing, its indented lines included.
+  let declined = false;
   return actions.split('\n').some((l) => {
-    if (/chốt không làm/.test(l)) return false;
+    if (/^[ \t]*(?:\d+[.)]|[-*])[ \t]+/.test(l) && !/^[ \t]{2,}/.test(l)) declined = /chốt không làm/.test(l);
+    if (declined || /chốt không làm/.test(l)) return false;
     const m = l.match(/\bforce push:\s*(.+)$/i);
     if (!m) return false;
     const named = new Set(m[1].split(/[\s,]+/).map((w) => w.replace(/^[`'"(]+|[`'").;:]+$/g, '')).filter(Boolean));
