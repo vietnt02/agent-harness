@@ -680,7 +680,7 @@ test('worker-start-receipt: selector_not_found names the wait for a worktree jus
       encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home, PATH: '' } });
     assert.match(r.stdout, /vừa `git worktree add`/);
     assert.match(r.stdout, /orca worktree ps --json/);
-    assert.match(r.stdout, /`--display-name`, `--comment`, `--setup` chỉ đi với `--worktree new-child\|new-top-level`/);
+    assert.match(r.stdout, /`--name`, `--repo`, `--base-branch`, `--display-name`, `--comment`, `--setup` chỉ đi với `--worktree new-child\|new-top-level`/);
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
 
@@ -1027,6 +1027,36 @@ test('main-checkout-guard: a repo in the Orca chat scratch dir (ORCA_CHAT_SCRATC
     if (before === undefined) delete process.env.ORCA_CHAT_SCRATCH_DIR; else process.env.ORCA_CHAT_SCRATCH_DIR = before;
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('Orca chat scratch dir: reached through a symlink it is still the scratch dir (main-checkout-guard); a change there gets no plan nudge (rules-budget)', () => {
+  // Outside the temp dir, which noPlanNudge skips on its own.
+  const root = fs.mkdtempSync(path.join(__dirname, '.tmp-orca-link-'));
+  const real = path.join(root, 'real', 'chat');
+  const link = path.join(root, 'link');
+  try {
+    fs.mkdirSync(real, { recursive: true });
+    fs.symlinkSync(path.join(root, 'real'), link);
+    const viaLink = path.join(link, 'chat');
+    const r = spawnSync(process.execPath, ['-e', `
+      const g = require(${JSON.stringify(path.join(HOOKS_DIR, 'main-checkout-guard.cjs'))});
+      const rb = require(${JSON.stringify(path.join(HOOKS_DIR, 'rules-budget.cjs'))});
+      const repo = process.argv[1];
+      require('child_process').execFileSync('git', ['init', '-q', repo]);
+      const f = require('path').join(repo, 'a.txt');
+      require('fs').writeFileSync(f, 'x');
+      console.log(JSON.stringify({ scratch: g.inScratchpad(repo), nudge: rb.noPlanNudge(f, 'orca-link-sess', '', '') }));
+    `, path.join(real, 'snap')], { encoding: 'utf8', env: { ...process.env, HOME: root, USERPROFILE: root, ORCA_CHAT_SCRATCH_DIR: viaLink } });
+    assert.equal(r.status, 0, r.stderr);
+    const out = JSON.parse(r.stdout.trim().split('\n').pop());
+    assert.equal(out.scratch, true, 'the real path of a repo under a linked scratch dir');
+    assert.equal(out.nudge, null, 'no plan nudge for a file in the scratch dir');
+    const bare = spawnSync(process.execPath, ['-e', `
+      const rb = require(${JSON.stringify(path.join(HOOKS_DIR, 'rules-budget.cjs'))});
+      console.log(JSON.stringify(rb.noPlanNudge(require('path').join(process.argv[1], 'a.txt'), 'orca-link-sess-2', '', '')));
+    `, path.join(real, 'snap')], { encoding: 'utf8', env: { ...process.env, HOME: root, USERPROFILE: root, ORCA_CHAT_SCRATCH_DIR: '' } });
+    assert.notEqual(JSON.parse(bare.stdout.trim().split('\n').pop()), null, 'the same file outside an Orca chat is nudged');
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
 test('main-checkout-guard: a dir mkdir makes, an absolute -C after an unknown cd, and Windows paths are judged where they lead', () => {

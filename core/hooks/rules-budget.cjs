@@ -280,7 +280,8 @@ function alreadyTold(sessionId, key) {
 function noPlanNudge(file, sessionId, transcript, agentId) {
   if (!sessionId || agentId || isPlan(file) || alreadyTold(sessionId, '<no plan>')) return null;
   const skip = [CLAUDE_DIR, process.env.CLAUDE_CONFIG_DIR, os.tmpdir(), process.env.ORCA_CHAT_SCRATCH_DIR].filter(Boolean);
-  if (skip.some((d) => inside(file, path.resolve(d))) || !inWorkTree(file)) return null;
+  const real = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
+  if (skip.some((d) => inside(file, path.resolve(d)) || inside(real(file), real(d))) || !inWorkTree(file)) return null;
   if ((transcript && dispatchedWorker(transcript)) || sessionHasPlan(sessionId)) return null;
   if (!firstTold(sessionId, '<no plan>', 'once')) return null;
   return 'this is a change to a repo and no plan names this session (CLAUDE.md § Mutation gate: a change lives under a plan ' +
