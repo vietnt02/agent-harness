@@ -670,6 +670,20 @@ test('worker-start-receipt: only a dispatch the command runs is read back', () =
   assert.equal(receipt.dispatches(`git commit -m "docs: \\\`orca orchestration ${ws}\\\`"`), false);
 });
 
+test('worker-start-receipt: selector_not_found names the wait for a worktree just made and the flags only new-* takes', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wsr-sel-'));
+  try {
+    const r = spawnSync(process.execPath, [path.join(HOOKS_DIR, 'worker-start-receipt.cjs')], {
+      input: JSON.stringify({ hook_event_name: 'PostToolUseFailure', tool_name: 'Bash', session_id: 'wsr-sel',
+        tool_input: { command: 'orca orchestration worker-start --spec-file s.md --worktree path:/w/new --agent antigravity' },
+        error: 'Error: selector_not_found: No workspace matches --worktree path:/w/new' }),
+      encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home, PATH: '' } });
+    assert.match(r.stdout, /vừa `git worktree add`/);
+    assert.match(r.stdout, /orca worktree ps --json/);
+    assert.match(r.stdout, /`--display-name`, `--comment`, `--setup` chỉ đi với `--worktree new-child\|new-top-level`/);
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});
+
 test('worker-start-receipt: a text receipt gives its dispatch; selector_not_found is named', () => {
   const { receipts } = require('../core/hooks/worker-start-receipt.cjs');
   const out = '== /tmp/w1.out\nWorker ctx_1ad8a46f5dff [ready] for task_566d5e54e91a\n== /tmp/w2.out\n' +
@@ -2395,7 +2409,41 @@ test('session-end: a turn that summed up the kaizen after its plans went done is
     assert.equal(se.summedUp(t(a([tool('Skill', { skill: 'ntv-kaizen' })]), a([done])), ['p.md']), false, 'loaded before the plan closed');
     assert.equal(se.summedUp(t(a([done])), ['p.md']), false, 'nothing summed up');
     assert.equal(se.summedUp(path.join(dir, 'missing.jsonl'), ['p.md']), false, 'unreadable: told as before');
+    assert.equal(se.summedUp(t(a([done]), a([tool('Read', { file_path: '/Users/u/.gemini/config/skills/ntv-kaizen/SKILL.md' })])), ['p.md']), true, 'Agy loads the skill by reading it');
+    assert.equal(se.summedUp(t(a([done]), a([tool('Skill', { skill: 'ntv-kaizen' })]), a([done])), ['p.md']), false, 'a plan closed again after the summary: told again');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('session-end Stop: a summed-up turn passes when its repos are clean and names only the dirty repos otherwise; the Claude-shaped transcript is read', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'se-cli-'));
+  const tmp = path.join(home, 'tmp');
+  fs.mkdirSync(tmp);
+  const plans = path.join(home, '.claude', 'plans', 'slug');
+  fs.mkdirSync(plans, { recursive: true });
+  const repo = path.join(home, 'repo');
+  execFileSync('git', ['init', '-q', repo]);
+  const a = (content) => JSON.stringify({ type: 'assistant', message: { content } });
+  const claudeT = path.join(home, 'claude.jsonl');
+  const agyT = path.join(home, 'agy.jsonl');
+  fs.writeFileSync(agyT, JSON.stringify({ type: 'PLANNER_RESPONSE', tool_calls: [] }) + '\n');
+  try {
+    for (const [n, dirty] of [[1, false], [2, true]]) {
+      const sid = `secli-${n}-${process.pid}`;
+      fs.writeFileSync(path.join(plans, `p${n}.md`), `---\nstatus: done\nsession: ${sid}\ncwd: ${repo}\n---\n\n# x\n`);
+      fs.writeFileSync(claudeT, [a([{ type: 'tool_use', name: 'Bash', input: { command: `sed -i 's/approved/done/' p${n}.md # status: done` } }]),
+        a([{ type: 'tool_use', name: 'Write', input: { file_path: '/Users/u/Desktop/kaizen-261218-x.md', content: 'x' } }])].join('\n') + '\n');
+      if (dirty) fs.writeFileSync(path.join(repo, 'left.txt'), 'x');
+      const r = spawnSync(process.execPath, [path.join(HOOKS_DIR, 'session-end.cjs')], {
+        input: JSON.stringify({ hook_event_name: 'Stop', session_id: sid, cwd: repo, transcript_path: claudeT, source_transcript_path: agyT }),
+        encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home, TMPDIR: tmp, TEMP: tmp, TMP: tmp } });
+      if (!dirty) assert.equal(r.status, 0, r.stderr);
+      else {
+        assert.equal(r.status, 2);
+        assert.match(r.stderr, /left\.txt/);
+        assert.doesNotMatch(r.stderr, /sum up this session's kaizen/);
+      }
+    }
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
 
 test('session-end: the repos a done plan names that hold uncommitted files are listed; a clean one is not', () => {

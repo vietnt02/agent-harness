@@ -56,6 +56,8 @@ test('dispatch-split-guard: a worker message, a compact summary or the approval 
   assert.equal(split.gateGap([plan], [line(user('tôi confirm được rồi', '2026-12-08T04:52:40Z'))]), '', 'same minute as the approval');
   const twice = '---\nstatus: approved\napproved: "a" 2026-12-08 11:52 UTC+7; khối 2: "b" 2026-12-08 16:00 UTC+7\n---\n';
   assert.equal(split.gateGap([twice], [line(user('x', '2026-12-08T08:30:00Z'))]), '', 'the later approval on the line counts');
+  const followup = '---\nstatus: approved\napproved: "a" 2026-12-08 11:52 UTC+7\napproved_followup: "đăng luôn" 2026-12-08 23:25 UTC+7\n---\n';
+  assert.equal(split.gateGap([followup], [line(user('ok đăng luôn', '2026-12-08T16:25:00Z'))]), '', 'an approved_followup: line is an approval too');
 });
 
 test('worker-start-receipt: a paired server named inside a quoted message is no flag; state reads go to that server', () => {
