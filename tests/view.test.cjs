@@ -95,7 +95,9 @@ test('text is escaped, quotes included', () => {
 });
 
 test('CRLF and LF give the same page', () => {
-  const crlf = read('legacy-crlf.md');
+  // Built here: git may store the fixture with LF line ends whatever the working copy had.
+  const crlf = read('legacy-crlf.md').replace(/\r?\n/g, '\r\n');
+  assert.ok(crlf.includes('\r\n'));
   assert.strictEqual(view.renderPlan(crlf), view.renderPlan(crlf.replace(/\r\n/g, '\n')));
 });
 
