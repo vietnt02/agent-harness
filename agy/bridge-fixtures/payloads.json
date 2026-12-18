@@ -6,7 +6,7 @@
     "cwd": "{WS}",
     "hookEventName": "PreToolUse",
     "lastUserInput": "Dùng công cụ đọc file để đọc README.md, rồi chạy lệnh shell: git status --short. Sau đó trả lời một chữ: ok",
-    "modelName": "gemini-4-hydrogen-high",
+    "modelName": "gemini-helium-high",
     "rootConversationId": "{CID}",
     "stepIdx": 2,
     "toolCall": {
@@ -49,7 +49,7 @@
     "error": "",
     "hookEventName": "PostToolUse",
     "lastUserInput": "chạy lệnh",
-    "modelName": "gemini-4-hydrogen-high",
+    "modelName": "gemini-helium-high",
     "result": "Command exited with code 0.\n\nCommand output:\n",
     "rootConversationId": "{CID}",
     "stepIdx": 2,

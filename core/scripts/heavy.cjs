@@ -20,7 +20,7 @@
  * On Windows a command that exists only as a .cmd or .bat (npm, pnpm, yarn) runs through cmd.exe,
  * so `-- npm ci` works there as it does elsewhere.
  * The slot dir sits in the machine's temp dir (`/tmp/agent-harness-<uid>` on macOS and Linux, the
- * user's temp dir on Windows), which every agent's sandbox can write (Codex's workspace-write
+ * user's temp dir on Windows), which every agent's sandbox can write (a sandboxed agent's workspace-write
  * sandbox denies `~/.cache`), so every agent shares the same slots.
  * A slot only orders work and never stops it: with no usable slot dir (a sandbox that denies it), or after waiting HEAVY_MAX_WAIT seconds (a holder stuck, a test that hangs), the
  * command runs without a slot, with a warning naming who holds them. While it waits, a line every

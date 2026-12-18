@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * pstack-path.cjs - prints the install folder of the pstack plugin (`pstack@cursor-plugins`), the
- * root the paths in ntv-autopilot method.md are relative to. Claude Code installs a plugin under
+ * root core/CLAUDE.md points code work at (skills/poteto-mode/playbooks/). Claude Code installs a plugin under
  * <config>/plugins/cache/<marketplace>/<plugin>/<version>/ and records it in
  * <config>/plugins/installed_plugins.json; the version folder changes on every update, so skills
  * name paths inside the plugin and this script finds the root. Exits 1 when no install is found.
@@ -45,6 +45,6 @@ function pstackRoot(homes = [process.env.CLAUDE_CONFIG_DIR, path.join(os.homedir
 module.exports = { pstackRoot, fromRecord };
 if (require.main === module) {
   const root = pstackRoot();
-  if (!root) { process.stderr.write('pstack-path: pstack@cursor-plugins is not installed: claude plugin marketplace add cursor/plugins, then claude plugin install pstack@cursor-plugins (ntv-autopilot adapters/pstack.md)\n'); process.exit(1); }
+  if (!root) { process.stderr.write('pstack-path: pstack@cursor-plugins is not installed: claude plugin marketplace add cursor/plugins, then claude plugin install pstack@cursor-plugins\n'); process.exit(1); }
   process.stdout.write(`${root}\n`);
 }

@@ -1,88 +1,89 @@
-/* plan-kit/plan.css: the look every HTML plan shares (ntv-autopilot templates/plan.html); plan.js adds the parts marked pk-. */
+/* plan-kit/plan.css: bộ khối dùng chung của trang plan (ntv-autopilot templates/plan.html). Trang soạn theo nội dung;
+   các khối dưới đây là đồ dùng sẵn, không phải khung bắt buộc. plan.js thêm phần có tiền tố pk-. */
 :root{--fg:#18181b;--mut:#71717a;--bd:#e4e4e7;--bg:#fff;--soft:#f4f4f5;--ac:#2563eb;--ok:#16a34a;--bad:#dc2626}
 *{box-sizing:border-box}
 body{margin:0;font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:var(--fg);background:var(--bg)}
 main{max-width:980px;margin:0 auto;padding:20px 16px 80px}
-h1{font-size:21px;line-height:1.35;margin:0 0 6px}
-h2{font-size:17px;margin:22px 0 10px}
-h3{font-size:13.5px;margin:22px 0 8px;color:var(--mut);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+h1{font-size:22px;line-height:1.35;margin:0 0 6px}
+h2{font-size:17px;margin:30px 0 10px;padding-top:12px;border-top:1px solid var(--bd)}
+h3{font-size:15px;margin:18px 0 6px}
 code{font:12.5px ui-monospace,Menlo,Consolas,monospace;background:var(--soft);padding:1px 4px;border-radius:4px;overflow-wrap:anywhere}
 a{color:var(--ac)}
 p{margin:6px 0}
 img{max-width:100%}
+.mut{color:var(--mut)}
 
-/* Under the title (plan.js) */
+/* Dưới tiêu đề (plan.js) */
 .pk-meta{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;color:var(--mut);font-size:13px}
 .pk-badge{font-size:12px;font-weight:600;padding:1px 8px;border-radius:99px;background:#fef3c7;color:#92400e}
 .pk-st-approved{background:#dbeafe;color:#1e40af}.pk-st-done{background:#dcfce7;color:#166534}
-.pk-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:14px 0}
-.pk-strip>div{border:1px solid var(--bd);border-radius:10px;padding:8px 12px;font-size:14px}
-.pk-strip b{display:block;font-size:12px;color:var(--mut);font-weight:600}
-.pk-strip ul{margin:0;padding-left:18px}
-.pk-strip-c{border-color:#fca5a5!important;background:#fef2f2}.pk-strip-c b{color:var(--bad)}
 
-/* Tabs (plan.js); without the script every part shows */
-.pk-tabs{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;gap:6px;padding:10px 0;border-bottom:1px solid var(--bd);overflow-x:auto;-webkit-overflow-scrolling:touch}
-.pk-tabs button{flex:0 0 auto;font:inherit;font-size:14px;padding:6px 12px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--fg);cursor:pointer}
-.pk-tabs button.on{background:var(--fg);color:#fff;border-color:var(--fg)}
-.plan-kit section.part{display:none}.plan-kit section.part.on{display:block}
+/* Dải tóm tắt: <div class="summary"><div><b>Nhãn</b>giá trị</div>…</div>; ô cần chú ý: class="hot" */
+.summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:14px 0}
+.summary>div{border:1px solid var(--bd);border-radius:10px;padding:8px 12px;font-size:14px}
+.summary b{display:block;font-size:11.5px;color:var(--mut);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.summary .hot{border-color:#fca5a5;background:#fef2f2}.summary .hot b{color:var(--bad)}
 
-/* Content blocks the plan writes */
+/* Cách làm, điểm yếu nhất */
 .tldr{border-left:4px solid var(--ac);background:#eff6ff;padding:8px 14px;border-radius:0 10px 10px 0;margin:8px 0 10px}
-.weak{border-left:4px solid #f59e0b;background:#fffbeb;padding:8px 14px;border-radius:0 10px 10px 0;margin:0 0 14px;font-size:14px}
+.weak{border-left:4px solid #f59e0b;background:#fffbeb;padding:8px 14px;border-radius:0 10px 10px 0;margin:8px 0 14px;font-size:14px}
 .weak b{color:#92400e}
-figure.hinh{margin:10px 0 18px}
-figure.hinh figcaption{font-size:12px;color:var(--mut);margin-top:4px}
+
+/* Hình */
+figure{margin:10px 0 18px}
+figcaption{font-size:12px;color:var(--mut);margin-top:4px}
 .board{display:flex;gap:10px;overflow-x:auto;padding-bottom:6px}
-.beat{flex:0 0 150px;border:1px solid var(--bd);border-radius:10px;overflow:hidden;background:var(--bg);font-size:12.5px;line-height:1.45}
+.beat{flex:0 0 150px;border:1px solid var(--bd);border-radius:10px;overflow:hidden;font-size:12.5px;line-height:1.45}
 .beat img{display:block;width:100%;aspect-ratio:9/16;object-fit:cover;background:#111}
 .beat b{display:block;font:600 12px ui-monospace,Menlo,monospace;color:var(--ac);padding:6px 8px 0}
 .beat p{margin:2px 8px 8px}
-.lead{color:var(--mut);font-size:14px;margin-top:14px}
 
-ol.steps{list-style:none;padding:0;margin:6px 0}
-ol.steps>li{border:1px solid var(--bd);border-radius:10px;padding:8px 12px;margin-bottom:8px}
-ol.steps>li::before{content:attr(data-n);font-weight:700;color:var(--mut);margin-right:8px}
-ol.steps>li.pk-c{border-color:#fca5a5;background:#fff7f7}
-ol.steps>li.pk-no{opacity:.6}
-ol.steps>li.pk-noted{border-color:var(--ac)}
-ol.steps .tags{color:var(--mut);font-size:13px}
-ol.steps .dt{color:var(--mut);font-size:13px;margin-top:2px}
-.pk-note summary{font-size:12.5px;color:var(--ac);cursor:pointer;margin-top:4px}
-textarea{width:100%;font:inherit;font-size:14px;border:1px solid var(--bd);border-radius:8px;padding:6px 8px;min-height:38px;margin-top:6px}
-
-table{border-collapse:collapse;width:100%;font-size:14px;margin:4px 0 8px}
-th{text-align:left;font-size:12px;color:var(--mut);font-weight:600;border-bottom:1px solid var(--bd);padding:6px}
-td{border-bottom:1px solid var(--bd);padding:8px 6px;vertical-align:top}
-td:first-child{font-weight:600}
-table.ba td:nth-child(2){background:#fef2f2;border-left:3px solid #f87171}
-table.ba td:nth-child(3){background:#f0fdf4;border-left:3px solid #4ade80}
-
+/* Câu hỏi: .q[data-n] > p.ask + .opts > .opt[data-v] (.rec: đề xuất) > b, p.g, p.m, p.khi; đã trả lời: p.ans */
 .q{border:1px solid var(--bd);border-radius:12px;padding:12px 14px;margin-bottom:14px}
 .q .ask{font-weight:600}
 .opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:10px}
-.opt{border:1.5px solid var(--bd);border-radius:10px;padding:10px 12px;background:var(--bg)}
+.opt{border:1.5px solid var(--bd);border-radius:10px;padding:10px 12px}
 .st-draft .q:not(.pk-answered) .opt{cursor:pointer}
 .opt.rec{border-style:dashed;border-color:var(--ac)}
 .opt.rec::before{content:"ĐỀ XUẤT";display:block;font-size:11px;font-weight:700;color:var(--ac)}
 .opt.on{border:2px solid var(--fg);background:var(--soft)}
 .opt .g{color:var(--ok);font-size:13.5px;margin:2px 0}.opt .m{color:var(--bad);font-size:13.5px;margin:2px 0}
 .opt .khi{color:var(--mut);font-size:13px;margin:6px 0 0;border-top:1px dashed var(--bd);padding-top:6px}
-.q.pk-answered .opt:not(.on){opacity:.5}
+.q.pk-answered .opt:not(.on){opacity:.45}
 .q .ans{margin-top:8px;font-weight:600}
-.pk-answer{border-top:1px solid var(--bd);margin-top:16px;padding-top:10px}
+
+/* Các bước: ol.steps > li[data-step]; chỉ chỗ khác thường mới có dấu */
+ol.steps{padding-left:22px;margin:6px 0}
+ol.steps>li{margin-bottom:6px}
+.dt{color:var(--mut);font-size:13px}
+[data-tier="C"]{border-left:4px solid var(--bad);background:#fef2f2;padding:4px 10px;border-radius:0 8px 8px 0}
+[data-tier="C"]::before{content:"KHÔNG QUAY LẠI ĐƯỢC · ";font-size:11px;font-weight:700;color:var(--bad)}
+blockquote[data-send]{margin:8px 0;padding:8px 12px;border:1px dashed var(--bd);border-radius:8px;background:var(--soft)}
+blockquote[data-send]::before{content:"Tin gửi tới " attr(data-send);display:block;font-size:11.5px;color:var(--mut);font-weight:600}
+
+/* Bảng; trước và sau: table.ba */
+table{border-collapse:collapse;width:100%;font-size:14px;margin:4px 0 8px}
+th{text-align:left;font-size:12px;color:var(--mut);font-weight:600;border-bottom:1px solid var(--bd);padding:6px}
+td{border-bottom:1px solid var(--bd);padding:8px 6px;vertical-align:top}
+table.ba td:nth-child(2){background:#fef2f2;border-left:3px solid #f87171}
+table.ba td:nth-child(3){background:#f0fdf4;border-left:3px solid #4ade80}
+
+/* Phần máy móc và phần cho agent: <details class="trust"><summary>…</summary>…</details> */
+details.trust{border:1px solid var(--bd);border-radius:10px;padding:8px 12px;margin:18px 0;color:var(--mut);font-size:14px}
+details.trust>summary{cursor:pointer;font-weight:600;color:var(--fg)}
+
+/* Ô trả lời (plan.js) */
+textarea{width:100%;font:inherit;font-size:14px;border:1px solid var(--bd);border-radius:8px;padding:6px 8px;min-height:38px;margin-top:6px}
+.pk-note summary{font-size:12.5px;color:var(--ac);cursor:pointer}
+.pk-answer{border:1px solid var(--bd);border-radius:12px;margin-top:16px;padding:10px 14px;background:var(--soft)}
 .pk-label{font-size:13px;color:var(--mut)}
-pre.pk-out{white-space:pre-wrap;background:var(--soft);border-radius:8px;padding:10px;margin:8px 0;font:13px ui-monospace,Menlo,monospace;user-select:all;-webkit-user-select:all}
+pre.pk-out{white-space:pre-wrap;background:var(--bg);border-radius:8px;padding:10px;margin:8px 0;font:13px ui-monospace,Menlo,monospace;user-select:all;-webkit-user-select:all}
 .pk-copy{font:inherit;font-size:14px;padding:6px 16px;border-radius:8px;border:0;background:var(--fg);color:#fff;cursor:pointer}
 .pk-copied{font-size:13px;color:var(--ok);margin-left:8px}
-.pk-run{display:block;margin:8px 0 0;font-size:14px;font-weight:600;cursor:pointer}
-.pk-run input{margin-right:6px}
-.pk-run.pk-run-off{color:var(--mut);font-weight:400;cursor:default}
-.pk-run-hint{font-size:13px;font-weight:400}
 
 @media (max-width:640px){
-  .pk-strip{grid-template-columns:1fr 1fr}
-  table,thead,tbody,tr,td{display:block}
+  .summary{grid-template-columns:1fr 1fr}
+  table,tbody,tr,td{display:block}
   tr:first-child:has(th){display:none}
   tr{border:1px solid var(--bd);border-radius:10px;margin-bottom:8px;padding:4px 8px}
   td{border:0;padding:4px 0}

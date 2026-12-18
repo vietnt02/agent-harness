@@ -10,86 +10,15 @@
             "timeout": 30
           }
         ]
-      },
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "\"{NODE}\" \"{HOME}/.claude/hooks/worktree-after-release.cjs\""
-          }
-        ]
-      },
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "\"{NODE}\" \"{HOME}/.claude/hooks/rules-budget.cjs\""
-          }
-        ]
-      },
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "\"{NODE}\" \"{HOME}/.claude/hooks/worker-start-receipt.cjs\"",
-            "timeout": 30
-          }
-        ]
-      }
-    ],
-    "PostToolUseFailure": [
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "\"{NODE}\" \"{HOME}/.claude/hooks/worker-start-receipt.cjs\"",
-            "timeout": 30
-          }
-        ]
       }
     ],
     "PreToolUse": [
-      {
-        "matcher": "*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "\"{NODE}\" \"{HOME}/.claude/hooks/answer-first.cjs\""
-          }
-        ]
-      },
       {
         "matcher": "Read|Write|Edit|MultiEdit|Bash|PowerShell|Grep",
         "hooks": [
           {
             "type": "command",
-            "command": "\"{NODE}\" \"{HOME}/.claude/hooks/secret-file-guard.cjs\""
-          }
-        ]
-      },
-      {
-        "matcher": "Bash|PowerShell",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "\"{NODE}\" \"{HOME}/.claude/hooks/scout-guard.cjs\""
-          },
-          {
-            "type": "command",
-            "command": "\"{NODE}\" \"{HOME}/.claude/hooks/missing-tool-guard.cjs\""
-          }
-        ]
-      },
-      {
-        "matcher": "Edit|Write|MultiEdit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "\"{NODE}\" \"{HOME}/.claude/hooks/rules-budget.cjs\""
+            "command": "\"{NODE}\" \"{HOME}/.claude/hooks/secret-guard.cjs\""
           }
         ]
       },
@@ -103,45 +32,16 @@
           },
           {
             "type": "command",
-            "command": "\"{NODE}\" \"{HOME}/.claude/hooks/push-base-reminder.cjs\""
-          },
-          {
-            "type": "command",
-            "command": "\"{NODE}\" \"{HOME}/.claude/hooks/watch-guard.cjs\""
-          },
-          {
-            "type": "command",
-            "command": "\"{NODE}\" \"{HOME}/.claude/hooks/heavy-reminder.cjs\""
-          },
-          {
-            "type": "command",
             "command": "\"{NODE}\" \"{HOME}/.claude/hooks/tier-c-guard.cjs\""
           },
           {
             "type": "command",
-            "command": "\"{NODE}\" \"{HOME}/.claude/hooks/merge-test-strategy.cjs\""
-          },
-          {
-            "type": "command",
-            "command": "\"{NODE}\" \"{HOME}/.claude/hooks/lark-chat-secret-guard.cjs\""
-          }
-        ]
-      },
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
             "command": "\"{NODE}\" \"{HOME}/.claude/hooks/main-checkout-guard.cjs\""
-          },
-          {
-            "type": "command",
-            "command": "\"{NODE}\" \"{HOME}/.claude/hooks/dispatch-split-guard.cjs\""
           }
         ]
       },
       {
-        "matcher": "Agent|Task",
+        "matcher": "Agent|Task|Bash",
         "hooks": [
           {
             "type": "command",
@@ -155,50 +55,13 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"{NODE}\" \"{HOME}/.claude/hooks/turn-guard.cjs\""
+            "command": "\"{NODE}\" \"{HOME}/.claude/hooks/session-servers-guard.cjs\"",
+            "timeout": 10
           },
           {
             "type": "command",
-            "command": "\"{NODE}\" \"{HOME}/.claude/hooks/session-end.cjs\""
-          }
-        ]
-      },
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "\"{NODE}\" \"{HOME}/.claude/hooks/session-servers-guard.cjs\"",
+            "command": "\"{NODE}\" \"{HOME}/.claude/hooks/session-end.cjs\"",
             "timeout": 10
-          }
-        ]
-      }
-    ],
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "\"{NODE}\" \"{HOME}/.claude/hooks/turn-guard.cjs\""
-          }
-        ]
-      },
-      {
-        "matcher": "*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "\"{NODE}\" \"{HOME}/.claude/hooks/orca-restart-nudge.cjs\""
-          }
-        ]
-      }
-    ],
-    "SessionStart": [
-      {
-        "matcher": "compact|resume",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "\"{NODE}\" \"{HOME}/.claude/hooks/session-end.cjs\""
           }
         ]
       }

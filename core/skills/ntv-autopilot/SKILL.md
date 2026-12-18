@@ -1,50 +1,115 @@
 ---
 name: ntv-autopilot
-description: "One lifecycle for every block of work, for the coordinating session only (a worker follows its spec, never this): plan and its final gate, build (Claude itself or Orca workers), independent review, ship, report. Load before you recommend a design or a fix, before the first change of any block that changes a repo, data, config or automation (`CLAUDE.md` § Mutation gate), before Claude edits files in a repo, runs a data job or changes a report or document, before a manifest or the first Orca worker of a session, when the user says \"giao worker\" or \"supervised agent/worker\", before handing out the review of a PR/MR (yours or anyone's), when a user question needs reading sub-repos, or when the user types /ntv-autopilot. Not for a question or read-only work: answer it."
+description: "Quy trình cho một khối việc cần chốt phạm vi (từ hai phần thay đổi riêng trở lên trong repo, hoặc chạm thứ người khác dùng): plan, duyệt, chạy, giao worker, review, ship, báo cáo. Nạp trước khi viết plan, trước thay đổi đầu tiên của khối như vậy, trước khi giao worker Orca hay giao review, hoặc khi user gõ /ntv-autopilot. Việc nhỏ hơn chỉ cần một câu hỏi trong chat (CLAUDE.md § Lời chốt và câu hỏi); câu hỏi hay việc chỉ đọc thì trả lời luôn."
 ---
 
 # /ntv-autopilot
 
-One skill for the whole life of a block of work. This file only routes: read the file of the stage
-you are entering when you enter it, never all of them up front. Each stage leaves an artifact the
-next one starts from. An ordinary block starts at `stages/plan.md`; `stages/frame.md` and
-`stages/design.md` are the `/ntv-architect` interview and run only when the user typed it.
+**Mục đích:** biến điều đã chốt thành một trang user đọc một lần, duyệt một lần, rồi agent chạy đến hết
+và báo một lần (lời user 18/10: "khi tôi và claude đã chốt scope rồi … thực hiện mà không cần hỏi tôi").
+**Giả định:** user duyệt qua chat; máy chỉ cần biết plan đã duyệt chưa và nó cho phép bước nào không
+quay lại được. **Gỡ khi:** nền tảng có cơ chế duyệt và chạy theo plan tương đương.
 
-| Stage | File | Leaves |
-|---|---|---|
-| Frame (`/ntv-architect`): the problem in the user's terms, research before asking | `stages/frame.md` | the restated problem, requirements, what done means |
-| Design (`/ntv-architect`): decide the solution | `stages/design.md` | the design; work items, each `chốt làm` or `chốt không làm` |
-| Plan: write it, clear every open question, final gate, approve, run | `stages/plan.md` | the plan file, `status: approved` |
-| Build: who works, manifest, spec, while it runs; Claude building itself: `stages/build-self.md` | `stages/build.md` | commits, a PR/MR, `worker_done` |
-| Review: independent review and acceptance | `stages/review.md` | each finding decided; each acceptance item with its evidence |
-| Ship: merge gate, batch ship, production read-back | `stages/ship.md` | the merged SHA; what production now runs |
-| Report | `stages/report.md` | the report, its closing questions |
+## 1. Viết plan
 
-- Each artifact has its template in `templates/`; hooks check only `hooks/lib/artifact-lint.cjs`'s
-  fields, the spec's inbox line and, on a plan's close, the report's last two labels.
-- Method (how to debug, design, refactor, test): pstack (plugin `pstack@cursor-plugins`), read verbatim; `method.md` lists
-  every playbook and principle, its path, and whether this harness uses it.
-- Bot with no user: `modes/unattended.md`.
-- Tools: `adapters/orca.md`, `adapters/antigravity.md`; models: `stages/build.md` § 2; installing or
-  updating pstack: `adapters/pstack.md`.
-- Rules born from what broke, each with its mechanism: `lessons.md`; read it before the first
-  manifest or spec of a session.
-- **Three levels** (the one definition): (1) **light**: one step, undone by one step, that itself writes
-  no data others read and sends nothing, never a repo change (Small work or a plan); turning on a workflow
-  or schedule that runs an existing job unchanged counts. One question naming the step, its way back and
-  each impact (what the job writes, when): the user's yes runs it, no plan file, a short report with the
-  handoff labels; that question is also its tier-C ask. (2) A follow-up of a block this session planned,
-  light or not, joins that plan (a done one back to draft), a gate listing only the new actions
-  (`stages/report.md` named approvals aside). (3) Anything else: the full plan.
-- **Small work** (the one definition; repo code, not text an agent loads; a rename or changed existing
-  value, an existing field carried through, a find & replace; no new logic branch or computation; no
-  money, access, private data or send): Claude does it reading only `stages/plan.md`, `stages/ship.md`.
-  Plan from `templates/plan.html`: every block stays, one it does not use holds `skip: việc nhỏ`,
-  `Rủi ro và cách chặn:` always filled; `Hợp đồng đầu ra:` lists each reader (repos, BI, Base). No worker and no
-  reviewer, also when it touches data others read: instead, before merge, branch and main code run on real
-  data in a state copy (`ntv-test` § 2), outputs compared, plus CI.
-- A question or read-only work opens no plan: answer it; recommending a design or a fix in the answer
-  still takes the `Kỹ thuật:` reads of `stages/plan.md` step 3 first. A question about the system that needs more
-  than one read goes to an `ntv-scout` subagent (`stages/build.md` § 1).
-- A review of someone's PR/MR: `stages/review.md`, with no plan and no manifest; anything posted on the
-  PR/MR is asked separately (`stages/build.md` § 2, Manifest).
+- File: `~/.claude/plans/<slug>/<yymmdd>-<chủ-đề>.html`, `<slug>` là thư mục mở phiên với mọi ký tự ngoài
+  `[A-Za-z0-9]` thành `-`. Trang ví dụ: `templates/plan.html`; đó là một ví dụ, không phải khung.
+- **Phần máy đọc** (chỉ những thứ này; hook không đọc gì khác):
+  - comment mở đầu file: `status: draft|approved|done`, `session: <$CLAUDE_CODE_SESSION_ID>`,
+    `cwd: <thư mục>`, và khi duyệt `approved: "<lời user>" <yyyy-mm-dd HH:MM> UTC+7`;
+  - bước không quay lại được hay chạm người khác: phần tử có `data-tier="C"`, chữ nêu từng tác động;
+  - force push: `data-force-push="<nhánh>"`;
+  - tin sẽ gửi: `<blockquote data-send="<nơi gửi>">` chữ nguyên văn sẽ gửi.
+- **Phần user đọc**: soạn theo nội dung của việc, để đọc một lần là quyết được. Có đủ các ý sau, thứ tự
+  và hình thức tuỳ việc:
+  - đầu trang: việc gì đổi cho ai, cách làm, chi phí, đường lui, rủi ro chính;
+  - các quyết định của user lên trước, đánh số; mỗi câu là một lựa chọn thật, đề xuất trước, mỗi phương
+    án có được, mất và "Chọn khi"; không có lựa chọn thật thì không thành câu hỏi;
+  - điểm yếu nhất của plan và chỗ kiểm nó;
+  - các bước làm bằng lời thường; chỉ đánh dấu chỗ khác thường, không lặp nhãn ở mọi bước;
+  - mỗi khẳng định kiểm thế nào: kiểm gì, ở tầng nào, ai kiểm; lúc chạy ghi `→ đạt: <bằng chứng>`;
+  - thứ cần sẵn (đăng nhập, quyền, quota) và kết quả kiểm hôm nay;
+  - việc user quyết không làm, kèm lời của user;
+  - hình khi có thứ để thấy (storyboard, bảng dữ liệu mẫu, mockup, sơ đồ luồng);
+  - cuối trang, phần cho agent: thiết kế, file, thư mục, worker và model.
+- Trước khi trình: đọc mọi thứ đọc được; bước nào chạy thử an toàn được (tạo mới, xoá được, không tốn
+  tiền, không chạm ai) thì chạy thử luôn và ghi kết quả. Chỉ điều chỉ user quyết mới thành câu hỏi.
+  Việc khó đảo ngược (schema, migration, contract công khai, dữ liệu người khác đọc): thêm một thiết kế
+  độc lập (context mới, không nhận thiết kế của coordinator) rồi so, ghi chỗ nhận và chỗ bỏ.
+
+## 2. Trình và duyệt
+
+- Tin trình ngắn: link `file://` của trang, các bước `data-tier="C"` với tác động (hoặc "không có"), câu
+  hỏi đánh số. Trong Orca, mở trang cạnh chat một lần mỗi plan:
+  `orca tab create --worktree path:<cwd> --url <file://…> --split right`; hook `plan-view-refresh` tự tải
+  lại khi plan đổi.
+- User trả lời câu hỏi: ghi vào trang, trình lại phần còn mở. Không còn câu hỏi: xin chữ "chạy".
+- Duyệt: lời chốt của user sau khi trang đã trình → `status: approved` và dòng `approved:`. Lời duyệt kèm
+  một việc cụ thể ("thêm X rồi chạy"): ghi X vào plan rồi chạy, không trình lại; X không quay lại được
+  hay có tin gửi đi thì trình bản nháp của X trước. Đổi phạm vi khác: về
+  `draft`, trình lại phần đổi. Plan đã duyệt chỉ có hiệu lực trong phiên đó.
+
+## 3. Chạy
+
+- Đầu tiên kiểm lại thứ cần sẵn; thiếu thì để lại bước cần nó, chạy phần còn lại.
+- Mọi bước plan có thì làm, không hỏi lại, kể cả bước `data-tier="C"`.
+- Phát sinh: sửa để kết quả đúng điều đã duyệt → làm, báo một dòng. Điểm đổi phạm vi, rủi ro, chi phí,
+  thứ người dùng thấy, hay cần đoán ý user → để lại, hỏi trong báo cáo. Còn lại agent tự quyết, ghi
+  vào `Quyết định thay bạn`.
+- User nhắn giữa chừng: câu hỏi thì trả lời rồi chạy tiếp; tin đổi việc hay bảo dừng thì dừng sau bước
+  đang làm, plan về `draft`. User ngắt lượt (bấm dừng, không nhắn): hỏi lại các bước `data-tier="C"` còn
+  lại một lần.
+- Bước chỉ user làm được: báo ngay (việc gì, link), chạy tiếp phần khác.
+
+## 4. Ai làm
+
+- Coordinator (phiên nói chuyện với user): thiết kế, viết chữ agent nạp (`~/.claude`, repo harness, rule
+  của repo), chạy mọi lệnh ghi không có cổng phía sau (Lark, n8n, DB, chạy job thật, gửi tin, publish),
+  merge. Worker chỉ dựng lệnh và chạy `--dry-run`; coordinator đọc output, chạy thật, đọc lại đích.
+- Đọc dò nhiều chỗ: subagent `ntv-scout`, chạy nền.
+- Việc code theo thiết kế rõ, các mạch song song, việc ở repo hay máy khác: worker Orca, agent Agy
+  (`antigravity`). Model theo `~/.claude/knowledge/orca.md` § Model theo vai; model Claude làm worker chỉ khi
+  User yêu cầu. Lệnh Orca, cờ và bẫy: `~/.claude/knowledge/orca.md`.
+- Spec theo `templates/spec.md`, viết có dấu (không dấu thì "dung" đọc ra dùng, đừng, đúng, dựng).
+  Worktree mới chỉ thấy thứ đã push lên ref base: file coordinator soạn dở thì push trước hay đưa thẳng
+  vào spec. Slug model tra `agy models` lúc giao.
+- Cùng một lỗi lần thứ hai (worker lặp lỗi, builder trượt review hai vòng): không vá từng ca; tìm giả
+  định các bản sửa trước cùng dựa vào, kiểm nó, sửa thiết kế.
+
+## 5. Review và nghiệm thu
+
+- Reviewer có context mới, không phải tác giả; chỉ nhận sản phẩm, phạm vi, nghiệm thu và câu hỏi cố
+  định, không nhận lập luận của tác giả. Chữ agent nạp, luật, skill: luôn có reviewer. Logic: có
+  reviewer, trừ việc nhỏ (một sửa đổi, không ở đường nhạy cảm) đã có bằng chứng đúng tầng (UI: ảnh;
+  logic: test đỏ rồi xanh).
+- Vòng 1 đọc cả diff, báo mọi thứ thấy. Vòng 2 (tối đa): reviewer mới, chỉ đọc bản sửa và danh sách
+  finding. Coordinator quyết từng finding, đối chiếu ít nhất một bằng chứng với nguồn thật; PASS chỉ là
+  đầu vào. Không sửa thì ghi vào PR và báo user.
+- Đường nhạy cảm (tiền, quyền, dữ liệu riêng tư, migration, tin gửi khách, dữ liệu người khác đọc): thêm
+  phép so số với nguồn trên bản sao dữ liệu.
+- Nghiệm thu bắt đầu từ sản phẩm, không từ báo cáo; bước kiểm chính phải đỏ được trên bản base. Cách
+  kiểm theo loại sản phẩm: `ntv-test`.
+
+## 6. Ship
+
+- Trước merge: đọc toàn bộ diff tới đúng SHA sẽ merge, chạy check của repo trên SHA đó, đọc test nào
+  thật sự đã chạy. Head chứa base mới nhất trước lần push cuối.
+- Nhiều PR một lúc: gộp lên một nhánh tích hợp từ base mới nhất, test một lần, mở một PR từ nhánh đó để
+  pipeline nhánh chính chạy một lần. PR kế chỉ merge khi pipeline nhánh chính của lần trước đã xanh.
+- Sau merge: "đã deploy" chỉ khi đọc lại đích (thứ đang chạy trên production). Sai sau deploy: nguyên
+  nhân chưa chứng minh, hay bản sửa ra chậm hơn một lần revert, thì revert trước.
+
+## 7. Báo cáo
+
+- Theo thứ tự: `**Đã làm:**` (từng việc, đã kiểm gì, cách nào), `**Quyết định thay bạn:**`,
+  `**Đã park:**` (vì sao, cần lệnh hay quyết định gì), `**Ngoài phạm vi:**`, `**CHƯA kiểm:**`; câu hỏi
+  đánh số ở cuối, đề xuất trước.
+- `status: done` khi mọi bước đã chạy, mọi khẳng định có `→ đạt:` hay `→ bạn ok:`, và `CHƯA kiểm:` là
+  "không". Lời user duyệt một việc gọi tên trong báo cáo: thêm vào plan rồi chạy, không trình lại.
+
+## 8. Khi không có người (automation Orca, bot)
+
+Phạm vi là phần tự chủ repo đích giao (`AGENTS.md`) giao với lời của automation. Không làm bước
+`data-tier="C"` nào ngoài lời automation; gặp thứ ngoài phạm vi thì để lại, báo qua kênh của automation,
+làm việc tiếp theo. Việc quay lại được thì làm, không hỏi. Mỗi lượt ghi lại từng quyết định: chọn gì,
+vì sao, bằng chứng.

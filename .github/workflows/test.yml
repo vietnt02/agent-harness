@@ -17,22 +17,11 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-        with:
-          # tests/ntv-structure.test.cjs reads the base commit of the ntv-* merge ledger.
-          fetch-depth: 0
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
           node-version: 22
-
-      - name: Setup Python (mutate.py test)
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Install pytest
-        run: python -m pip install pytest
 
       - name: Setup uv 0.12.14
         uses: astral-sh/setup-uv@v10.4.2

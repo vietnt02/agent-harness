@@ -1,0 +1,276 @@
+'use strict';
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const HOOK = path.resolve(__dirname, '..', 'core', 'hooks', 'tier-c-guard.cjs');
+
+function withSandbox(fn) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tier-c-test-'));
+  const home = path.join(dir, 'home');
+  const autos = path.join(dir, 'autos.json');
+  fs.mkdirSync(home, { recursive: true });
+  fs.writeFileSync(autos, '[]');
+  try { return fn({ dir, home, autos }); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
+function writeTranscript(file, records) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, records.map((r) => JSON.stringify(r)).join('\n') + '\n');
+}
+
+function writePlan(home, cwd, name, html) {
+  const slug = cwd.replace(/[^A-Za-z0-9]/g, '-');
+  const dir = path.join(home, '.claude', 'plans', slug);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, name), html);
+}
+
+function runHook(payload, { home, autos }) {
+  return spawnSync(process.execPath, [HOOK], {
+    input: JSON.stringify(payload),
+    encoding: 'utf8',
+    env: { ...process.env, HOME: home, USERPROFILE: home, TIER_C_AUTOMATIONS: autos },
+  });
+}
+
+test('tier-c-guard blocks Lark im/mail send whose text never appeared to user, allows when shown or in approved blockquote data-send', () => {
+  withSandbox(({ dir, home, autos }) => {
+    const cwd = '/fake/ws';
+    const tx = path.join(dir, 'tx.jsonl');
+    const msg = 'Bao cao doanh thu tuan nay dat 100%';
+    const imCmd = `lark-cli im +messages-send --chat-id oc_1 --text "${msg}"`;
+    const mailCmd = `lark-cli mail +send --to team@example.com --subject "Update" --body "${msg}"`;
+
+    // Draft only in thinking -> deny both im and mail.
+    writeTranscript(tx, [
+      { type: 'user', message: { content: 'gửi giúp' } },
+      { type: 'assistant', message: { content: [{ type: 'thinking', thinking: msg }, { type: 'text', text: 'Chuẩn bị gửi.' }] } },
+    ]);
+    assert.equal(runHook({ tool_name: 'Bash', tool_input: { command: imCmd }, transcript_path: tx, cwd, session_id: 's1' }, { home, autos }).status, 2);
+    assert.equal(runHook({ tool_name: 'Bash', tool_input: { command: mailCmd }, transcript_path: tx, cwd, session_id: 's1' }, { home, autos }).status, 2);
+
+    // Draft shown in assistant text -> allow.
+    writeTranscript(tx, [
+      { type: 'user', message: { content: 'gửi giúp' } },
+      { type: 'assistant', message: { content: [{ type: 'text', text: `Bản nháp:\n> ${msg}` }] } },
+    ]);
+    assert.equal(runHook({ tool_name: 'Bash', tool_input: { command: imCmd }, transcript_path: tx, cwd, session_id: 's1' }, { home, autos }).status, 0);
+
+    // Draft in approved plan's <blockquote data-send="..."> -> allow.
+    writeTranscript(tx, [{ type: 'user', message: { content: 'chốt' } }]);
+    writePlan(home, cwd, 'p.html',
+      `<!--\n---\nstatus: approved\nsession: s2\n---\n-->\n<blockquote data-send="oc_1">Bao cao doanh thu tuan nay dat &lt;pct&gt;</blockquote>`);
+    assert.equal(runHook({ tool_name: 'Bash', tool_input: { command: imCmd }, transcript_path: tx, cwd, session_id: 's2' }, { home, autos }).status, 0);
+    // Prose without data-send does NOT allow.
+    writePlan(home, cwd, 'p2.html',
+      `<!--\n---\nstatus: approved\nsession: s3\n---\n-->\n<p>${msg}</p>`);
+    assert.equal(runHook({ tool_name: 'Bash', tool_input: { command: imCmd }, transcript_path: tx, cwd, session_id: 's3' }, { home, autos }).status, 2);
+  });
+});
+
+test('tier-c-guard blocks force push unless user latest words or approved plan data-force-push names every branch', () => {
+  withSandbox(({ dir, home, autos }) => {
+    const cwd = '/fake/ws';
+    const tx = path.join(dir, 'tx.jsonl');
+    writeTranscript(tx, [{ type: 'user', message: { content: 'làm đi' } }]);
+
+    const fp = 'git push --force-with-lease origin feat/x';
+    assert.equal(runHook({ tool_name: 'Bash', tool_input: { command: fp }, transcript_path: tx, cwd, session_id: 's1' }, { home, autos }).status, 2);
+    assert.equal(runHook({ tool_name: 'Bash', tool_input: { command: 'git push origin feat/x' }, transcript_path: tx, cwd, session_id: 's1' }, { home, autos }).status, 0);
+
+    // Plan with matching data-force-push="feat/x" -> allow.
+    writePlan(home, cwd, 'fp.html',
+      '<!--\n---\nstatus: approved\nsession: s1\n---\n-->\n<div data-force-push="feat/x">Rebase</div>');
+    assert.equal(runHook({ tool_name: 'Bash', tool_input: { command: fp }, transcript_path: tx, cwd, session_id: 's1' }, { home, autos }).status, 0);
+    // Wrong branch -> still deny.
+    assert.equal(runHook({ tool_name: 'Bash', tool_input: { command: 'git push --force origin feat/y' }, transcript_path: tx, cwd, session_id: 's1' }, { home, autos }).status, 2);
+
+    // Worker always denied even with plan.
+    const wtx = path.join(dir, 'wtx.jsonl');
+    writeTranscript(wtx, [{ type: 'user', message: { content: 'You are working inside Orca, a multi-agent IDE. You are a dispatched worker.' } }]);
+    assert.equal(runHook({ tool_name: 'Bash', tool_input: { command: fp }, transcript_path: wtx, cwd, session_id: 's1' }, { home, autos }).status, 2);
+
+    // User latest words explicitly naming force push -> allow.
+    const utx = path.join(dir, 'utx.jsonl');
+    writeTranscript(utx, [{ type: 'user', message: { content: 'force push nhánh feat/y đi' } }]);
+    assert.equal(runHook({ tool_name: 'Bash', tool_input: { command: 'git push --force origin feat/y' }, transcript_path: utx, cwd, session_id: 's9' }, { home, autos }).status, 0);
+  });
+});
+
+test('tier-c-guard gates Airflow pause/unpause/backfill/trigger --conf and allows trigger without conf', () => {
+  withSandbox(({ dir, home, autos }) => {
+    const cwd = '/fake/ws';
+    const tx = path.join(dir, 'tx.jsonl');
+    writeTranscript(tx, [{ type: 'user', message: { content: 'DAG này đang chạy lỗi chưa?' } }]);
+
+    assert.equal(runHook({ tool_name: 'Bash', tool_input: { command: 'airflow dags pause my_dag' }, transcript_path: tx, cwd, session_id: 's1' }, { home, autos }).status, 2);
+    assert.equal(runHook({ tool_name: 'Bash', tool_input: { command: 'airflow dags unpause my_dag' }, transcript_path: tx, cwd, session_id: 's1' }, { home, autos }).status, 2);
+    assert.equal(runHook({ tool_name: 'Bash', tool_input: { command: 'airflow dags backfill my_dag -s 2026-01-01' }, transcript_path: tx, cwd, session_id: 's1' }, { home, autos }).status, 2);
+    assert.equal(runHook({ tool_name: 'Bash', tool_input: { command: 'airflow dags trigger my_dag --conf \'{"a":1}\'' }, transcript_path: tx, cwd, session_id: 's1' }, { home, autos }).status, 2);
+    assert.equal(runHook({ tool_name: 'Bash', tool_input: { command: 'airflow dags trigger my_dag' }, transcript_path: tx, cwd, session_id: 's1' }, { home, autos }).status, 0);
+
+    // Approved plan allows Airflow tier C.
+    writePlan(home, cwd, 'a.html', '<!--\n---\nstatus: approved\nsession: s1\n---\n-->\n<div data-tier="C">pause dag</div>');
+    assert.equal(runHook({ tool_name: 'Bash', tool_input: { command: 'airflow dags pause my_dag' }, transcript_path: tx, cwd, session_id: 's1' }, { home, autos }).status, 0);
+
+    // Right after interrupt: still blocked even with approved plan.
+    const itx = path.join(dir, 'itx.jsonl');
+    writeTranscript(itx, [
+      { type: 'user', message: { content: '[Request interrupted by user]' } },
+      { type: 'user', message: { content: 'xem lại nhé' } },
+    ]);
+    assert.equal(runHook({ tool_name: 'Bash', tool_input: { command: 'airflow dags pause my_dag' }, transcript_path: itx, cwd, session_id: 's1' }, { home, autos }).status, 2);
+  });
+});
+
+test('tier-c-guard allows chained gh pr merge / glab mr merge / cf commands (audit 65/70 false positives removed)', () => {
+  withSandbox(({ dir, home, autos }) => {
+    const tx = path.join(dir, 'tx.jsonl');
+    writeTranscript(tx, [{ type: 'user', message: { content: 'làm đi' } }]);
+    for (const cmd of [
+      'cd /fake/repo && gh pr merge 42 --squash',
+      'gh pr merge 42 --squash | tail -n 5',
+      'echo ok && glab mr merge 7',
+      'npm test && cf workers update my-worker',
+    ]) {
+      const r = runHook({ tool_name: 'Bash', tool_input: { command: cmd }, transcript_path: tx, cwd: '/fake/ws', session_id: 's1' }, { home, autos });
+      assert.equal(r.status, 0, `expected allow for "${cmd}", got stderr: ${r.stderr}`);
+    }
+  });
+});
+
+test('tier-c-guard blocks remote docker write for workers and allows docker ps', () => {
+  withSandbox(({ dir, home, autos }) => {
+    const wtx = path.join(dir, 'wtx.jsonl');
+    writeTranscript(wtx, [{ type: 'user', message: { content: 'You are working inside Orca, a multi-agent IDE. You are a dispatched worker.' } }]);
+    assert.equal(runHook({
+      tool_name: 'Bash',
+      tool_input: { command: "ssh vps_demo 'docker run --rm alpine cat /x'" },
+      transcript_path: wtx, cwd: '/fake/ws', session_id: 's1',
+    }, { home, autos }).status, 2);
+    assert.equal(runHook({
+      tool_name: 'Bash',
+      tool_input: { command: "ssh vps_demo 'docker ps --format {{.Names}}'" },
+      transcript_path: wtx, cwd: '/fake/ws', session_id: 's1',
+    }, { home, autos }).status, 0);
+  });
+});
+
+test('tier-c-guard review fixes: no orca fallback, quoted airflow conf, missing transcript, chained Lark sends, exact plan send, echo/commit airflow, .exe, --repo=, branch-named force push', () => {
+  withSandbox(({ dir, home, autos }) => {
+    const cwd = '/fake/ws';
+    const tx = path.join(dir, 'tx.jsonl');
+    const tc = require('../core/hooks/tier-c-guard.cjs');
+
+    // automationRun returns false when orca CLI is missing (no TIER_C_AUTOMATIONS).
+    writeTranscript(tx, [{ type: 'user', message: { content: 'gửi giúp' } }]);
+    const noOrca = spawnSync(process.execPath, [HOOK], {
+      input: JSON.stringify({
+        tool_name: 'Bash',
+        tool_input: { command: 'lark-cli im +messages-send --chat-id oc_1 --text "UNSHOWN NO ORCA"' },
+        transcript_path: tx, cwd, session_id: 's-no-orca',
+      }),
+      encoding: 'utf8',
+      env: { ...process.env, HOME: home, USERPROFILE: home, PATH: '/nonexistent', TIER_C_AUTOMATIONS: '' },
+    });
+    assert.equal(noOrca.status, 2, 'missing orca must not bypass Lark send check');
+
+    // Quoted DAG ID in airflow dags trigger with -c / --conf is blocked.
+    const qtx = path.join(dir, 'qtx.jsonl');
+    writeTranscript(qtx, [{ type: 'user', message: { content: 'DAG này lỗi chưa?' } }]);
+    assert.equal(runHook({
+      tool_name: 'Bash',
+      tool_input: { command: 'airflow dags trigger "my_dag" --conf \'{"a":1}\'' },
+      transcript_path: qtx, cwd, session_id: 's-af1',
+    }, { home, autos }).status, 2);
+    assert.equal(runHook({
+      tool_name: 'Bash',
+      tool_input: { command: 'airflow dags trigger \'my_dag\' -c \'{"a":1}\'' },
+      transcript_path: qtx, cwd, session_id: 's-af2',
+    }, { home, autos }).status, 2);
+
+    // Non-existent transcript_path must behave like missing transcript (block force push & unshown Lark send).
+    const missingTx = path.join(dir, 'does-not-exist.jsonl');
+    assert.equal(runHook({
+      tool_name: 'Bash',
+      tool_input: { command: 'git push --force origin main' },
+      transcript_path: missingTx, cwd, session_id: 's-enoent1',
+    }, { home, autos }).status, 2);
+    assert.equal(runHook({
+      tool_name: 'Bash',
+      tool_input: { command: 'lark-cli im +messages-send --chat-id oc_1 --text "NEVER SHOWN"' },
+      transcript_path: missingTx, cwd, session_id: 's-enoent2',
+    }, { home, autos }).status, 2);
+
+    // Every Lark send in a chained shell command is checked, not just the first.
+    const ltx = path.join(dir, 'ltx.jsonl');
+    writeTranscript(ltx, [{ type: 'user', message: { content: 'làm đi' } }]);
+    assert.equal(runHook({
+      tool_name: 'Bash',
+      tool_input: { command: 'lark-cli im +messages-send --chat-id oc_1 --text "làm đi"; lark-cli im +messages-send --chat-id oc_2 --text "UNSHOWN SECRET DRAFT TO BOSS"' },
+      transcript_path: ltx, cwd, session_id: 's-chain',
+    }, { home, autos }).status, 2);
+
+    // matchesPlanSend requires exact full normalized message match, not a short substring.
+    assert.equal(tc.matchesPlanSend('Anh ơi em đã deploy xong, chưa lỗi gì. ok cảm ơn anh', 'ok'), false);
+    assert.equal(tc.matchesPlanSend('Anh ơi em đã deploy xong, chưa lỗi gì. ok cảm ơn anh', 'xong'), false);
+    assert.equal(tc.matchesPlanSend('Anh ơi  em đã deploy xong.', 'Anh ơi em đã deploy xong.'), true);
+
+    // echo / git commit message containing airflow dags pause must NOT trigger.
+    assert.equal(runHook({
+      tool_name: 'Bash',
+      tool_input: { command: 'echo "airflow dags pause my_dag"' },
+      transcript_path: qtx, cwd, session_id: 's-echo',
+    }, { home, autos }).status, 0);
+    assert.equal(runHook({
+      tool_name: 'Bash',
+      tool_input: { command: 'git commit -m "fix airflow dags pause bug"' },
+      transcript_path: qtx, cwd, session_id: 's-commit',
+    }, { home, autos }).status, 0);
+
+    // Windows .exe suffixes are recognized like bare names.
+    assert.equal(runHook({
+      tool_name: 'Bash',
+      tool_input: { command: 'lark-cli.exe im +messages-send --chat-id oc_1 --text "UNSHOWN EXE"' },
+      transcript_path: tx, cwd, session_id: 's-exe-lark',
+    }, { home, autos }).status, 2);
+    const wtx = path.join(dir, 'wtx2.jsonl');
+    writeTranscript(wtx, [{ type: 'user', message: { content: 'You are working inside Orca, a multi-agent IDE. You are a dispatched worker.' } }]);
+    assert.equal(runHook({
+      tool_name: 'Bash',
+      tool_input: { command: "ssh vps_demo 'docker.exe run --rm alpine true'" },
+      transcript_path: wtx, cwd, session_id: 's-exe-docker',
+    }, { home, autos }).status, 2);
+
+    // --repo=<url> must not shift remote name into branches list.
+    const fpRepoMain = tc.forcePush('git push --force --repo=https://github.com/a/b.git origin main');
+    assert.deepEqual(fpRepoMain.branches, ['main']);
+    const fpRepoOnly = tc.forcePush('git push --force --repo=https://github.com/a/b.git origin');
+    assert.equal(tc.planAllowsForce({ forcePush: ['origin'] }, fpRepoOnly.branches), false);
+
+    // User force-push approval only unlocks branches explicitly named in prompt.
+    const ftx = path.join(dir, 'ftx.jsonl');
+    writeTranscript(ftx, [{ type: 'user', message: { content: 'ok force push nhánh feat/a đi' } }]);
+    assert.equal(runHook({
+      tool_name: 'Bash',
+      tool_input: { command: 'git push --force origin main' },
+      transcript_path: ftx, cwd, session_id: 's-fp-main',
+    }, { home, autos }).status, 2);
+    assert.equal(runHook({
+      tool_name: 'Bash',
+      tool_input: { command: 'git push --force origin feat/a' },
+      transcript_path: ftx, cwd, session_id: 's-fp-a',
+    }, { home, autos }).status, 0);
+    const ftxBare = path.join(dir, 'ftx-bare.jsonl');
+    writeTranscript(ftxBare, [{ type: 'user', message: { content: 'ok force push đi' } }]);
+    assert.equal(runHook({
+      tool_name: 'Bash',
+      tool_input: { command: 'git push --force origin main' },
+      transcript_path: ftxBare, cwd, session_id: 's-fp-bare',
+    }, { home, autos }).status, 2);
+  });
+});
