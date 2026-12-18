@@ -28,7 +28,9 @@ img{max-width:100%}
 .plan-kit section.part{display:none}.plan-kit section.part.on{display:block}
 
 /* Content blocks the plan writes */
-.tldr{border-left:4px solid var(--ac);background:#eff6ff;padding:8px 14px;border-radius:0 10px 10px 0;margin:8px 0 14px}
+.tldr{border-left:4px solid var(--ac);background:#eff6ff;padding:8px 14px;border-radius:0 10px 10px 0;margin:8px 0 10px}
+.weak{border-left:4px solid #f59e0b;background:#fffbeb;padding:8px 14px;border-radius:0 10px 10px 0;margin:0 0 14px;font-size:14px}
+.weak b{color:#92400e}
 figure.hinh{margin:10px 0 18px}
 figure.hinh figcaption{font-size:12px;color:var(--mut);margin-top:4px}
 .board{display:flex;gap:10px;overflow-x:auto;padding-bottom:6px}
@@ -65,6 +67,7 @@ table.ba td:nth-child(3){background:#f0fdf4;border-left:3px solid #4ade80}
 .opt.rec::before{content:"ĐỀ XUẤT";display:block;font-size:11px;font-weight:700;color:var(--ac)}
 .opt.on{border:2px solid var(--fg);background:var(--soft)}
 .opt .g{color:var(--ok);font-size:13.5px;margin:2px 0}.opt .m{color:var(--bad);font-size:13.5px;margin:2px 0}
+.opt .khi{color:var(--mut);font-size:13px;margin:6px 0 0;border-top:1px dashed var(--bd);padding-top:6px}
 .q.pk-answered .opt:not(.on){opacity:.5}
 .q .ans{margin-top:8px;font-weight:600}
 .pk-answer{border-top:1px solid var(--bd);margin-top:16px;padding-top:10px}

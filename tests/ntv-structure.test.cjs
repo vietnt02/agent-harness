@@ -104,6 +104,11 @@ test('skill caps: each file of ntv-autopilot fits; over its cap, or a new file o
       `skills/ntv-autopilot/stages/new.md ${budget.NEW_SKILL_FILE_CHARS + 1}/${budget.NEW_SKILL_FILE_CHARS}`,
       `skills/ntv-autopilot/stages/ship.md ${budget.SKILL_BUDGETS['stages/ship.md'] + 1}/${budget.SKILL_BUDGETS['stages/ship.md']}`,
     ]);
+    // A template an agent reads as HTML is capped too.
+    const t = path.join(dir, 'skills', 'ntv-autopilot', 'templates');
+    fs.mkdirSync(t, { recursive: true });
+    fs.writeFileSync(path.join(t, 'plan.html'), 'x'.repeat(budget.SKILL_BUDGETS['templates/plan.html'] + 1));
+    assert.ok(budget.overSkillBudget(dir).includes(`skills/ntv-autopilot/templates/plan.html ${budget.SKILL_BUDGETS['templates/plan.html'] + 1}/${budget.SKILL_BUDGETS['templates/plan.html']}`));
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
