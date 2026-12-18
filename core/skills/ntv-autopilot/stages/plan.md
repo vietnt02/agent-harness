@@ -103,10 +103,10 @@ it lists (`CLAUDE.md` § Mutation gate, Standing permission).
    No gate with a point unchecked: free reads first; one that costs money (`CLAUDE.md`), needs the
    user's access or shows only after the run is an open question saying so.
    With every question answered (`→ bạn:`) and `Hợp đồng đầu ra:` complete (a worker build: its `Thiết kế:`), that turn's
-   text is the final gate (unless the answer ran it: § Approve), short since the page holds the rest: the plan's full path and the page's
+   text is the final gate (unless the answer ran it: § Approve), short since the page holds the rest: the page's
    `file://` link, each tier C step with its impact (or "không có"), each answer it
    rests on in one line, and the words that run it.
-   Each gate: in Orca, the page split right of the chat
+   Each gate names the plan's path; in Orca, the page split right of the chat
    (`orca tab create --worktree path:<cwd> --url <file:// link> --split right` once per plan; hook
    `plan-view-refresh` reloads it on each plan write). Never the page inline; the
    text's questions keep the page's numbers. A changed plan shows its gate again (a follow-up joined to it,

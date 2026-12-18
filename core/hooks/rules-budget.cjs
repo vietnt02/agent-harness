@@ -8,8 +8,8 @@
  * write, so a note lands in time; never a blocking error.
  * A plan of this session set to `status: approved` whose `approved:` quote is neither the user's message
  * after the gate of the plan (the closing text of a turn naming it, shown after the plan was last written) is noted back once per approval
- * (Edit/Write before it runs, a shell write after the Bash call): only the answer to the final gate
- * approves a plan (ntv-autopilot stages/plan.md § Approve); a reply to another point
+ * (Edit/Write before it runs, a shell write after the Bash call): only the answer to its gate (the final
+ * gate, or a question round answered with a run word) approves a plan (ntv-autopilot stages/plan.md § Approve); a reply to another point
  * of the same message is none.
  * PreToolUse(Edit|Write|MultiEdit) setting a plan to `status: done` while a `## Done when` line holds no
  * result (`→ đạt: <evidence>` or `→ bạn ok: "<words>"`) is denied: a plan is done only when every claim is
