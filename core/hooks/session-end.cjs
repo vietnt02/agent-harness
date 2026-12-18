@@ -125,7 +125,28 @@ function reminder(plans, transcript, dirty) {
   );
 }
 
-module.exports = { sessionPlans, closedPlans, planDirs, dirtyRepos, reminder };
+// True when the transcript, after the last write that set one of `planBases` done, wrote a
+// `Desktop/kaizen-*` file or loaded the ntv-kaizen skill: the turn already summed up. Unreadable: false.
+function summedUp(transcript, planBases) {
+  let text;
+  try { text = fs.readFileSync(transcript, 'utf8'); } catch { return false; }
+  let closed = false;
+  let summed = false;
+  for (const line of text.split('\n')) {
+    let rec;
+    try { rec = JSON.parse(line); } catch { continue; }
+    if (rec?.type !== 'assistant' || !Array.isArray(rec.message?.content)) continue;
+    for (const b of rec.message.content) {
+      if (b?.type !== 'tool_use') continue;
+      const input = JSON.stringify(b.input || {});
+      if (planBases.some((p) => input.includes(p)) && /status:\s*done/.test(input)) { closed = true; summed = false; continue; }
+      if (closed && ((b.name === 'Skill' && /ntv-kaizen/.test(String(b.input?.skill || ''))) || /Desktop[\\/]+kaizen-/.test(input))) summed = true;
+    }
+  }
+  return closed && summed;
+}
+
+module.exports = { sessionPlans, closedPlans, planDirs, dirtyRepos, reminder, summedUp };
 if (require.main !== module) return;
 
 let raw = '';
@@ -145,6 +166,13 @@ process.stdin.on('end', () => {
     const plans = closedPlans(input.session_id);
     if (!plans.length) process.exit(0);
     const dirty = dirtyRepos([input.cwd, ...plans.flatMap((p) => planDirs(p.text))]);
+    const transcript = input.source_transcript_path || input.transcript_path;
+    if (summedUp(transcript, plans.map((p) => path.basename(p.file)))) {
+      if (!dirty.length) process.exit(0);
+      process.stderr.write(`session-end: ${dirty.join('\n\n')}\nFile phiên này tạo ra (output lệnh, file tạm): chuyển sang scratchpad của phiên. ` +
+        'File không rõ của ai: không đụng, ghi một dòng Ngoài phạm vi: cho user.\n');
+      process.exit(2);
+    }
     process.stderr.write(`session-end: ${reminder(plans, input.source_transcript_path || input.transcript_path, dirty)}\n`);
     process.exit(2);
   } catch { /* fail open */ }
