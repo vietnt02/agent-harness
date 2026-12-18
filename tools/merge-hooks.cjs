@@ -338,27 +338,54 @@ function main() {
     }
   }
 
-  // A hook pointing at a script under ~/.claude/hooks that no longer exists (the repo dropped it and
-  // the installer removed its link) would error on every call: drop it, and a group it leaves empty.
-  // A script the repo still ships is alive: a dry run has not linked a new hook yet.
+  // A hook pointing at a script under ~/.claude/hooks that the repo retired (listed below) or that no
+  // longer exists (the repo dropped it and the installer removed its link) is dropped, along with any
+  // group (and event array) it leaves empty.
+  const RETIRED_HOOKS = new Set([
+    'watch-guard.cjs',
+    'turn-guard.cjs',
+    'rules-budget.cjs',
+    'answer-first.cjs',
+    'merge-test-strategy.cjs',
+    'dispatch-split-guard.cjs',
+    'worker-start-receipt.cjs',
+    'scout-guard.cjs',
+    'missing-tool-guard.cjs',
+    'heavy-reminder.cjs',
+    'push-base-reminder.cjs',
+    'orca-restart-nudge.cjs',
+    'session-end.cjs',
+    'worktree-after-release.cjs',
+    'secret-file-guard.cjs',
+    'lark-chat-secret-guard.cjs',
+  ]);
   const hooksDir = path.join(homeDir, '.claude', 'hooks').replace(/\\/g, '/');
   const norm = (p) => (isWin ? p.toLowerCase() : p);
   let claudeCommandsRemoved = 0;
   for (const event of Object.keys(currentClaudeSettings.hooks)) {
     const groups = currentClaudeSettings.hooks[event];
     if (!Array.isArray(groups)) continue;
+    let removedHere = 0;
     for (const g of groups) {
       if (!g || !Array.isArray(g.hooks)) continue;
       g.hooks = g.hooks.filter((h) => {
         const k = getHookKey(h, isWin);
         const script = k && k.startsWith('cjs:') ? k.slice(4).split(' ')[0] : null;
-        const dead = script && norm(script).startsWith(norm(hooksDir + '/')) && !fs.existsSync(script) &&
+        const inHooksDir = script && norm(script).startsWith(norm(hooksDir + '/'));
+        const baseName = script ? path.posix.basename(script).toLowerCase() : '';
+        const retired = inHooksDir && RETIRED_HOOKS.has(baseName);
+        const dead = inHooksDir && !fs.existsSync(script) &&
           !fs.existsSync(path.join(repoDir, 'core', 'hooks', path.relative(hooksDir, script)));
-        if (dead) claudeCommandsRemoved++;
-        return !dead;
+        if (retired || dead) { claudeCommandsRemoved++; removedHere++; return false; }
+        return true;
       });
     }
-    currentClaudeSettings.hooks[event] = groups.filter((g) => !g || !Array.isArray(g.hooks) || g.hooks.length > 0);
+    const filtered = groups.filter((g) => !g || !Array.isArray(g.hooks) || g.hooks.length > 0);
+    if (removedHere > 0 && filtered.length === 0) {
+      delete currentClaudeSettings.hooks[event];
+    } else {
+      currentClaudeSettings.hooks[event] = filtered;
+    }
   }
 
   // The auto mode classifier rules belong to the harness: the shared block replaces the installed one

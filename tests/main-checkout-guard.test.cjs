@@ -1,0 +1,100 @@
+'use strict';
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const HOOK = path.resolve(__dirname, '..', 'core', 'hooks', 'main-checkout-guard.cjs');
+
+function makeRepo() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mcg-test-'));
+  const bare = path.join(root, 'remote.git');
+  const main = path.join(root, 'repo');
+  const wt = path.join(root, 'wt');
+  const env = {
+    ...process.env,
+    GIT_CONFIG_GLOBAL: path.join(root, '.gitconfig'),
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 't@example.com',
+    GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 't@example.com',
+  };
+  const g = (args, cwd) => {
+    const r = spawnSync('git', args, { cwd, encoding: 'utf8', env });
+    assert.equal(r.status, 0, `git ${args.join(' ')} failed: ${r.stderr}`);
+    return r.stdout;
+  };
+  fs.mkdirSync(bare);
+  g(['init', '--bare', '-b', 'main'], bare);
+  g(['clone', bare, main], root);
+  fs.writeFileSync(path.join(main, 'a.txt'), '1\n');
+  g(['add', '.'], main);
+  g(['commit', '-m', 'init'], main);
+  g(['push', '-u', 'origin', 'main'], main);
+  g(['worktree', 'add', wt, '-b', 'feat/wt', 'origin/main'], main);
+  return { root, main, wt, tmp: path.join(root, 'tmp'), cleanup: () => fs.rmSync(root, { recursive: true, force: true }) };
+}
+
+function runHook(command, cwd, sessionId, tmpDir) {
+  fs.mkdirSync(tmpDir, { recursive: true });
+  return spawnSync(process.execPath, [HOOK], {
+    input: JSON.stringify({ tool_name: 'Bash', tool_input: { command }, cwd, session_id: sessionId }),
+    encoding: 'utf8',
+    env: { ...process.env, TMPDIR: tmpDir, TEMP: tmpDir, TMP: tmpDir },
+  });
+}
+
+test('main-checkout-guard blocks writes in main checkout (checkout, switch, branch create, commit, merge, reset) and allows in worktree', () => {
+  const { main, wt, tmp, cleanup } = makeRepo();
+  try {
+    const blocked = [
+      'git checkout feat/wt',
+      'git checkout -b feat/new',
+      'git switch -c feat/new',
+      'git branch feat/new',
+      'git commit -m "wip"',
+      'git merge feat/wt',
+      'git reset --hard HEAD',
+    ];
+    for (let i = 0; i < blocked.length; i++) {
+      const sid = `mcg-b-${Date.now()}-${i}`;
+      const r = runHook(blocked[i], main, sid, tmp);
+      assert.equal(r.status, 2, `expected block for "${blocked[i]}" in main checkout`);
+      // Second identical call (same repo + subcommand) passes via block-once.
+      assert.equal(runHook(blocked[i], main, sid, tmp).status, 0, `expected second call to pass for "${blocked[i]}"`);
+      // Same command in linked worktree always passes.
+      assert.equal(runHook(blocked[i], wt, `mcg-wt-${i}`, tmp).status, 0, `expected allow in linked worktree for "${blocked[i]}"`);
+    }
+    // core.hooksPath bypass is always blocked, even in linked worktree.
+    assert.equal(runHook('git -c core.hooksPath=/dev/null commit -m x', wt, 'mcg-hp', tmp).status, 2);
+  } finally {
+    cleanup();
+  }
+});
+
+test('main-checkout-guard allows upkeep in main checkout (worktree add/remove/prune, branch -d/-D, fetch, pull --ff-only)', () => {
+  const { main, tmp, cleanup } = makeRepo();
+  try {
+    const allowed = [
+      'git worktree add ../wt2 -b feat/wt2 origin/main',
+      'git worktree remove ../wt',
+      'git worktree remove --force ../wt',
+      'git worktree prune',
+      'git branch -d feat/wt',
+      'git branch -D unpushed-local',
+      'git branch --list',
+      'git branch -a',
+      'git fetch origin',
+      'git pull --ff-only',
+      'git pull --ff-only origin main',
+      'git pull origin main',
+    ];
+    for (const cmd of allowed) {
+      const r = runHook(cmd, main, `mcg-up-${Date.now()}`, tmp);
+      assert.equal(r.status, 0, `expected upkeep allow for "${cmd}", got stderr: ${r.stderr}`);
+    }
+  } finally {
+    cleanup();
+  }
+});
