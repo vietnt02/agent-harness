@@ -11,7 +11,8 @@ const { ensureKit } = require('../core/hooks/lib/plan-file.cjs');
 
 const HOOK = path.resolve(__dirname, '..', 'core', 'hooks', 'plan-view-refresh.cjs');
 
-test('plan-view-refresh syncs .plan-kit, calls fake orca reload, and never deletes old plan files', () => {
+// The fake `orca` is a POSIX script; on Windows the real `orca.exe` is found on PATH, the URL matching is tested below.
+test('plan-view-refresh syncs .plan-kit, calls fake orca reload, and never deletes old plan files', { skip: process.platform === 'win32' }, () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pvr-test-'));
   try {
     const home = path.join(root, 'home');

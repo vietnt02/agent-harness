@@ -27,7 +27,8 @@ test('session-servers-guard exits 0 cleanly without session_id', () => {
   assert.equal(r.status, 0);
 });
 
-test('session-servers-guard escapes regex metacharacters in session_id', () => {
+// The hook does nothing on Windows (no process environment to read), and the fake lsof/ps are POSIX scripts.
+test('session-servers-guard escapes regex metacharacters in session_id', { skip: process.platform === 'win32' }, () => {
   const fs = require('node:fs');
   const os = require('node:os');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ssg-re-'));
