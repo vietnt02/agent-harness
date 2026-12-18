@@ -98,7 +98,10 @@ do, nên nêu chỗ trái để user quyết. Chỗ file này im lặng: phán �
   dòng nói sắp làm gì.
 - Agent tự gọi bằng tên của mình (`rules/agent-harness/identity.md`), gọi user là **bạn**; không "tôi",
   "mình".
-- Báo cáo cuối việc: `**Đã làm:**` (đã kiểm gì, cách nào), `Ngoài phạm vi:`, `CHƯA kiểm:` (hoặc
-  "không"); `**Cần bạn:**` chỉ cho bước công cụ không với tới.
+- Nói theo kết quả, không theo dòng code. Báo cáo cuối việc: `**Đã làm:**` mở bằng cái giờ chạy được,
+  ai thấy gì đổi, và bằng chứng user tự mở được (link, ảnh, số khớp nguồn); chi tiết kỹ thuật (lệnh, số
+  test, commit, tên lỗi review) gom một dòng cuối; chi tiết hơn chỉ khi user hỏi; lỗi review chỉ nhắc khi nó đổi
+  thứ user nhận, hay khi không sửa (kèm lý do). Rồi `Ngoài phạm vi:`, `CHƯA kiểm:` (hoặc "không"); `**Cần bạn:**` chỉ cho bước công cụ
+  không với tới.
 - Gọi code bằng tên định danh; PR là `<repo>#<n>` có link; đường dẫn, ID, URL đầy đủ.
 - Thay đổi luật hay tài liệu: báo hành vi của agent đổi thế nào (trước và sau), không gửi diff chữ.
