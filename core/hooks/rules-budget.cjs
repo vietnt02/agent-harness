@@ -121,6 +121,25 @@ function gateAnswered(transcript, planBase, quote) {
     const end = lines.findIndex((l, i) => i > at && l.trim() === tag);
     return lines.slice(at, end < 0 ? lines.length : end + 1).join('\n');
   };
+  // Bookkeeping on a plan already approved spends no answer: the `approved:` line (its time fixed), a
+  // `→ đạt:`/`→ bạn ok:` mark on Done when (stages/plan.md step 3), or a turn writing `approved_followup:`
+  // for actions the user approved by name (stages/report.md). An Edit counts when every line it changes is
+  // one of those; a shell write when its plan part writes one of them and no `status: draft`.
+  const BOOK = /^\s*approved(?:_followup)?:|→ (?:đạt|bạn ok):/;
+  const bookkeeping = (input) => {
+    const pairs = [[input.old_string, input.new_string], ...(input.edits || []).map((e) => [e && e.old_string, e && e.new_string])]
+      .filter(([o, n]) => typeof o === 'string' && typeof n === 'string');
+    if (pairs.length) {
+      return pairs.every(([o, n]) => {
+        const ol = o.split('\n'), nl = n.split('\n');
+        const added = nl.filter((l) => !ol.includes(l));
+        const gone = ol.filter((l) => !nl.includes(l));
+        return added.every((l) => BOOK.test(l)) && gone.every((l) => /^\s*approved:/.test(l) || added.some((x) => x.startsWith(l)));
+      });
+    }
+    const part = planPart(input.command);
+    return typeof part === 'string' && !/status:\s*draft/.test(part) && part.split('\n').some((l) => BOOK.test(l) || /approved(?:_followup)?:/.test(l));
+  };
   const writesPlan = (b) => {
     if (b?.type !== 'tool_use') return false;
     const input = b.input || {};
@@ -132,13 +151,15 @@ function gateAnswered(transcript, planBase, quote) {
     try { rec = JSON.parse(line); } catch { continue; }
     const content = rec?.message?.content;
     if (rec?.type === 'assistant') {
-      for (const b of Array.isArray(content) ? content : []) {
+      const blocks = Array.isArray(content) ? content : [];
+      const followup = blocks.some((b) => writesPlan(b) && /approved_followup:/.test(JSON.stringify(b.input || {})));
+      for (const b of blocks) {
         if (b?.type === 'text') { closing = String(b.text || ''); continue; }
         if (b?.type !== 'tool_use') continue;
         closing = '';
         if (writesPlan(b)) {
           gate = false;
-          if (!setsApproved(b.input || {})) answered = false;
+          if (!setsApproved(b.input || {}) && !followup && !(answered && bookkeeping(b.input || {}))) answered = false;
         }
       }
       continue;
