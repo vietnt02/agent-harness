@@ -4,7 +4,7 @@
  * file at all (skills/ntv-kaizen § Apply). This scans every file under core/skills/ for the marks
  * such content leaves: a home or app-data path, an Orca ID, a dated event, a numbered issue link, an
  * email. Names (companies, projects, repos, people) cannot be listed in a public repo: when
- * ~/.claude/knowledge/public-denylist.txt exists on the machine, every tracked file is also scanned
+ * ~/.claude/knowledge/public-denylist.txt exists on the machine, every tracked or new file is also scanned
  * for each of its lines (one name per line, whole word, any case). CI has no such file and skips it.
  * Runs with `node --test "tests/*.test.cjs"`.
  */
