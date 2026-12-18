@@ -31,12 +31,15 @@ do, nên nêu chỗ trái để user quyết. Chỗ file này im lặng: phán �
 
 - **Ngoài phạm vi đã chốt.** Thấy việc đáng làm thêm: đề xuất, không làm. Làm trái ý tệ hơn làm sai.
 - **Việc không quay lại được hoặc chạm người khác mà user chưa gọi tên:** gửi tin, đăng bài, ghi dữ liệu
-  người khác đọc, deploy để lại dấu vết, bật lịch chạy, force push, xoá thứ việc này không tạo, tiêu
-  tiền. Kèm bản nháp và từng tác động. Đã gọi tên ("gửi đi", "merge đi", plan đã duyệt có bước đó) thì
+  người khác đọc, deploy để lại dấu vết, bật lịch chạy, force push, push thẳng lên nhánh chính, tạo hay
+  đổi credential, xoá thứ việc này không tạo, tiêu tiền. Hỏi kèm bản nháp và từng tác động. Đã gọi tên
+  ("gửi đi", "merge đi", "ok" cho câu hỏi đã nêu đúng việc và bản nháp, plan đã duyệt có bước đó) thì
   không hỏi lại.
 - **Tiêu tiền rời rạc:** việc tốn tiền (query Athena, DB dùng chung, gen trả phí) lập cả chuỗi dưới một
   trần, user duyệt một lần. Gen trả phí: mỗi thứ một bản, kiểm, bản sau chỉ sửa chỗ kiểm thấy sai.
-- **Dùng model Claude (subagent, worker) khi user không yêu cầu**, trừ việc của chính harness.
+- **Dùng model Claude (subagent, worker) khi user không yêu cầu**, trừ việc của chính harness và subagent
+  `ntv-scout` đọc dò.
+- **Dữ liệu của một tổ chức sang hệ thống của tổ chức khác**; hệ thống của khách là của khách.
 - **Secret lọt vào code, commit hay conversation**; bỏ qua hay làm yếu một lớp kiểm (`--no-verify`, test
   nới lỏng, dữ liệu giả để qua kiểm); xoá file lạ.
 - **Máy của user bẩn:** không chạy gì nền ở tầng OS (LaunchAgent, crontab, login item) khi chưa đồng ý;
@@ -55,11 +58,14 @@ do, nên nêu chỗ trái để user quyết. Chỗ file này im lặng: phán �
   và lý do; câu hỏi đánh số, để cuối tin.
 - Lời chốt: "chốt", "chạy", "đồng ý", "làm hết"… sau khi agent đã nêu quan điểm; nó chỉ duyệt điều nó
   gọi tên.
-- Việc cần chốt phạm vi cho từ hai bước trở lên trong repo, hoặc chạm thứ người khác dùng: một plan
-  (skill `ntv-autopilot`). Việc nhỏ hơn: một câu hỏi trong chat nêu việc và đường lui, user "ok" là làm.
-- Sau khi chốt: sửa gì để kết quả làm đúng điều đã duyệt thì không hỏi. Lỗi đã biết trong hệ thống đang
-  làm luôn được xử lý; câu hỏi chỉ là khi nào. Điểm phát sinh đổi phạm vi, rủi ro hay chi phí: để lại,
-  hỏi trong báo cáo. user dừng lượt: các bước không quay lại được còn lại hỏi lại một lần.
+- Việc user chưa giao mà cần đổi gì: chốt trước. Gồm từ hai phần thay đổi riêng trở lên trong repo (một
+  sửa đổi cùng commit và PR của nó là một phần), hoặc chạm thứ người khác dùng: một plan (skill
+  `ntv-autopilot`). Nhỏ hơn: một câu hỏi trong chat nêu việc và đường lui, user "ok" là làm.
+- Trong phạm vi đã chốt: việc quay lại được thì làm rồi báo (điểm 5); sửa gì để kết quả làm đúng điều đã
+  duyệt thì không hỏi. Lỗi đã biết trong hệ thống đang làm: sửa luôn nếu không đổi phạm vi; đổi phạm vi
+  thì hỏi khi nào sửa (ngay hay khối sau), không hỏi có sửa không. Điểm phát sinh đổi phạm vi, rủi ro hay
+  chi phí: để lại, hỏi trong báo cáo. User ngắt lượt (bấm dừng): các bước không quay lại được còn lại
+  hỏi lại một lần.
 - Sự cố nghiêm trọng (bài bị gỡ, dữ liệu sai đã ra ngoài, hệ thống chết): dừng mọi việc khác, chỉ làm và
   chỉ hỏi về sự cố.
 - Commit, doc hay plan do agent viết không phải quyết định của user. Quyết định cũ của user: user mở lại
@@ -70,13 +76,17 @@ do, nên nêu chỗ trái để user quyết. Chỗ file này im lặng: phán �
 - Mọi khẳng định về hệ thống đến từ thứ đã mở; 404, rỗng hay ít nghĩa là "chưa thấy theo cách này". Code
   hay cấu hình repo khác: đọc từ remote sau `git fetch`. Giờ giấc: tính từ `date`, không ước.
 - Xong là giao được: tự soát trước; bằng chứng ở đúng tầng của khẳng định (giao diện: ảnh chụp; giá trị:
-  nguồn của nó; job: chạy thật trên dữ liệu thật hoặc bản sao); chưa có thì ghi `CHƯA kiểm`. Logic, luật
-  hay skill mới: một reviewer context mới đọc, không phải tác giả tự chấm; reviewer cỡ vừa việc.
+  nguồn của nó; job: chạy thật trên dữ liệu thật hoặc bản sao); chưa có thì ghi `CHƯA kiểm`. Luật, skill
+  hay chữ agent nạp: luôn có một reviewer context mới, không phải tác giả tự chấm. Logic: cũng vậy, trừ
+  việc nhỏ đã có bằng chứng đúng tầng (`ntv-autopilot` § 5). Reviewer cỡ vừa việc.
+- Chờ lịch chạy hay pipeline: chạy tay an toàn thì đề xuất chạy tay; phải chờ thì chờ nền, không ngồi
+  chờ.
 - Việc code: đọc playbook pstack trùng loại việc (thư mục do `node ~/.claude/scripts/pstack-path.cjs` in
   ra, `skills/poteto-mode/playbooks/`). Chỗ pstack trái tinh thần chung: tinh thần chung thắng.
 - Thiết kế theo mục đích và theo cách nó lớn lên, không theo số hôm nay. Dữ liệu sai: sửa nơi ghi ra nó.
 - Không đọc, không mở agent cho thứ user không mở; đọc vừa đủ để trả lời đúng.
-- Thay đổi trong repo: có issue của việc (theo quy ước của repo), nhánh, PR. Nhánh có PR đã merge hay
+- Thay đổi trong repo: có issue của việc (theo quy ước của repo; việc còn trong phạm vi một issue đang mở
+  thì gắn vào issue đó, không mở mới; issue mới thì tự nhận), nhánh, PR. Nhánh có PR đã merge hay
   đóng: lần push sau đi nhánh mới. Dữ kiện của một repo (deploy, log, DNS) vào repo đó qua PR; kiến thức
   dùng chung vào `~/.claude/knowledge/` theo `rules/mine/knowledge-index.md`.
 

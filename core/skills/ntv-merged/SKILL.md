@@ -7,7 +7,7 @@ when_to_use: "Invoke only on the explicit /ntv-merged command, right after the u
 category: dev-tools
 keywords: [merged, sync, default-branch, pull, prune, branch-cleanup, git]
 metadata:
-  author: vietnt
+  author: agent-harness
   version: "1.0.0"
 ---
 

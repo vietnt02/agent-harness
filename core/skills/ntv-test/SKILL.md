@@ -80,7 +80,7 @@ Read-only, on a fresh `git fetch` and a copy, for the user, who judges by outcom
    runtime (scheduler, permissions, connections), business decision, or code logic a test could
    have caught. Report how many the gate could have caught, and which reality check would have.
 2. **Every test file, never a sample**: each test classed by what it guards (a contract at a boundary, a
-   business rule, failure and recovery, wiring to an external system, a rule of the repo) or by the § 4
+   business rule, failure and recovery, wiring to an external system, a rule of the repo) or by the § 3
    line that retires it, by `file:line`.
 3. **Gaps**: business rules and real past failures no test guards.
 4. Report, business first: escape rate, how many tests stay, are rewritten or go and the CI time they

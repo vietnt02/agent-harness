@@ -1,7 +1,7 @@
 # Số lần theo kiểu lỗi
 
-Mỗi dòng một kiểu lỗi; cộng một khi một phiên cho thấy kiểu lỗi đó (`SKILL.md` bước 2) hay khi áp một
-file kaizen. Không chuyện, không ngày. Kiểu lỗi đã có từ một lần trở lên mà gặp lại thì ghi file kaizen.
+Mỗi dòng một kiểu lỗi; phiên áp kaizen cộng số từ các file kaizen và từ `~/Desktop/kaizen-sai-so.md`
+(`SKILL.md`), qua PR. Không chuyện, không ngày. Kiểu lỗi đã có từ một lần trở lên mà gặp lại thì ghi file kaizen.
 
 | Kiểu lỗi | Số lần |
 |---|---|

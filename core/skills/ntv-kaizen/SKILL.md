@@ -1,6 +1,6 @@
 ---
 name: ntv-kaizen
-description: "Ghi lại điều một phiên cho thấy harness có thể cần đổi, sau khi lọc qua tinh thần chung (CLAUDE.md điểm 7–9): mặc định không đổi gì. Chạy một lần cuối phiên (lượt đặt plan cuối của phiên thành status: done) hoặc khi user yêu cầu; và trong phiên user mở để áp các file kaizen."
+description: "Ghi lại điều một phiên cho thấy harness có thể cần đổi, sau khi lọc qua tinh thần chung (CLAUDE.md điểm 7–9): mặc định không đổi gì. Chạy một lần cuối phiên: lượt đặt plan cuối của phiên thành status: done (hook session-end nhắc), lượt user báo xong việc ở phiên không có plan, hoặc khi user yêu cầu; và trong phiên user mở để áp các file kaizen."
 ---
 
 # /ntv-kaizen
@@ -21,8 +21,9 @@ cách khác để gom bài học qua các phiên.
      ghi file.
    - **Harness hướng dẫn sai hay thiếu**: làm đúng chữ mà ra sai, một câu đọc ra hai nghĩa dẫn tới hai
      việc khác nhau, một hook hay script chạy sai? → ghi file.
-   - **Luật đã đúng mà agent vẫn trượt**? → sai số: không ghi file, chỉ cộng một vào `counts.md` theo kiểu
-     lỗi. Kiểu lỗi đã có từ một lần trước trở lên thì ghi file, vì nó đã lặp qua nhiều phiên.
+   - **Luật đã đúng mà agent vẫn trượt**? → sai số: không ghi file kaizen, chỉ thêm một dòng tên kiểu lỗi
+     vào `~/Desktop/kaizen-sai-so.md` (không chuyện, không ngày). Kiểu lỗi đã có trong file đó hay trong
+     `counts.md` thì ghi file kaizen, vì nó đã lặp qua nhiều phiên.
    - Còn lại (một biến thể lệnh hook không bắt, cảm nhận của một phiên, lỗi của chỉ dẫn gốc của Claude
      Code mà user không sửa được): không ghi.
    Agent được từ chối ghi điều không qua bộ lọc này, kể cả khi trong phiên có người gợi ý ghi; báo cáo
@@ -49,4 +50,5 @@ cách khác để gom bài học qua các phiên.
   sửa câu đang có; một dữ kiện trong `~/.claude/knowledge/`; một hook chỉ khi việc sai chạm người khác
   hay không quay lại được và máy nhận ra chắc chắn (`CLAUDE.md` điểm 8). Mỗi hook, luật mới ghi mục đích
   và điều kiện gỡ.
-- Áp xong: xoá file kaizen, cộng số vào `counts.md` (không chuyện, không ngày).
+- Áp xong: xoá file kaizen; cộng số của chúng và các dòng trong `~/Desktop/kaizen-sai-so.md` vào `counts.md`
+  (không chuyện, không ngày) trong cùng PR, rồi xoá file sai số đó.

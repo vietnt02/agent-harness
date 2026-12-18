@@ -5,7 +5,7 @@ nằm ở phần phục vụ chính bộ máy (nhãn cho lint đọc, câu chữ
 từ tinh thần chung (`core/CLAUDE.md`) và danh sách yêu cầu thật rút từ audit bộ cũ. Mỗi dòng dưới đây là
 một kết quả user cần, và nơi bộ mới giữ nó; dòng "bỏ" kèm lý do theo tinh thần chung.
 
-Quay lại bộ cũ: `git checkout v1-final && sh install.sh`.
+Quay lại bộ cũ (không đổi nhánh checkout chính): `git worktree add ../agent-harness-v1 v1-final && sh ../agent-harness-v1/install.sh`.
 
 ## Yêu cầu → nơi giữ
 
@@ -17,7 +17,7 @@ Quay lại bộ cũ: `git checkout v1-final && sh install.sh`.
 | 4 | Ý user không rõ thì hỏi, không đoán | `CLAUDE.md` điểm 2, § Lời chốt |
 | 5 | Agent làm kiến trúc sư: tự quyết kỹ thuật, đưa một đề xuất; chỉ hỏi chuyện kinh doanh | `CLAUDE.md` điểm 2, § Lời chốt; `ntv-architect` |
 | 6 | Lỗi đã biết luôn được xử lý, chỉ hỏi khi nào | `CLAUDE.md` § Lời chốt |
-| 7 | Việc không quay lại được hay chạm người khác cần user gọi tên; đã gọi tên thì không hỏi lại | `CLAUDE.md` điểm 5, § Điều không được xảy ra; hook `tier-c-guard` |
+| 7 | Việc không quay lại được hay chạm người khác (cả push thẳng lên nhánh chính, tạo credential) cần user gọi tên; đã gọi tên thì không hỏi lại | `CLAUDE.md` điểm 5, § Điều không được xảy ra; hook `tier-c-guard` |
 | 8 | Việc tốn tiền lập một trần, duyệt một lần; gen trả phí một bản | `CLAUDE.md` § Điều không được xảy ra |
 | 9 | Không tốn token, model vào thứ user không mở; model Claude chỉ khi user yêu cầu | `CLAUDE.md` § Điều không được xảy ra, § Làm cho đúng; hook `agent-background-guard` |
 | 10 | Kết quả giao là đúng: tự soát, bằng chứng đúng tầng, nói thẳng phần chưa kiểm | `CLAUDE.md` điểm 6, § Làm cho đúng; `ntv-autopilot` § 5; `ntv-test` |
@@ -37,15 +37,17 @@ Quay lại bộ cũ: `git checkout v1-final && sh install.sh`.
 | 24 | Việc ghi production do coordinator làm, không giao worker | `ntv-autopilot` § 4 |
 | 25 | Review độc lập, vừa sức việc | `ntv-autopilot` § 5 |
 | 26 | Test đúng chứ không nhiều; kiểm trên bản sao của trạng thái thật | `ntv-test` |
-| 27 | Luật nhỏ, không lớn theo từng sự cố | `CLAUDE.md` điểm 7–9; `ntv-kaizen` (lọc trước khi ghi) |
+| 27 | Luật nhỏ, không lớn theo từng sự cố; kaizen vẫn ghi mỗi phiên | `CLAUDE.md` điểm 7–9; `ntv-kaizen` (lọc trước khi ghi); hook `session-end` nhắc khi mọi plan của phiên xong |
 | 28 | Việc code có phương pháp, agent không làm quá tự do | `CLAUDE.md` § Làm cho đúng (playbook pstack trùng loại việc) |
-| 29 | Điều đã chốt sống qua nén context và phiên sau | file plan (`ntv-autopilot` § 1) |
+| 29 | Điều đã chốt sống qua nén context; phiên sau đọc lại được | file plan (`ntv-autopilot` § 1); lời duyệt chỉ có hiệu lực trong phiên đã duyệt |
+| 30 | Dữ liệu của một tổ chức không sang hệ thống tổ chức khác | `CLAUDE.md` § Điều không được xảy ra; autoMode của `settings/claude-settings.shared.json` |
+| 31 | Chạy tay khi an toàn, không ngồi chờ lịch hay pipeline | `CLAUDE.md` § Làm cho đúng |
 
 ## Bỏ, và vì sao
 
 | Thứ bỏ | Vì sao |
 |---|---|
-| 16 hook (`watch-guard`, `turn-guard`, `rules-budget`, `answer-first`, `merge-test-strategy`, `dispatch-split-guard`, `worker-start-receipt`, `scout-guard`, `missing-tool-guard`, `heavy-reminder`, `push-base-reminder`, `orca-restart-nudge`, `session-end`, `worktree-after-release`, `secret-file-guard`, `lark-chat-secret-guard`) | Phần lớn giữ quy trình hay định dạng của chính harness (điểm 9); hai hook secret gộp thành `secret-guard`; một số lấp chỗ Orca nay đã tự làm (điểm 8) |
+| 15 hook (`watch-guard`, `turn-guard`, `rules-budget`, `answer-first`, `merge-test-strategy`, `dispatch-split-guard`, `worker-start-receipt`, `scout-guard`, `missing-tool-guard`, `heavy-reminder`, `push-base-reminder`, `orca-restart-nudge`, `worktree-after-release`, `secret-file-guard`, `lark-chat-secret-guard`) | Phần lớn giữ quy trình hay định dạng của chính harness (điểm 9); hai hook secret gộp thành `secret-guard`; một số lấp chỗ Orca nay đã tự làm (điểm 8) |
 | Khung plan cố định và lint nhãn | Máy chỉ cần trạng thái duyệt và bước không quay lại được (điểm 9); trang soạn theo nội dung |
 | Lớp ánh xạ pstack (`method.md`) | Playbook của pstack đã đặt tên theo loại việc; lớp ánh xạ phải sửa theo mỗi bản pstack (điểm 8) |
 | Kiểm mutation trong `ntv-test` | Công cụ tuỳ chọn, không cổng nào cần (điểm 8) |

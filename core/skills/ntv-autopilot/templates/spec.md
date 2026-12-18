@@ -39,3 +39,7 @@ Câu chèn sẵn (giữ nguyên, bỏ câu không áp dụng):
 - Báo cáo nói đã kiểm gì, cách nào, chưa kiểm gì, vì sao. `worker_done` nhiều dòng: ghi ra file ngoài
   repo rồi gửi bằng `--body-file <file>`.
 - Fetch lỗi thì báo, không đọc tiếp ref cũ trên đĩa.
+- Lệnh bị chặn (do permission hoặc Policy Guardian) thì giữ nguyên thay đổi và báo coordinator qua ask, kèm lệnh
+  và lý do bị chặn; không tìm cách lách.
+- Worker phải xem ảnh, video hay âm thanh (agy): chỉ mở đúng các file media spec liệt kê; cần đo kỹ thuật thì
+  dùng ffmpeg/ffprobe trong shell.

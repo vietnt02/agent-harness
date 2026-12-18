@@ -45,7 +45,8 @@ quay lại được. **Gỡ khi:** nền tảng có cơ chế duyệt và chạy
   lại khi plan đổi.
 - User trả lời câu hỏi: ghi vào trang, trình lại phần còn mở. Không còn câu hỏi: xin chữ "chạy".
 - Duyệt: lời chốt của user sau khi trang đã trình → `status: approved` và dòng `approved:`. Lời duyệt kèm
-  một việc cụ thể ("thêm X rồi chạy"): ghi X vào plan rồi chạy, không trình lại. Đổi phạm vi khác: về
+  một việc cụ thể ("thêm X rồi chạy"): ghi X vào plan rồi chạy, không trình lại; X không quay lại được
+  hay có tin gửi đi thì trình bản nháp của X trước. Đổi phạm vi khác: về
   `draft`, trình lại phần đổi. Plan đã duyệt chỉ có hiệu lực trong phiên đó.
 
 ## 3. Chạy
@@ -66,7 +67,7 @@ quay lại được. **Gỡ khi:** nền tảng có cơ chế duyệt và chạy
   merge. Worker chỉ dựng lệnh và chạy `--dry-run`; coordinator đọc output, chạy thật, đọc lại đích.
 - Đọc dò nhiều chỗ: subagent `ntv-scout`, chạy nền.
 - Việc code theo thiết kế rõ, các mạch song song, việc ở repo hay máy khác: worker Orca, agent Agy
-  (`antigravity`). Model theo `~/.claude/knowledge/orca.md` § Model; model Claude làm worker chỉ khi
+  (`antigravity`). Model theo `~/.claude/knowledge/orca.md` § Model theo vai; model Claude làm worker chỉ khi
   User yêu cầu. Lệnh Orca, cờ và bẫy: `~/.claude/knowledge/orca.md`.
 - Spec theo `templates/spec.md`, viết có dấu (không dấu thì "dung" đọc ra dùng, đừng, đúng, dựng).
   Worktree mới chỉ thấy thứ đã push lên ref base: file coordinator soạn dở thì push trước hay đưa thẳng
@@ -77,8 +78,9 @@ quay lại được. **Gỡ khi:** nền tảng có cơ chế duyệt và chạy
 ## 5. Review và nghiệm thu
 
 - Reviewer có context mới, không phải tác giả; chỉ nhận sản phẩm, phạm vi, nghiệm thu và câu hỏi cố
-  định, không nhận lập luận của tác giả. Chữ agent nạp, logic, luật: luôn có reviewer. Việc nhỏ có bằng
-  chứng đúng tầng (UI: ảnh; logic: test đỏ rồi xanh): không cần.
+  định, không nhận lập luận của tác giả. Chữ agent nạp, luật, skill: luôn có reviewer. Logic: có
+  reviewer, trừ việc nhỏ (một sửa đổi, không ở đường nhạy cảm) đã có bằng chứng đúng tầng (UI: ảnh;
+  logic: test đỏ rồi xanh).
 - Vòng 1 đọc cả diff, báo mọi thứ thấy. Vòng 2 (tối đa): reviewer mới, chỉ đọc bản sửa và danh sách
   finding. Coordinator quyết từng finding, đối chiếu ít nhất một bằng chứng với nguồn thật; PASS chỉ là
   đầu vào. Không sửa thì ghi vào PR và báo user.
@@ -91,8 +93,8 @@ quay lại được. **Gỡ khi:** nền tảng có cơ chế duyệt và chạy
 
 - Trước merge: đọc toàn bộ diff tới đúng SHA sẽ merge, chạy check của repo trên SHA đó, đọc test nào
   thật sự đã chạy. Head chứa base mới nhất trước lần push cuối.
-- Nhiều PR một lúc: gộp lên một nhánh tích hợp từ base mới nhất, test một lần, một lần push lên nhánh
-  chính. PR kế chỉ merge khi pipeline nhánh chính của lần trước đã xanh.
+- Nhiều PR một lúc: gộp lên một nhánh tích hợp từ base mới nhất, test một lần, mở một PR từ nhánh đó để
+  pipeline nhánh chính chạy một lần. PR kế chỉ merge khi pipeline nhánh chính của lần trước đã xanh.
 - Sau merge: "đã deploy" chỉ khi đọc lại đích (thứ đang chạy trên production). Sai sau deploy: nguyên
   nhân chưa chứng minh, hay bản sửa ra chậm hơn một lần revert, thì revert trước.
 
