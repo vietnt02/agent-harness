@@ -8,7 +8,7 @@ One report per block, in the fields of `templates/report.md`, in this order:
 - `**Đã park:**` each item, why, and the exact command or decision it needs.
 - `**Ngoài phạm vi:**` and `**CHƯA kiểm:**` (`templates/report.md`).
 
-`status: done` only when every `chốt làm` action ran, every `## Done when` line holds `→ đạt:` or
+`status: done` only when every `chốt làm` action ran, every `Rủi ro và cách chặn:` line (old layout: `## Done when`) holds `→ đạt:` or
 `→ bạn ok:`, and `CHƯA kiểm:` says "không"; a line only the user can check: the report asks them to look
 (what, its link) and the plan stays open until their ok.
 

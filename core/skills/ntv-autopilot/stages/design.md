@@ -5,9 +5,9 @@
 - Compare the viable approaches yourself on their worst plausible case; pick the best one by
   `purpose-and-numbers.md` § The best design.
 - Rejected approaches appear only as one line each: "đã loại X vì …".
-- Each choice names the principle that decided it, as the plan's `## Method` asks (`stages/plan.md`
+- Each choice names the principle that decided it, as the plan's `Kỹ thuật:` asks (`stages/plan.md`
   step 3); its reads (problem restated, premise tested, playbook and principles read) come before
-  the design here, and the plan's Method records them.
+  the design here, and the plan's `Kỹ thuật:` records them.
 - What to ask Viet: `CLAUDE.md` § Who decides what, phrased in what he feels ("A: khách chờ 5–10
   giây…; B: …").
 

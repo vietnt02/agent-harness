@@ -2353,7 +2353,7 @@ test('merge-test-strategy: blocks gh/glab merge once with approved Test strategy
 
     const first = run('glab mr merge 1 --yes');
     assert.equal(first.status, 2, first.stderr);
-    assert.match(first.stderr, /merge-test-strategy: plan đã duyệt của phiên ghi Test strategy dưới đây/);
+    assert.match(first.stderr, /merge-test-strategy: plan đã duyệt của phiên ghi Test strategy \(mẫu 3 phần: Rủi ro và cách chặn\) dưới đây/);
     assert.ok(first.stderr.includes('- check 15'));
     assert.ok(!first.stderr.includes('- check 16'), 'caps section lines at 15');
     assert.match(first.stderr, /Said once for `glab mr merge 1 --yes`/);

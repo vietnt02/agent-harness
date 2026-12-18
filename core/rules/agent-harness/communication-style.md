@@ -13,6 +13,8 @@
   report. Answering my question adds none. No ask box.
 - Each point its own `- ` line, full clauses; a table when items share attributes (≤4 cols).
   Detailing one item of a list: send it, offer the rest in a line. A list holds each item it announced.
+- A doc, rule or skill change for me to read: a `node ~/.claude/scripts/view.cjs diff --base <ref> -- <paths>` page shown like a
+  plan's (`ntv-autopilot` `stages/plan.md` step 5), no ```diff block.
 
 ## Language
 

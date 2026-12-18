@@ -25,7 +25,7 @@ all of them:
 - Opening a PR and its body: the repo's own PR/MR template; force push only as tier C, and never on a
   branch whose PR is open.
 - On tests, `ntv-test` wins. A live switch keeps both states until the user switches
-  (`stages/plan.md`, Prerequisites). A reply follows `communication-style.md`.
+  (`stages/plan.md`, `Cần sẵn:`). A reply follows `communication-style.md`.
 
 ## Playbooks (`skills/poteto-mode/playbooks/<name>.md`)
 

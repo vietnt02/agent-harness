@@ -2,7 +2,8 @@
 'use strict';
 /**
  * merge-test-strategy.cjs - PreToolUse(Bash): before `gh pr merge` or `glab mr merge`, when the
- * session has an approved plan with a non-empty `## Test strategy` section, block once per merge in
+ * session has an approved plan with a non-empty `## Test strategy` section (in the three-part layout, its
+ * `Rủi ro và cách chặn:` block), block once per merge in
  * the session (lib/block-once.cjs `firstTimeFor`, keyed by the tool, repo and PR/MR it merges) to remind
  * the agent to match each line with observed evidence or mark it CHƯA kiểm in the merge question.
  * Fails open on any error.
@@ -12,9 +13,10 @@ const { approvedPlans } = require('./lib/approved-plan.cjs');
 const { firstTimeFor, againFor } = require('./lib/block-once.cjs');
 const { commands, program, innerScript } = require('./lib/shell-words.cjs');
 const { isMergeCommand } = require('./tier-c-guard.cjs');
+const { planTests } = require('./lib/artifact-lint.cjs');
 
 const MAX_LINES = 15;
-const HEADER = 'merge-test-strategy: plan đã duyệt của phiên ghi Test strategy dưới đây. ' +
+const HEADER = 'merge-test-strategy: plan đã duyệt của phiên ghi Test strategy (mẫu 3 phần: Rủi ro và cách chặn) dưới đây. ' +
   'Trước khi merge, đối chiếu từng dòng với bằng chứng đã có (output, link); ' +
   'dòng chưa có bằng chứng thì chạy kiểm, hoặc nêu nó là CHƯA kiểm trong câu hỏi merge gửi user.';
 
@@ -58,14 +60,7 @@ function mergeTarget(words, cwd) {
 function testStrategyLines(plans) {
   const out = [];
   for (const text of plans) {
-    const body = String(text || '').replace(/\r\n/g, '\n').replace(/^---\n[\s\S]*?\n---\n?/, '');
-    const lines = body.split('\n');
-    const start = lines.findIndex((l) => /^##[ \t]+Test strategy[ \t]*$/.test(l));
-    if (start < 0) continue;
-    const end = lines.findIndex((l, i) => i > start && /^##[ \t]+/.test(l));
-    for (const l of lines.slice(start + 1, end < 0 ? lines.length : end)) {
-      if (l.trim()) out.push(l);
-    }
+    for (const l of planTests(text).split('\n')) if (l.trim()) out.push(l);
   }
   return out;
 }

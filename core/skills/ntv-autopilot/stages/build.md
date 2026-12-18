@@ -131,7 +131,7 @@ của tài khoản agy đang dùng: `~/.claude/knowledge/orca.md` § Antigravity
   tự nạp: coordinator tự làm (§ 1). Không giao task dài cho model context ngắn (frontmatter của file model): chia
   nhỏ, mỗi task một worker mới, commit và push mỗi nhóm việc ≤ 30 phút. `gpt-luna` không dùng
   (`adapters/models/gpt-luna.md`).
-- Trước mỗi lần giao (trừ `ntv-scout`) đọc quota model định dùng (lệnh: knowledge), ghi ở Prerequisites
+- Trước mỗi lần giao (trừ `ntv-scout`) đọc quota model định dùng (lệnh: knowledge), ghi ở `Cần sẵn:`
   (sau duyệt: report). Hết quota thì hỏi user, không tự đổi sang model khác; không đọc được thì giao.
 - **Builder trượt review hai vòng** trên cùng một thiết kế đã duyệt (§ 1, Sửa trên bản sửa): Hydrogen →
   coordinator xem lại spec: giữ thiết kế thì giao Neon ngay; đổi thiết kế thì plan về `draft`, Neon chỉ
