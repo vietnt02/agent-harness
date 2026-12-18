@@ -302,7 +302,7 @@ function readOnlyDispatch(command, cwd) {
 
 // Why a new dispatch or send should wait for a gate: '' when an approved plan of this session is newer
 // than every user prompt. `plans` are the approved plans' texts; `lines` the transcript tail.
-const APPROVED_LINE = /^approved:.*$/gm;
+const APPROVED_LINE = /^approved(?:_followup)?:.*$/gm;
 const STAMP = /(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/g;
 // Prompts no person typed: Orca's worker messages, compact summaries and local-command output, tags.
 const NOT_TYPED = /^\s*(?:<|────|Another Claude session sent|This session is being continued)/;

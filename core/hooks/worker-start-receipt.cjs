@@ -466,7 +466,7 @@ process.stdin.on('end', () => {
       lines.push('selector_not_found: `--worktree path:` chỉ nhận worktree của repo đã có trong Orca (`orca worktree ps --json` thấy nó); ' +
         'repo chưa có thì `orca repo add --path <repo>` trước, hoặc đặt worker ở worktree của repo đã có và đọc repo kia bằng `git -C`. ' +
         'Worktree vừa `git worktree add`: Orca thấy nó sau vài giây, chờ tới khi `orca worktree ps --json` có đường dẫn đó rồi gọi lại. ' +
-        '`--setup`, `--name`, `--base-branch` chỉ đi với `--worktree new-child|new-top-level`.');
+        '`--name`, `--repo`, `--base-branch`, `--display-name`, `--comment`, `--setup` chỉ đi với `--worktree new-child|new-top-level`.');
     }
     for (const message of errors) {
       const refs = guideLines(message);

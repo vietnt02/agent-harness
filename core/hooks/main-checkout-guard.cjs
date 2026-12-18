@@ -80,8 +80,10 @@ const TMP_ROOTS = [...new Set(['/tmp', '/private/tmp', os.tmpdir()].flatMap((r) 
 const inScratchpad = (dir) => {
   const fold = (x) => (process.platform === 'win32' ? x.toLowerCase() : x);
   const d = fold(toSlash(dir));
-  const chat = process.env.ORCA_CHAT_SCRATCH_DIR ? fold(toSlash(path.resolve(process.env.ORCA_CHAT_SCRATCH_DIR))).replace(/\/+$/, '') : '';
-  if (chat && (d === chat || d.startsWith(`${chat}/`))) return true;
+  const env = process.env.ORCA_CHAT_SCRATCH_DIR;
+  const chats = env ? [path.resolve(env), (() => { try { return fs.realpathSync(env); } catch { return ''; } })()]
+    .filter(Boolean).map((c) => fold(toSlash(c)).replace(/\/+$/, '')) : [];
+  if (chats.some((c) => d === c || d.startsWith(`${c}/`))) return true;
   return TMP_ROOTS.map(fold).some((r) => d.startsWith(`${r}/`) && /^\/claude(-\d+)?\/[^/]+\/[^/]+\/scratchpad(\/|$)/.test(d.slice(r.length)));
 };
 

@@ -126,7 +126,8 @@ function reminder(plans, transcript, dirty) {
 }
 
 // True when the transcript, after the last write that set one of `planBases` done, wrote a
-// `Desktop/kaizen-*` file or loaded the ntv-kaizen skill: the turn already summed up. Unreadable: false.
+// `Desktop/kaizen-*` file or loaded the ntv-kaizen skill (Skill, or Read of its SKILL.md on Agy): the turn
+// already summed up. Unreadable: false.
 function summedUp(transcript, planBases) {
   let text;
   try { text = fs.readFileSync(transcript, 'utf8'); } catch { return false; }
@@ -140,7 +141,9 @@ function summedUp(transcript, planBases) {
       if (b?.type !== 'tool_use') continue;
       const input = JSON.stringify(b.input || {});
       if (planBases.some((p) => input.includes(p)) && /status:\s*done/.test(input)) { closed = true; summed = false; continue; }
-      if (closed && ((b.name === 'Skill' && /ntv-kaizen/.test(String(b.input?.skill || ''))) || /Desktop[\\/]+kaizen-/.test(input))) summed = true;
+      const loads = (b.name === 'Skill' && /ntv-kaizen/.test(String(b.input?.skill || ''))) ||
+        (b.name === 'Read' && /ntv-kaizen[\\/]+SKILL\.md/.test(String(b.input?.file_path || '')));
+      if (closed && (loads || /Desktop[\\/]+kaizen-/.test(input))) summed = true;
     }
   }
   return closed && summed;
@@ -166,8 +169,8 @@ process.stdin.on('end', () => {
     const plans = closedPlans(input.session_id);
     if (!plans.length) process.exit(0);
     const dirty = dirtyRepos([input.cwd, ...plans.flatMap((p) => planDirs(p.text))]);
-    const transcript = input.source_transcript_path || input.transcript_path;
-    if (summedUp(transcript, plans.map((p) => path.basename(p.file)))) {
+    // Claude-shaped records: on Agy the bridge's translation (transcript_path), not its own source file.
+    if (summedUp(input.transcript_path || input.source_transcript_path, plans.map((p) => path.basename(p.file)))) {
       if (!dirty.length) process.exit(0);
       process.stderr.write(`session-end: ${dirty.join('\n\n')}\nFile phiên này tạo ra (output lệnh, file tạm): chuyển sang scratchpad của phiên. ` +
         'File không rõ của ai: không đụng, ghi một dòng Ngoài phạm vi: cho user.\n');

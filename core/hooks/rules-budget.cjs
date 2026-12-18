@@ -140,7 +140,7 @@ function gateAnswer(transcript, planBase, quote) {
         const ol = o.split('\n'), nl = n.split('\n');
         const added = nl.filter((l) => !ol.includes(l));
         const gone = ol.filter((l) => !nl.includes(l));
-        return added.every((l) => BOOK.test(l)) && gone.every((l) => /^\s*approved:/.test(l) || added.some((x) => x.startsWith(l)));
+        return added.every((l) => BOOK.test(l)) && gone.every((l) => BOOK.test(l) || added.some((x) => x.startsWith(l)));
       });
     }
     const part = planPart(input.command);
@@ -279,7 +279,7 @@ function alreadyTold(sessionId, key) {
 // for a subagent or an Orca worker: they follow their brief or spec, and ntv-autopilot is not theirs.
 function noPlanNudge(file, sessionId, transcript, agentId) {
   if (!sessionId || agentId || isPlan(file) || alreadyTold(sessionId, '<no plan>')) return null;
-  const skip = [CLAUDE_DIR, process.env.CLAUDE_CONFIG_DIR, os.tmpdir()].filter(Boolean);
+  const skip = [CLAUDE_DIR, process.env.CLAUDE_CONFIG_DIR, os.tmpdir(), process.env.ORCA_CHAT_SCRATCH_DIR].filter(Boolean);
   if (skip.some((d) => inside(file, path.resolve(d))) || !inWorkTree(file)) return null;
   if ((transcript && dispatchedWorker(transcript)) || sessionHasPlan(sessionId)) return null;
   if (!firstTold(sessionId, '<no plan>', 'once')) return null;
