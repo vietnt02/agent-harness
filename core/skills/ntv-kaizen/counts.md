@@ -1,8 +1,14 @@
-# Incident counts
+# Số lần theo kiểu lỗi
 
-One row per stage or field of `ntv-autopilot` (or hook) an incident hit; a kaizen session adds one
-when it applies a file. A row at 2 first asks Viet whether that stage or rule should stay at all (its
-purpose, what breaks without it); then it is deleted or redesigned, never given another sentence.
+Mỗi dòng một kiểu lỗi; cộng một khi một phiên cho thấy kiểu lỗi đó (`SKILL.md` bước 2) hay khi áp một
+file kaizen. Không chuyện, không ngày. Kiểu lỗi đã có từ một lần trở lên mà gặp lại thì ghi file kaizen.
+
+| Kiểu lỗi | Số lần |
+|---|---|
+
+## Bộ cũ (trước bản dựng lại, tag `v1-final`)
+
+Đếm theo phần của bộ luật cũ, giữ làm lịch sử; các phần này phần lớn đã bỏ.
 
 | Stage or field | Count |
 |---|---|
