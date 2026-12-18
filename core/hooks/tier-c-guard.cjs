@@ -15,9 +15,29 @@ const { commands, program, innerScript, assignments, scriptsRun, dropHeredocs } 
 
 const TAIL_BYTES = 1024 * 1024;
 const POST_INTERRUPT_PROMPTS = 3;
-const TIER_C = /\bairflow\s+dags\s+(pause|unpause|backfill)\b|\bairflow\s+dags\s+trigger\b[^;&|'"\n]*?\s(-c|--conf)(\s|=)/;
 const ASK_ANSWER = /(Your questions have been answered|User has answered your questions?)/;
 const INTERRUPT = /^\[Request interrupted by user/;
+const baseExe = (s) => path.posix.basename(String(s || '').replace(/\\/g, '/')).replace(/\.exe$/i, '').toLowerCase();
+const escapeRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+function airflowTierC(command, depth = 0) {
+  for (const raw of commands(command)) {
+    const w = program(raw);
+    const inner = innerScript(w);
+    if (inner !== null && depth < 3) {
+      const hit = airflowTierC(inner, depth + 1);
+      if (hit) return hit;
+      continue;
+    }
+    if (baseExe(w[0]) !== 'airflow' || w[1] !== 'dags') continue;
+    const sub = w[2] || '';
+    if (/^(pause|unpause|backfill)$/.test(sub)) return `airflow dags ${sub}`;
+    if (sub === 'trigger' && w.slice(3).some((a) => a === '-c' || a === '--conf' || /^(?:-c|--conf)=/.test(a))) {
+      return 'airflow dags trigger --conf';
+    }
+  }
+  return null;
+}
 
 const LARK_IM_SEND = /^\+messages-(send|reply|edit)$/;
 const LARK_MAIL_SEND = /^\+(send|reply|forward)$/;
@@ -45,13 +65,14 @@ function resolveBody(value, flag, raw, vars, cwd) {
   return v;
 }
 
-function larkSendText(raw, cwd) {
+function larkSendTexts(raw, cwd) {
   const vars = {};
+  const texts = [];
   for (const words of commands(raw)) {
     const set = assignments(words);
     if (set) { for (const [k, x] of set) vars[k] = x; continue; }
     const w = program(words);
-    if (path.basename(w[0] || '') !== 'lark-cli') continue;
+    if (baseExe(w[0]) !== 'lark-cli') continue;
     if (w.includes('--dry-run')) continue;
     const imAt = w.indexOf('im');
     const mailAt = w.indexOf('mail');
@@ -61,12 +82,24 @@ function larkSendText(raw, cwd) {
     if (start < 0) continue;
     for (let k = start; k < w.length; k++) {
       const eq = /^--(text|markdown|content|body|html)=([\s\S]*)$/.exec(w[k]);
-      if (eq) return resolveBody(eq[2], eq[1], raw, vars, cwd);
-      if (BODY_FLAG.test(w[k]) && k + 1 < w.length) return resolveBody(w[k + 1], w[k].slice(2), raw, vars, cwd);
+      if (eq) {
+        const body = resolveBody(eq[2], eq[1], raw, vars, cwd);
+        if (body !== null) texts.push(body);
+        break;
+      }
+      if (BODY_FLAG.test(w[k]) && k + 1 < w.length) {
+        const body = resolveBody(w[k + 1], w[k].slice(2), raw, vars, cwd);
+        if (body !== null) texts.push(body);
+        break;
+      }
     }
-    return null;
   }
-  return null;
+  return texts;
+}
+
+function larkSendText(raw, cwd) {
+  const texts = larkSendTexts(raw, cwd);
+  return texts.length ? texts[0] : null;
 }
 
 const plain = (t) => String(t).normalize('NFC').replace(/^```.*$/gm, ' ').replace(/^[ \t]*>[ \t]?/gm, '')
@@ -111,7 +144,7 @@ function matchLinePattern(pattern, line) {
 function matchesPlanSend(draft, text) {
   const want = plain(text);
   if (!want) return true;
-  if (plain(draft).includes(want)) return true;
+  if (plain(draft) === want) return true;
   const dLines = plainLines(draft);
   const mLines = plainLines(text);
   if (!mLines.length || dLines.length !== mLines.length) return false;
@@ -155,7 +188,7 @@ function automationRun(transcript) {
     const typed = tag('name') ? `${tag('name')} ${tag('args') || ''}` : first;
     const lead = plain(typed).slice(0, 120);
     return list.some((a) => a && a.prompt && lead && (plain(a.prompt).startsWith(lead) || lead.startsWith(plain(a.prompt).slice(0, 120))));
-  } catch { return true; }
+  } catch { return false; }
 }
 
 // Force push detection & plan matching against `data-force-push="<branch>"`.
@@ -183,8 +216,8 @@ function forcePush(command, depth = 0) {
       let remote = false;
       for (let k = 0; k < args.length; k++) {
         const w = args[k];
-        if (/^(?:-o|--push-option|--repo|--receive-pack|--exec)$/.test(w)) { if (w === '--repo') remote = true; k++; continue; }
-        if (/^--repo=/.test(w)) { remote = true; continue; }
+        if (/^(?:-o|--push-option|--repo|--receive-pack|--exec)$/.test(w)) { k++; continue; }
+        if (/^--repo=/.test(w)) continue;
         if (w.startsWith('-') || /^\d*[<>]/.test(w)) continue;
         if (!remote) { remote = true; continue; }
         const dest = w.replace(/^\+/, '').split(':').pop().replace(/^refs\/heads\//, '');
@@ -194,6 +227,14 @@ function forcePush(command, depth = 0) {
     }
   }
   return null;
+}
+
+function promptAllowsForce(prompt, branches = []) {
+  if (!prompt || !branches.length || !FORCE_WORDS.test(prompt) || isQuestion(prompt) || FORCE_NOT.test(prompt)) return false;
+  return branches.every((br) => {
+    const re = new RegExp(`(?<![\\p{L}\\p{N}_./-])${escapeRe(br)}(?![\\p{L}\\p{N}_/-]|\\.[\\p{L}\\p{N}_/-])`, 'u');
+    return re.test(prompt);
+  });
 }
 
 function planAllowsForce(plan, branches = []) {
@@ -214,11 +255,12 @@ function verbAt(words, from, valueFlag) {
 }
 function dockerWrite(words) {
   const w = program(words);
-  if (w[0] === 'docker-compose') {
+  const bin = baseExe(w[0]);
+  if (bin === 'docker-compose') {
     const v = w[verbAt(w, 1, COMPOSE_VALUE)] || '';
     return COMPOSE_WRITE.test(v) ? `docker-compose ${v}` : null;
   }
-  if (w[0] !== 'docker') return null;
+  if (bin !== 'docker') return null;
   const i = verbAt(w, 1, DOCKER_VALUE);
   const v = w[i] || '';
   if (v === 'compose') {
@@ -296,7 +338,7 @@ function latestHuman(records) {
   return { prompt, askAnswered, sinceInterrupt: Infinity };
 }
 
-module.exports = { forcePush, FORCE_WORDS, planAllowsForce, latestHuman, remoteDockerWrite, larkSendText, shownToUser, matchesPlanSend };
+module.exports = { forcePush, FORCE_WORDS, planAllowsForce, promptAllowsForce, latestHuman, remoteDockerWrite, larkSendText, larkSendTexts, airflowTierC, shownToUser, matchesPlanSend };
 if (require.main !== module) return;
 
 let input = '';
@@ -322,8 +364,11 @@ process.stdin.on('end', () => {
         process.stderr.write(`${what}A subagent or worker never force-pushes: merge the base instead of rebasing, or ask the coordinator.\n`);
         process.exit(2);
       }
-      const { prompt } = data.transcript_path ? latestHuman(tailRecords(data.transcript_path)) : { prompt: null };
-      const named = (prompt && FORCE_WORDS.test(prompt) && !isQuestion(prompt) && !FORCE_NOT.test(prompt)) ||
+      let prompt = null;
+      if (data.transcript_path) {
+        try { ({ prompt } = latestHuman(tailRecords(data.transcript_path))); } catch { prompt = null; }
+      }
+      const named = promptAllowsForce(prompt, forced.branches) ||
         approvedPlans(data.session_id, data.cwd, data.transcript_path).some((p) => planAllowsForce(p, forced.branches));
       if (!named) {
         process.stderr.write(`${what}Merge the base instead of rebasing a pushed branch. If it must be forced, ask the user ` +
@@ -335,28 +380,37 @@ process.stdin.on('end', () => {
     if (remote && data.agent_id) refuse('a subagent never makes; report what you need read');
     if (data.agent_id) process.exit(0);
 
-    const larkText = data.transcript_path ? larkSendText(raw, data.cwd) : null;
-    if (larkText !== null && !shownToUser(tailRecords(data.transcript_path), larkText) &&
-      !shownToUser(allRecords(data.transcript_path), larkText) &&
-      !shownInApprovedPlan(data.session_id, data.cwd, data.transcript_path, larkText) &&
-      !automationRun(data.transcript_path)) {
-      process.stderr.write(
-        'tier-c-guard: the message this command sends never appeared to the user as text (not in your replies, ' +
-          'not in their words, and not in `<blockquote data-send="...">` of an approved plan). ' +
-          'Write the full draft in your reply first, then send exactly that text.\n'
-      );
-      process.exit(2);
+    const larkSends = data.transcript_path ? larkSendTexts(raw, data.cwd) : [];
+    if (larkSends.length) {
+      let tail = [];
+      let all = [];
+      try { tail = tailRecords(data.transcript_path); } catch { tail = []; }
+      try { all = allRecords(data.transcript_path); } catch { all = []; }
+      for (const larkText of larkSends) {
+        if (!shownToUser(tail, larkText) &&
+          !shownToUser(all, larkText) &&
+          !shownInApprovedPlan(data.session_id, data.cwd, data.transcript_path, larkText) &&
+          !automationRun(data.transcript_path)) {
+          process.stderr.write(
+            'tier-c-guard: the message this command sends never appeared to the user as text (not in your replies, ' +
+              'not in their words, and not in `<blockquote data-send="...">` of an approved plan). ' +
+              'Write the full draft in your reply first, then send exactly that text.\n'
+          );
+          process.exit(2);
+        }
+      }
     }
 
     if (remote && data.transcript_path && dispatchedWorker(data.transcript_path)) {
       refuse('a worker never makes; ask the coordinator');
     }
 
-    const command = dropHeredocs(raw);
-    const tierC = TIER_C.exec(command);
+    const tierC = airflowTierC(raw);
     if (!tierC && !remote) process.exit(0);
     if (data.permission_mode === 'bypassPermissions' || !data.transcript_path) process.exit(0);
-    const { prompt, askAnswered, sinceInterrupt } = latestHuman(tailRecords(data.transcript_path));
+    let human;
+    try { human = latestHuman(tailRecords(data.transcript_path)); } catch { process.exit(0); }
+    const { prompt, askAnswered, sinceInterrupt } = human;
     if (prompt === null || askAnswered || /<command-name>/.test(prompt)) process.exit(0);
     const approves = isApproval(prompt);
     const afterInterrupt = sinceInterrupt < POST_INTERRUPT_PROMPTS && !approves;
@@ -365,7 +419,7 @@ process.stdin.on('end', () => {
     if (!asking && !afterInterrupt) process.exit(0);
     const quote = prompt.replace(/\s+/g, ' ').slice(0, 160);
     process.stderr.write(
-      `tier-c-guard: "${tierC ? tierC[0] : remoteText}" is tier C, but the user's latest words ("${quote}") ` +
+      `tier-c-guard: "${tierC ? tierC : remoteText}" is tier C, but the user's latest words ("${quote}") ` +
         (asking ? 'are a question, not a go-ahead. ' : 'come right after an interrupt. ') +
         'Answer first, state what you would run, and ask.' + (tierC ? '' : readHint(remote.hit)) + '\n'
     );

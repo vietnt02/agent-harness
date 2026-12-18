@@ -24,8 +24,29 @@ function isSecretPath(filePath) {
   return SECRET_BASE.test(base);
 }
 
+const baseExe = (cmd) => path.posix.basename(String(cmd || '').replace(/\\/g, '/')).replace(/\.exe$/i, '').toLowerCase();
+
+function expandBraces(s) {
+  const m = /\{([^{}]+)\}/.exec(s);
+  if (!m) return [s];
+  return m[1].split(',').flatMap((part) => expandBraces(s.slice(0, m.index) + part + s.slice(m.index + m[0].length)));
+}
+
+function isSecretGlob(glob) {
+  if (!glob) return false;
+  const parts = expandBraces(String(glob)).flatMap((g) => g.split(',')).map((p) => p.trim()).filter(Boolean);
+  return parts.some((p) => {
+    if (p.startsWith('!')) return false;
+    const base = path.posix.basename(p.replace(/\\/g, '/'));
+    if (!base || SAFE_FILE.test(base)) return false;
+    const probe = base.replace(/\*+/g, 'x').replace(/\?/g, 'x');
+    return isSecretPath(base) || (/\.(?:env|pem)$/i.test(base) && !/^\.env\.(example|sample|template|dist)$/i.test(base)) ||
+      (/^(?:\.env\.|credentials.*json$|id_(?:rsa|ed25519))/i.test(base) && isSecretPath(probe));
+  });
+}
+
 const SIMPLE_PRINTERS = new Set(['cat', 'less', 'more', 'head', 'tail', 'bat', 'get-content', 'gc', 'type']);
-const KEY_NAME_PATTERN = /^\^(?:\[[\w-]+\]|\w)(?:\[[\w-]+\]|\w|[*+?])*=?$/;
+const KEY_NAME_PATTERN = /^\^(?:\[\^=[^\]]*\]|\[[\w-]+\]|\w)(?:\[\^=[^\]]*\]|\[[\w-]+\]|\w|[*+?])*=?$/;
 const GREP_OPT_VAL = /^(--(max-count|after-context|before-context|context|label|include|exclude|exclude-dir|color|colour|directories|binary-files))$/;
 const REDIR = /(\d*<<<|\d*<<-?|\d*<>|&>>?|\d*>>?&?|\d*<&?)/;
 const SHOWN = /^["']?(\/dev\/(stdout|stderr|tty|fd\/[12])["']?$|&|\()/;
@@ -133,6 +154,7 @@ function sedFiles(args) {
 function awkFiles(args) {
   const pos = [];
   let hasProgFile = false;
+  let sep = '';
   let opts = true;
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
@@ -143,8 +165,16 @@ function awkFiles(args) {
     const letters = a.slice(1);
     for (let k = 0; k < letters.length; k++) {
       const ch = letters[k];
-      if ('fFv'.includes(ch)) { if (ch === 'f') hasProgFile = true; if (k === letters.length - 1) i++; break; }
+      if ('fFv'.includes(ch)) {
+        if (ch === 'f') hasProgFile = true;
+        if (ch === 'F') sep = k === letters.length - 1 ? String(args[i + 1] ?? '') : letters.slice(k + 1);
+        if (k === letters.length - 1) i++;
+        break;
+      }
     }
+  }
+  if (!hasProgFile && sep === '=' && pos.length && /^\s*\{\s*print\s+\$1\s*;?\s*\}\s*$/.test(pos[0])) {
+    return null;
   }
   return (hasProgFile ? pos : pos.slice(1)).filter((w) => !/^\w+=/.test(w));
 }
@@ -169,9 +199,9 @@ function printerFiles(name, args) {
 // Check bare `printenv` or bare `env` (no command to execute).
 function isBareEnvDump(argv, prog) {
   if (prog.length === 0) {
-    return argv.some((w) => !/^\w+=/.test(w) && path.posix.basename(w.replace(/\\/g, '/')).toLowerCase() === 'env');
+    return argv.some((w) => !/^\w+=/.test(w) && baseExe(w) === 'env');
   }
-  const name = path.posix.basename((prog[0] || '').replace(/\\/g, '/')).toLowerCase();
+  const name = baseExe(prog[0]);
   const args = prog.slice(1);
   if (name === 'printenv') {
     return args.filter((a) => a !== '--' && !a.startsWith('-')).length === 0;
@@ -195,13 +225,13 @@ const KEY_ONLY = /index\s*\(\s*split\s+\.\s+"="\s*\)\s*0/;
 const RANGE = /\{\{-?\s*range\s+(?:\$\w+\s*(?:,\s*\$\w+\s*)?:=\s*)?(\.[\w.]+)\s*-?\}\}[\s\S]*?\{\{-?\s*end\s*-?\}\}/g;
 const dropElements = (fmt) => fmt.replace(RANGE, (m, field) =>
   (/(Env|Cmd|Entrypoint|Args|Config)$/.test(field) ? m : m.replace(/\{\{-?\s*(?:json\s+|println\s+)?\.\s*-?\}\}/g, '')));
-const MASKS = (w) => /^(sha256sum|shasum|sha1sum|md5sum|md5|b2sum|wc)$/.test(w[0] || '') ||
-  (w[0] === 'jq' && w.some((a) => a.includes('<val>')));
+const MASKS = (w) => /^(sha256sum|shasum|sha1sum|md5sum|md5|b2sum|wc)$/.test(baseExe(w[0])) ||
+  (baseExe(w[0]) === 'jq' && w.some((a) => a.includes('<val>')));
 const DOCKER_VALUE = /^(-H|--host|-c|--context|--config|-l|--log-level)$/;
 
 function inspectLeak(words) {
   const w = program(words);
-  if (w[0] !== 'docker') return null;
+  if (baseExe(w[0]) !== 'docker') return null;
   let i = 1;
   while (i < w.length && w[i].startsWith('-')) i += DOCKER_VALUE.test(w[i]) ? 2 : 1;
   const at = w[i] === 'inspect' ? i : /^(container|image)$/.test(w[i] || '') && w[i + 1] === 'inspect' ? i + 1 : -1;
@@ -235,7 +265,7 @@ function exposedLarkRead(command) {
   const all = commands(String(command || '').replace(/(\d?)>&(\d)/g, '$1>__fd$2').replace(/&>/g, '>'));
   for (let k = 0; k < all.length; k++) {
     const words = program(all[k]);
-    if (words[0] !== 'lark-cli') continue;
+    if (baseExe(words[0]) !== 'lark-cli') continue;
     if (words.includes('--help') || words.includes('-h')) continue;
     const verb = words.find((w) => w.startsWith('+')) || '';
     const service = words.find((w) => w === 'im' || w === 'mail');
@@ -268,7 +298,7 @@ function scanShellLeaks(command, cwd) {
       const words = all[k];
       const { argv, stdinFiles } = splitRedirects(words);
       const prog = program(argv);
-      const name = path.posix.basename((prog[0] || '').replace(/\\/g, '/')).toLowerCase();
+      const name = baseExe(prog[0]);
       const args = prog.slice(1);
       const files = printerFiles(name, args);
       if (files !== null && !dropsStdout(words)) {
@@ -304,8 +334,9 @@ function decide(data) {
   }
 
   if (tool === 'Grep') {
-    if ((input.output_mode || 'files_with_matches') === 'content' && isSecretPath(input.path || '')) {
-      return `secret-guard: Grep with output_mode "content" on ${input.path} would print secret values. ` +
+    if ((input.output_mode || 'files_with_matches') === 'content' && (isSecretPath(input.path || '') || isSecretGlob(input.glob || ''))) {
+      const target = isSecretPath(input.path || '') ? input.path : `glob "${input.glob}"`;
+      return `secret-guard: Grep with output_mode "content" on ${target} would print secret values. ` +
         'Use `output_mode: "files_with_matches"` or exclude the file.';
     }
     return '';

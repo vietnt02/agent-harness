@@ -125,3 +125,39 @@ test('secret-guard allows explicit # secret-ok quote matching user prompt in tra
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('secret-guard review fixes: .exe suffixes, key-only grep/awk, and Grep glob targeting secret files', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sec-rev-'));
+  try {
+    // Key-only listing patterns allowed.
+    for (const cmd of [
+      "grep -o '^[^=]*=' .env",
+      "awk -F= '{print $1}' .env",
+      "awk -F = '{print $1}' .env",
+    ]) {
+      assert.equal(runHook({ tool_name: 'Bash', tool_input: { command: cmd } }, tmp).status, 0, `expected allow for "${cmd}"`);
+    }
+    // Non-key-only variants still blocked.
+    for (const cmd of [
+      "grep -o '^[^=]*=.*' .env",
+      "awk -F= '{print $0}' .env",
+      "awk -F= '{print $2}' .env",
+      "awk -F: '{print $1}' .env",
+    ]) {
+      assert.equal(runHook({ tool_name: 'Bash', tool_input: { command: cmd } }, tmp).status, 2, `expected block for "${cmd}"`);
+    }
+    // Windows .exe suffixes blocked like bare names.
+    assert.equal(runHook({ tool_name: 'Bash', tool_input: { command: 'docker.exe inspect box' } }, tmp).status, 2);
+    assert.equal(runHook({ tool_name: 'Bash', tool_input: { command: 'lark-cli.exe im +chat-messages-list --chat-id oc_1' }, session_id: `sec-exe-lark-${Date.now()}` }, tmp).status, 2);
+    // Grep with output_mode: content and glob targeting secret file blocked.
+    for (const glob of ['.env', '**/.env', '.env.*', '*.env', '*.pem', 'credentials*.json', 'id_rsa*', '{.env,README.md}']) {
+      assert.equal(runHook({ tool_name: 'Grep', tool_input: { path: tmp, glob, output_mode: 'content', pattern: '.' } }, tmp).status, 2, `should block Grep glob=${glob}`);
+    }
+    for (const glob of ['!.env', '*.js', '*.json', '*.env.example', 'id_rsa.pub']) {
+      assert.equal(runHook({ tool_name: 'Grep', tool_input: { path: tmp, glob, output_mode: 'content', pattern: '.' } }, tmp).status, 0, `should allow Grep glob=${glob}`);
+    }
+    assert.equal(runHook({ tool_name: 'Grep', tool_input: { path: tmp, glob: '.env', output_mode: 'files_with_matches', pattern: '.' } }, tmp).status, 0);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

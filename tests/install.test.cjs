@@ -15,6 +15,7 @@ const KEPT_HOOKS = [
   'plan-view-refresh.cjs',
   'push-after-pr-guard.cjs',
   'secret-guard.cjs',
+  'session-end.cjs',
   'session-servers-guard.cjs',
   'tier-c-guard.cjs',
 ];
@@ -32,13 +33,12 @@ const RETIRED_HOOKS = [
   'heavy-reminder.cjs',
   'push-base-reminder.cjs',
   'orca-restart-nudge.cjs',
-  'session-end.cjs',
   'worktree-after-release.cjs',
   'secret-file-guard.cjs',
   'lark-chat-secret-guard.cjs',
 ];
 
-test('core/hooks ships exactly the 7 kept hooks, each opening with Mục đích / Giả định / Gỡ khi', () => {
+test('core/hooks ships exactly the 8 kept hooks, each opening with Mục đích / Giả định / Gỡ khi', () => {
   const actual = fs.readdirSync(path.join(REPO, 'core', 'hooks')).filter((f) => f.endsWith('.cjs')).sort();
   assert.deepEqual(actual, [...KEPT_HOOKS].sort());
   for (const name of KEPT_HOOKS) {
@@ -118,5 +118,40 @@ test('install.cjs --home <tmp> unregisters retired hooks, prunes dead symlinks, 
     assert.match(rawSettings, /my-custom\.cjs/);
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('install.cjs --home <dir with spaces> removes retired and dead hooks', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'inst-space-'));
+  const home = path.join(root, 'Viet Nguyen');
+  try {
+    const claudeDir = path.join(home, '.claude');
+    const hooksDir = path.join(claudeDir, 'hooks');
+    fs.mkdirSync(hooksDir, { recursive: true });
+    const deadLink = path.join(hooksDir, 'watch-guard.cjs');
+    fs.symlinkSync(path.join(REPO, 'core', 'hooks', 'watch-guard.cjs'), deadLink);
+    const liveRetired = path.join(hooksDir, 'turn-guard.cjs');
+    fs.writeFileSync(liveRetired, '// old copy\n');
+
+    fs.writeFileSync(path.join(claudeDir, 'settings.json'), JSON.stringify({
+      hooks: {
+        PreToolUse: [
+          { matcher: 'Bash', hooks: [{ type: 'command', command: `"node" "${deadLink}"` }] },
+          { matcher: 'Bash', hooks: [{ type: 'command', command: `"node" "${liveRetired}"` }] },
+        ],
+      },
+    }, null, 2));
+
+    const r = spawnSync(process.execPath, [INSTALL, '--home', home], {
+      encoding: 'utf8',
+      env: { ...process.env, HOME: home, USERPROFILE: home },
+    });
+    assert.equal(r.status, 0, `install failed: ${r.stderr}\n${r.stdout}`);
+    const installed = JSON.parse(fs.readFileSync(path.join(claudeDir, 'settings.json'), 'utf8'));
+    const rawSettings = JSON.stringify(installed.hooks);
+    assert.doesNotMatch(rawSettings, /watch-guard\.cjs/, 'watch-guard should be removed even when $HOME has spaces');
+    assert.doesNotMatch(rawSettings, /turn-guard\.cjs/, 'turn-guard should be removed even when $HOME has spaces');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
   }
 });

@@ -87,10 +87,17 @@ function unborn(dir) {
   try { return git(['for-each-ref', '--count=1', '--format=%(refname)']).trim() === ''; } catch { return false; }
 }
 
+const baseExe = (s) => path.posix.basename(String(s || '').replace(/\\/g, '/')).replace(/\.exe$/i, '').toLowerCase();
+
 function isBranchWrite(args) {
   if (args.length === 0) return false;
-  // Deletion (-d, -D, --delete) and upstream upkeep always pass.
-  if (args.some((a) => a === '-d' || a === '-D' || a === '--delete' || /^--(?:set-upstream-to|unset-upstream)/.test(a) || a === '-u')) {
+  // Deletion (-d, -D, -qd, -qD, --delete) and upstream upkeep always pass.
+  const flags = [];
+  for (const a of args) {
+    if (a === '--') break;
+    if (a.startsWith('-')) flags.push(a);
+  }
+  if (flags.some((a) => (/^-[a-zA-Z]*[dD][a-zA-Z]*$/.test(a) && !/[mMcC]/.test(a)) || a === '--delete' || /^--(?:set-upstream-to|unset-upstream)/.test(a) || a === '-u')) {
     return false;
   }
   // Force/move/copy flags (-m, -M, -c, -C, -f, --move, --copy, --force) block.
@@ -116,7 +123,7 @@ function isBranchWrite(args) {
 }
 
 function gitWrite(raw, all) {
-  if (all[0] !== 'git') return null;
+  if (baseExe(all[0]) !== 'git') return null;
   const words = dropRedirects(all);
   let dirs = raw.some((w) => /^GIT_(DIR|WORK_TREE|COMMON_DIR)=/.test(w)) ? null : [];
   let i = 1;
@@ -264,7 +271,7 @@ function hooksOff(command) {
   return commands(command).map(program).some((w) => {
     const script = innerScript(w);
     if (script !== null) return hooksOff(script);
-    return w[0] === 'git' && w.some((a, k) => /^core\.hookspath=/i.test(a) && w[k - 1] === '-c');
+    return baseExe(w[0]) === 'git' && w.some((a, k) => /^core\.hookspath=/i.test(a) && w[k - 1] === '-c');
   });
 }
 

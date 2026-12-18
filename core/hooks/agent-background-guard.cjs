@@ -18,7 +18,8 @@ function claudeWorkerSpec(command) {
       if (hit !== null) return hit;
       continue;
     }
-    if (w[0] !== 'orca' || w[1] !== 'orchestration' || w[2] !== 'worker-start') continue;
+    const base = String(w[0] || '').replace(/^.*[\\/]/, '').replace(/\.exe$/i, '').toLowerCase();
+    if (base !== 'orca' || w[1] !== 'orchestration' || w[2] !== 'worker-start') continue;
     const args = w.slice(3);
     const agent = args.find((a, i) => a.startsWith('--agent=') || args[i - 1] === '--agent');
     const name = !agent ? '' : agent.startsWith('--agent=') ? agent.slice(8) : agent;

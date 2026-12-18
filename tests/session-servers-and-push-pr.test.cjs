@@ -27,6 +27,39 @@ test('session-servers-guard exits 0 cleanly without session_id', () => {
   assert.equal(r.status, 0);
 });
 
+test('session-servers-guard escapes regex metacharacters in session_id', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ssg-re-'));
+  try {
+    const sid = 'a+b(c[';
+    const bin = path.join(root, 'bin');
+    fs.mkdirSync(bin);
+    fs.writeFileSync(path.join(bin, 'lsof'), '#!/bin/sh\nprintf "p999\\ncnode\\nn127.0.0.1:3000\\n"\n');
+    fs.writeFileSync(path.join(bin, 'ps'), `#!/bin/sh
+case "$*" in
+  *eww*) printf "node server.js CLAUDE_CODE_SESSION_ID=${sid}\\n" ;;
+  *ppid=*) printf "1\\n" ;;
+  *lstart=*) printf "Wed Nov 18 16:14:03 2026\\n" ;;
+  *) exit 1 ;;
+esac
+`);
+    fs.chmodSync(path.join(bin, 'lsof'), 0o755);
+    fs.chmodSync(path.join(bin, 'ps'), 0o755);
+    const r = spawnSync(process.execPath, [SESSIONS_HOOK], {
+      input: JSON.stringify({ session_id: sid }),
+      encoding: 'utf8',
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TMPDIR: root, TEMP: root, TMP: root },
+    });
+    assert.equal(r.status, 0);
+    const out = JSON.parse(r.stdout || '{}');
+    assert.equal(out.decision, 'block', `expected block for session_id with regex chars, got stdout=${r.stdout}`);
+    assert.match(out.reason, /999/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('push-after-pr-guard blocks push to MERGED or CLOSED PR branch, allows OPEN/none, and voices unreadable state', () => {
   const branches = () => ['feat/done'];
   const merged = decide('git push origin feat/done', '/fake/repo', {
@@ -67,5 +100,6 @@ test('push-after-pr-guard skips delete/tag pushes and redacts URL credentials', 
   assert.deepEqual(findPushes('git push origin --delete feat/old', '/fake/repo'), []);
   assert.deepEqual(findPushes('git push origin :feat/old', '/fake/repo'), []);
   assert.deepEqual(findPushes('git push origin --tags', '/fake/repo'), []);
+  assert.equal(findPushes('git.exe push origin feat/win', '/fake/repo').length, 1);
   assert.equal(redact('https://user:supersecret@github.com/o/r.git'), 'https://***@github.com/o/r.git');
 });

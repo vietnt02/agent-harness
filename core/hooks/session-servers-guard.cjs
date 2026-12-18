@@ -76,7 +76,8 @@ process.stdin.on('end', () => {
     let seen = [];
     try { seen = JSON.parse(fs.readFileSync(store, 'utf8')); } catch (_) { /* first send-back */ }
     const found = [];
-    const mark = new RegExp(`(?:^|\\s)CLAUDE_CODE_SESSION_ID=${session}(?:\\s|$)`);
+    const escaped = String(session).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const mark = new RegExp(`(?:^|\\s)CLAUDE_CODE_SESSION_ID=${escaped}(?:\\s|$)`);
     for (const [pid, { cmd, ports }] of listeners()) {
       let env = '';
       try { env = run('ps', ['eww', '-o', 'command=', '-p', pid]); } catch (_) { continue; }

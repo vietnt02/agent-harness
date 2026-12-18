@@ -80,7 +80,7 @@ function findPushes(command, startCwd) {
       continue;
     }
     // `git` anywhere in the words, so a wrapper shell-words does not know (`doas`, `stdbuf -oL`) still counts.
-    const g = toks.findIndex((w) => w.replace(/^.*\//, '') === 'git');
+    const g = toks.findIndex((w) => /^git(?:\.exe)?$/i.test(w.replace(/^.*[\\/]/, '')));
     if (g === -1) continue;
     let i = g + 1;
     let dir = here;
@@ -232,7 +232,7 @@ process.stdin.on('data', (c) => (raw += c));
 process.stdin.on('end', () => {
   try {
     const { tool_name: tool, tool_input: input = {}, cwd } = JSON.parse(raw);
-    if (tool !== 'Bash' || !/\bgit\b[^\n]*\bpush\b/.test(input.command || '')) process.exit(0);
+    if (tool !== 'Bash' || !/\bgit(?:\.exe)?\b[^\n]*\bpush\b/i.test(input.command || '')) process.exit(0);
     const { block, blind } = decide(input.command, cwd || process.cwd());
     if (block) { process.stderr.write(block); process.exit(2); }
     if (blind.length) {

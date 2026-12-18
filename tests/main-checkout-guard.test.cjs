@@ -98,3 +98,14 @@ test('main-checkout-guard allows upkeep in main checkout (worktree add/remove/pr
     cleanup();
   }
 });
+
+test('main-checkout-guard review fixes: blocks git.exe writes and allows git branch -qd / -qD', () => {
+  const { main, tmp, cleanup } = makeRepo();
+  try {
+    assert.equal(runHook('git.exe checkout -b feat/win', main, `mcg-exe-${Date.now()}`, tmp).status, 2);
+    assert.equal(runHook('git branch -qd feat/old', main, `mcg-qd-${Date.now()}`, tmp).status, 0);
+    assert.equal(runHook('git branch -qD feat/old', main, `mcg-qD-${Date.now()}`, tmp).status, 0);
+  } finally {
+    cleanup();
+  }
+});

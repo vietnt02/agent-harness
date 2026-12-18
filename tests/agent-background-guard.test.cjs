@@ -133,5 +133,12 @@ test('agent-background-guard blocks unasked Claude Orca worker-start, allows non
       tool_input: { command: 'orca orchestration worker-start --agent claude --spec "fix app"' },
       transcript_path: txAsked, cwd: '/fake/app', session_id: `${sid}-a`,
     }, dir).status, 0);
+
+    // Windows orca.exe suffix is blocked like orca.
+    assert.equal(runHook({
+      tool_name: 'Bash',
+      tool_input: { command: 'orca.exe orchestration worker-start --agent claude --spec hi' },
+      transcript_path: tx, cwd: '/fake/app', session_id: `${sid}-exe`,
+    }, dir).status, 2);
   });
 });

@@ -45,4 +45,4 @@ function approvedPlan(sessionId, cwd, transcript) {
   return approvedPlans(sessionId, cwd, transcript).length > 0;
 }
 
-module.exports = { approvedPlan, approvedPlans, sessionPlans };
+module.exports = { approvedPlan, approvedPlans, sessionPlans, matchesSession };

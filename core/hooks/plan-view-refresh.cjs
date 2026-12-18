@@ -10,6 +10,7 @@ const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { isPlanName, ensureKit, shellWrites } = require('./lib/plan-file.cjs');
+const { samePath } = require('./lib/platform.cjs');
 
 const PLANS_DIR = path.join(os.homedir(), '.claude', 'plans');
 const ORCA = process.env.PLAN_VIEW_ORCA || 'orca';
@@ -18,7 +19,10 @@ const CALL_MS = 5000;
 const READS = /^\s*(?:\w+=\S*\s+)*(?:cat|head|tail|grep|rg|wc|ls|less|more|bat|nl|diff|sed\s+-n|stat|file|open)\b/;
 const readOnly = (c) => READS.test(c) && !shellWrites(c);
 
-const isPlan = (f) => path.resolve(path.dirname(path.dirname(f))) === path.resolve(PLANS_DIR) && isPlanName(f);
+function isPlan(f, plansDir = PLANS_DIR, platform = process.platform) {
+  const p = platform === 'win32' ? path.win32 : path.posix;
+  return samePath(p.dirname(p.dirname(f)), plansDir, platform) && isPlanName(f);
+}
 
 function planPathsIn(command) {
   const out = new Set();
@@ -36,15 +40,14 @@ const started = Date.now();
 function run(cmd, args) {
   const left = Math.min(CALL_MS, BUDGET_MS - (Date.now() - started));
   if (left < 500) throw new Error('out of time');
-  return execFileSync(cmd, args, { encoding: 'utf8', timeout: left, stdio: ['ignore', 'pipe', 'ignore'], shell: process.platform === 'win32' });
+  return execFileSync(cmd, args, { encoding: 'utf8', timeout: left, stdio: ['ignore', 'pipe', 'ignore'] });
 }
 
-function htmlTabsFor(tabs, file) {
-  const want = path.resolve(file);
+function htmlTabsFor(tabs, file, platform = process.platform) {
   return (tabs || []).filter((t) => {
     try {
       const u = new URL(t.url);
-      return u.protocol === 'file:' && path.resolve(localPath(t.url)) === want;
+      return u.protocol === 'file:' && samePath(localPath(t.url), file, platform);
     } catch { return false; }
   });
 }

@@ -57,6 +57,11 @@
             "type": "command",
             "command": "\"{NODE}\" \"{HOME}/.claude/hooks/session-servers-guard.cjs\"",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "\"{NODE}\" \"{HOME}/.claude/hooks/session-end.cjs\"",
+            "timeout": 10
           }
         ]
       }
