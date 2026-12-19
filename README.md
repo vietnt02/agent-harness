@@ -5,7 +5,7 @@ Bộ cấu hình và harness dùng chung cho Claude Code và Agy (Antigravity, l
 ## Phạm vi của harness
 
 Harness quản:
-- Các symlink bộ cài tạo trong `~/.claude` và `~/.gemini/config` (file có sẵn ở đích được dời vào thư mục sao lưu trước), và phần nó ghi trong `settings.json`: các hook, `autoMode`, và từng biến `env` có trong `settings/claude-settings.shared.json` (biến khác của người dùng giữ nguyên). Biến hiện có: `CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS`, lệnh foreground của hội thoại chính chạy quá 30 giây tự sang nền để user nhắn được cho agent; gỡ khi Claude Code hay Orca tự nhường lệnh đang chạy lúc tin của user tới.
+- Các symlink bộ cài tạo trong `~/.claude` và `~/.gemini/config` (file có sẵn ở đích được dời vào thư mục sao lưu trước), và phần nó ghi trong `settings.json`: các hook, `autoMode`, và từng biến `env` có trong `settings/claude-settings.shared.json` (biến khác của người dùng giữ nguyên). Biến hiện có: `CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS`, lệnh foreground của hội thoại chính chạy quá 30 giây tự sang nền để user nhắn được cho agent; gỡ khi Claude Code hay Orca tự nhường lệnh đang chạy lúc tin của user tới. Bộ cài không tự gỡ biến đã đặt: bỏ khỏi repo thì xoá tay trong `settings.json` của từng máy.
 - Các template phần riêng (`rules/mine/*`): chỉ tạo khi chưa có, không ghi đè.
 - Rule, skill `ntv-*`, hook, script của chính repo này: chỉ chứa thứ đúng trên mọi máy.
 
