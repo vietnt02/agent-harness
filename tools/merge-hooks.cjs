@@ -411,7 +411,14 @@ function main() {
     claudeAutoModeReplaced = true;
   }
 
-  if (claudeCommandsAdded > 0 || claudeMatchersUpdated > 0 || claudeCommandsUpdated > 0 || claudeCommandsRemoved > 0 || claudeAutoModeReplaced) {
+  // Each env key in the shared file belongs to the harness; the user's other keys stay.
+  const sharedEnv = sharedClaudeObj.env || {};
+  const currentEnv = currentClaudeSettings.env;
+  const envIsObject = currentEnv && typeof currentEnv === 'object' && !Array.isArray(currentEnv);
+  const claudeEnvSet = Object.keys(sharedEnv).filter((k) => !envIsObject || currentEnv[k] !== sharedEnv[k]);
+  if (claudeEnvSet.length > 0) currentClaudeSettings.env = { ...(envIsObject ? currentEnv : {}), ...sharedEnv };
+
+  if (claudeCommandsAdded > 0 || claudeMatchersUpdated > 0 || claudeCommandsUpdated > 0 || claudeCommandsRemoved > 0 || claudeAutoModeReplaced || claudeEnvSet.length > 0) {
     if (!dryRun) {
       if (claudeFileExisted) {
         const backupTarget = path.join(backupDir, '.claude', 'settings.json');
@@ -472,6 +479,7 @@ function main() {
   // --- 3. Summary ---
   console.log(`Claude hooks: đã thêm ${claudeCommandsAdded} lệnh, cập nhật matcher ${claudeMatchersUpdated} lệnh, đổi lệnh chạy ${claudeCommandsUpdated} lệnh, gỡ ${claudeCommandsRemoved} lệnh trỏ tới file đã xoá.`);
   if (claudeAutoModeReplaced) console.log('Claude autoMode: đã thay bằng bản của harness.');
+  if (claudeEnvSet.length > 0) console.log(`Claude env: đã đặt ${claudeEnvSet.join(', ')}.`);
   console.log(`Agy hooks: ${agyStatus}.`);
 }
 

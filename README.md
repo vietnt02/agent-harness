@@ -5,7 +5,7 @@ Bộ cấu hình và harness dùng chung cho Claude Code và Agy (Antigravity, l
 ## Phạm vi của harness
 
 Harness quản:
-- Các symlink bộ cài tạo trong `~/.claude` và `~/.gemini/config` (file có sẵn ở đích được dời vào thư mục sao lưu trước), và các hook nó đăng ký trong `settings.json`.
+- Các symlink bộ cài tạo trong `~/.claude` và `~/.gemini/config` (file có sẵn ở đích được dời vào thư mục sao lưu trước), và phần nó ghi trong `settings.json`: các hook, `autoMode`, và từng biến `env` có trong `settings/claude-settings.shared.json` (biến khác của người dùng giữ nguyên). Biến hiện có: `CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS`, lệnh foreground của hội thoại chính chạy quá 30 giây tự sang nền để user nhắn được cho agent; gỡ khi Claude Code hay Orca tự nhường lệnh đang chạy lúc tin của user tới.
 - Các template phần riêng (`rules/mine/*`): chỉ tạo khi chưa có, không ghi đè.
 - Rule, skill `ntv-*`, hook, script của chính repo này: chỉ chứa thứ đúng trên mọi máy.
 
@@ -62,6 +62,7 @@ Harness không đụng:
 ## Cập nhật
 
 - Khi repo có thay đổi nội dung file: chỉ cần chạy `git pull`. Do các file được liên kết bằng symlink nên các thay đổi sẽ có hiệu lực ngay lập tức.
+- Khi `settings/` đổi: chạy lại bộ cài (`./install.sh`, trên Windows: `node install.cjs`), vì phần này được chép vào `settings.json` chứ không phải symlink.
 - Khi repo có thêm file mới hoặc thư mục skill mới: chạy lại `./install.sh` (trên Windows: `node install.cjs`) để tạo symlink cho các item mới (skill `ntv-*` được nối vào cả `~/.claude/skills/` và `~/.gemini/config/skills/`).
 - Khi thêm một file trong `core/rules/agent-harness/`: chạy lại `./install.sh` (trên Windows: `node install.cjs`) để tạo symlink cho Claude. Bản cho `agy` ở `~/.gemini/config/rules/` do bridge tự đồng bộ ở mỗi lượt (`syncAgyRules`), kể cả khi sửa `~/.claude/rules/mine/*.md`.
 

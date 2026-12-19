@@ -155,3 +155,32 @@ test('install.cjs --home <dir with spaces> removes retired and dead hooks', () =
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('install.cjs adds the harness env keys, keeps the user\'s env and other settings, and a second run changes nothing', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'inst-env-'));
+  try {
+    const settingsPath = path.join(home, '.claude', 'settings.json');
+    const install = () => {
+      const r = spawnSync(process.execPath, [INSTALL, '--home', home], {
+        encoding: 'utf8',
+        env: { ...process.env, HOME: home, USERPROFILE: home },
+      });
+      assert.equal(r.status, 0, `install failed: ${r.stderr}\n${r.stdout}`);
+      return fs.readFileSync(settingsPath, 'utf8');
+    };
+    install();
+    // Hooks and autoMode are already in place: env alone must be enough to write the file.
+    const seeded = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+    seeded.env = { MY_OWN: 'x', CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS: '99000' };
+    seeded.claudeMdExcludes = ['/a/*.md'];
+    fs.writeFileSync(settingsPath, JSON.stringify(seeded, null, 2) + '\n');
+
+    const first = install();
+    const got = JSON.parse(first);
+    assert.deepEqual(got.env, { MY_OWN: 'x', CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS: '30000' });
+    assert.deepEqual(got.claudeMdExcludes, ['/a/*.md']);
+    assert.equal(install(), first);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
