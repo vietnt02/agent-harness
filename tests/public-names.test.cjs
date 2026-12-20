@@ -23,11 +23,12 @@ test('no tracked or new file names what the local denylist holds', { skip: !fs.e
   const list = (...args) => execFileSync('git', ['-C', REPO, 'ls-files', '-z', ...args], { encoding: 'utf8' }).split('\0').filter(Boolean);
   // New files too (untracked, not ignored), so the run before the first commit sees them.
   const hits = [];
+  const shown = (rel) => words.reduce((s, w) => s.replace(new RegExp(w, 'giu'), '***'), rel);
   for (const rel of [...list(), ...list('--others', '--exclude-standard')]) {
-    if (words.some((w) => w.test(rel))) hits.push(`${rel} (path)`);
+    if (words.some((w) => w.test(rel))) hits.push(`${shown(rel)} (path)`);
     let text;
     try { text = fs.readFileSync(path.join(REPO, rel), 'utf8'); } catch { continue; }
-    text.split('\n').forEach((line, i) => { if (words.some((w) => w.test(line))) hits.push(`${rel}:${i + 1}`); });
+    text.split('\n').forEach((line, i) => { if (words.some((w) => w.test(line))) hits.push(`${shown(rel)}:${i + 1}`); });
   }
   assert.deepEqual(hits, [], `a denylisted name is in these places (names not printed):\n${hits.join('\n')}`);
 });

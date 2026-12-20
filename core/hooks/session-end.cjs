@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Mục đích: Ở sự kiện Stop, nhắc agent chạy /ntv-kaizen đúng một lần cho phiên khi phiên có ít nhất một plan HTML và mọi plan của phiên đều `status: done`; im lặng khi kaizen đã chạy ngay trong lượt đang kết thúc.
+ * Mục đích: Ở sự kiện Stop, nhắc agent chạy /ntv-kaizen đúng một lần cho phiên khi phiên có ít nhất một plan HTML và mọi plan của phiên đều `status: done`; im lặng (và coi như đã nhắc) khi kaizen đã chạy sau tin gần nhất của user.
  * Giả định: Plan nằm ở `~/.claude/plans/<slug>/*.html` với front matter `session:` và `status:` đọc qua `readPlan`; dấu đã nhắc lưu bền vững ở `~/.claude/state/kaizen-reminded/`.
  * Gỡ khi: Quy trình kaizen cuối phiên không còn cần nhắc tự động hoặc runtime tự quản lý sự kiện hoàn tất plan.
  */
@@ -51,7 +51,7 @@ function closedPlans(id, root = plansDir(), marks = markDir()) {
 }
 
 // True when ntv-kaizen ran after the user's latest message: the agent loaded the skill, or the user typed the
-// command. A run in an earlier turn does not count (work may have followed it). Unreadable transcript: false.
+// command. A run before that message does not count (work may have followed it). Unreadable transcript: false.
 function kaizenThisTurn(transcript) {
   let lines;
   try { lines = fs.readFileSync(transcript, 'utf8').split('\n'); } catch { return false; }
@@ -61,8 +61,12 @@ function kaizenThisTurn(transcript) {
     try { rec = JSON.parse(line); } catch { continue; }
     if (!rec || rec.isSidechain) continue;
     const content = rec.message?.content;
-    if (rec.type === 'user' && !rec.isMeta) {
-      const command = typeof content === 'string' && content.match(/<command-name>\/?([^<]+)<\/command-name>/);
+    const queued = rec.type === 'attachment' && rec.attachment;
+    if (queued) {
+      // A message typed while the agent was working: new words from the user, so later work is not summed up yet.
+      if (queued.type === 'queued_command' && queued.origin?.kind === 'human') ran = false;
+    } else if (rec.type === 'user' && !rec.isMeta) {
+      const command = typeof content === 'string' && content.match(/^\s*(?:<command-message>[^<]*<\/command-message>\s*)?<command-name>\/?([^<]+)<\/command-name>/);
       if (command) ran = command[1] === 'ntv-kaizen';
       else if (promptText(rec) !== null) ran = false;
     } else if (rec.type === 'assistant' && Array.isArray(content)) {
