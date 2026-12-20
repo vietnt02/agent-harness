@@ -5,6 +5,20 @@ Mỗi dòng một kiểu lỗi; phiên áp kaizen cộng số từ các file kai
 
 | Kiểu lỗi | Số lần |
 |---|---|
+| Kết luận, đề xuất hay thiết kế khi chưa đọc nguồn hoặc chưa đo ở đúng nơi | 6 |
+| Hook nhắc hay báo sai với việc đã làm, đã duyệt | 3 |
+| Làm khác hay đổi lại điều user đã chốt | 2 |
+| Làm thêm thứ user không nhờ | 1 |
+| Tiêu quá mức user đã duyệt, chỉ báo sau | 1 |
+| Lệnh hoàn tác làm mất sửa đổi chưa commit của chính việc đó | 1 |
+| Làm hay hỏi việc khác khi sự cố nghiêm trọng đang mở | 1 |
+| Hỏi có sửa lỗi đã biết không, thay vì khi nào | 1 |
+| Giao model nặng cho việc review có phạm vi rõ | 1 |
+| Đưa user đường dẫn tương đối, không bấm được | 1 |
+| Không nói user cần quay lại lúc nào | 1 |
+| Viết plan khi khung còn mở; coi "ok" đệm là lời duyệt | 1 |
+| Tên riêng của user trong repo public | 1 |
+| Thiết kế dựa vào hành vi công cụ mà knowledge chưa ghi | 1 |
 
 ## Bộ cũ (trước bản dựng lại, tag `v1-final`)
 

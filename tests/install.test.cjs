@@ -123,7 +123,7 @@ test('install.cjs --home <tmp> unregisters retired hooks, prunes dead symlinks, 
 
 test('install.cjs --home <dir with spaces> removes retired and dead hooks', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'inst-space-'));
-  const home = path.join(root, 'Viet Nguyen');
+  const home = path.join(root, 'Some User');
   try {
     const claudeDir = path.join(home, '.claude');
     const hooksDir = path.join(claudeDir, 'hooks');

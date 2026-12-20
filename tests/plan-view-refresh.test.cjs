@@ -84,12 +84,12 @@ test('plan-view-refresh matches Windows drive letter case-insensitively and avoi
   const src = fs.readFileSync(HOOK, 'utf8');
   assert.doesNotMatch(src, /shell\s*:\s*process\.platform\s*===\s*'win32'/);
   assert.equal(
-    isPlan('c:\\Users\\Viet\\.claude\\plans\\demo\\p.html', 'C:\\Users\\Viet\\.claude\\plans', 'win32'),
+    isPlan('c:\\Users\\User\\.claude\\plans\\demo\\p.html', 'C:\\Users\\User\\.claude\\plans', 'win32'),
     true
   );
-  const tabs = [{ browserPageId: 'w1', url: 'file:///c:/Users/Viet/.claude/plans/demo/p.html' }];
+  const tabs = [{ browserPageId: 'w1', url: 'file:///c:/Users/User/.claude/plans/demo/p.html' }];
   assert.deepEqual(
-    htmlTabsFor(tabs, 'C:\\Users\\Viet\\.claude\\plans\\demo\\p.html', 'win32').map((t) => t.browserPageId),
+    htmlTabsFor(tabs, 'C:\\Users\\User\\.claude\\plans\\demo\\p.html', 'win32').map((t) => t.browserPageId),
     ['w1']
   );
 });
