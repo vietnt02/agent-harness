@@ -95,7 +95,9 @@ do, nên nêu chỗ trái để user quyết. Chỗ file này im lặng: phán �
 
 - Sau dòng mở đầu, viết tiếng Việt có dấu, từ thường; thuật ngữ kỹ thuật giữ tiếng Anh. Giờ: UTC+7.
 - Trả lời câu của user trước; kết quả trước, lo ngại chỉ khi nó đổi quyết định. Trước việc dài: một
-  dòng nói sắp làm gì.
+  dòng nói sắp làm gì. Việc cần user chen giữa, hay cần user làm gì đó đúng lúc: mở đầu bằng bảng các bước
+  nói user cần quay lại khoảng mấy giờ, sau bước nào, để làm gì (chưa ước được thì nói chưa biết); tới
+  lượt user, hay giờ hẹn lệch nhiều: gửi lại bảng kèm thông báo desktop.
 - Agent tự gọi bằng tên của mình (`rules/agent-harness/identity.md`), gọi user là **bạn**; không "tôi",
   "mình".
 - Nói theo kết quả, không theo dòng code. Báo cáo cuối việc: `**Đã làm:**` mở bằng cái giờ chạy được,

@@ -60,3 +60,33 @@ test('session-end reminds once when every plan of the session is done, and skips
     fs.rmSync(home, { recursive: true, force: true });
   }
 });
+
+test('session-end stays silent only when the kaizen already ran in the closing turn', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'se-kaizen-'));
+  // Record shapes copied from Claude Code transcripts (2.1.x).
+  const user = (text, extra = {}) => ({ type: 'user', message: { role: 'user', content: [{ type: 'text', text }] }, ...extra });
+  const typed = { type: 'user', message: { role: 'user', content: '<command-message>ntv-kaizen</command-message>\n<command-name>/ntv-kaizen</command-name>' } };
+  const tool = (name, input) => ({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: 't1', name, input }] } });
+  const result = { type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: 'Launching skill: ntv-kaizen' }] } };
+  const body = user('Base directory for this skill: ntv-kaizen', { isMeta: true });
+  const notice = user('<task-notification>\n<task-id>x</task-id>\n</task-notification>');
+  const skill = tool('Skill', { skill: 'ntv-kaizen' });
+  const cases = [
+    ['agent loads the skill, then closes the plan', [user('merge rồi end phiên'), skill, result, body, notice, tool('Bash', { command: 'true' })], 0],
+    ['user types the command', [user('xong'), typed, body], 0],
+    ['skill ran in an earlier turn', [user('áp kaizen'), skill, result, body, user('làm tiếp việc khác')], 2],
+    ['only the name is mentioned', [user('tại sao hook nhắc ntv-kaizen'), tool('Bash', { command: 'grep ntv-kaizen x' })], 2],
+    ['transcript cannot be read', null, 2],
+  ];
+  try {
+    cases.forEach(([name, records, status], i) => {
+      const id = `s-kz-${i}`;
+      const tx = path.join(home, `${id}.jsonl`);
+      if (records) fs.writeFileSync(tx, records.map((r) => JSON.stringify(r)).join('\n'));
+      writePlan(home, 'repo-k', `${id}.html`, `<!--\n---\nstatus: done\nsession: ${id}\n---\n-->\n<p>k</p>`);
+      assert.equal(runHook({ hook_event_name: 'Stop', session_id: id, transcript_path: tx }, home).status, status, name);
+    });
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});

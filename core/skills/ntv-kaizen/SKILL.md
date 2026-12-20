@@ -46,6 +46,9 @@ cách khác để gom bài học qua các phiên.
   chạy lại lệnh thật) trước khi tin.
 - Câu hỏi đầu tiên cho mỗi file là "có cần đổi gì không", mặc định không. Luật của một hệ thống riêng
   (một VPS, một DB, dữ liệu của một repo) thuộc repo của hệ thống đó, không vào harness.
+- Thói quen hay sở thích riêng của user (cách họ duyệt, cách họ muốn bàn việc) vào `~/.claude/rules/mine/`
+  trên từng máy; chỉ điều đúng với mọi người dùng mới vào harness. `rules/mine/` không có git: đưa user xem
+  câu chữ trước khi ghi, giữ bản cũ, thêm vào từng máy chứ không chép đè.
 - Bàn mọi file với user, chốt hết, rồi áp tất cả dưới một plan, mỗi repo một PR. Thứ tự ưu tiên: gỡ hay
   sửa câu đang có; một dữ kiện trong `~/.claude/knowledge/`; một hook chỉ khi việc sai chạm người khác
   hay không quay lại được và máy nhận ra chắc chắn (`CLAUDE.md` điểm 8). Mỗi hook, luật mới ghi mục đích
