@@ -274,3 +274,24 @@ test('tier-c-guard review fixes: no orca fallback, quoted airflow conf, missing 
     }, { home, autos }).status, 2);
   });
 });
+
+test('tier-c-guard after an interrupt: "ok" approves alone or with a particle; "ok, <other clause>" is read by the rest', () => {
+  withSandbox(({ dir, home, autos }) => {
+    const cwd = '/fake/ws';
+    const cmd = 'airflow dags pause my_dag';
+    const run = (reply) => {
+      const tx = path.join(dir, 'tx.jsonl');
+      writeTranscript(tx, [
+        { type: 'user', message: { content: '[Request interrupted by user]' } },
+        { type: 'user', message: { content: reply } },
+      ]);
+      return runHook({ tool_name: 'Bash', tool_input: { command: cmd }, transcript_path: tx, cwd, session_id: 's1' }, { home, autos }).status;
+    };
+    for (const reply of ['ok, để tôi xem lại diff đã', 'ok, tôi tự push tay', 'ok, để mai', 'Ok. Tôi xem lại đã', 'ok\nđể tôi xem']) {
+      assert.equal(run(reply), 2, `"${reply}" approves nothing`);
+    }
+    for (const reply of ['ok', 'OK', 'ok nhé', 'oke nha', 'ok chạy', 'ok, merge đi', '1 ok, 2 chạy', '1. ok\n2. đồng ý']) {
+      assert.equal(run(reply), 0, `"${reply}" approves`);
+    }
+  });
+});

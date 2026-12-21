@@ -19,7 +19,11 @@ const ORCA_MESSAGE = /^─+ From: \S+ \(\S+\)/;
 // A dot or colon ends a clause only before a space or the end, so a link stays whole.
 const CLAUSE = /[!,;\n]+|[.:]+(?=\s|$)|\s(?:rồi|nhưng|mà|và|xong|sau đó|then|but|and)\s/iu;
 const LEAD = String.raw`^(?:https?:\/\/\S+\s+)?(?:(?:ok|oke|okay|yeah|ừ|thì|giờ thì|cứ|vậy|bạn)\s+)*`;
-const OPENS_APPROVAL = new RegExp(`${LEAD}(?:(?:ok|oke|okay|duyệt|chốt|đồng ý|làm hết|làm luôn|làm đi|làm tiếp|xử luôn|xử đi|triển khai|merge|follow deploy|approved?)(?=$|[^\\p{L}])|chạy\\s+(?:đi|luôn|tiếp|plan|autopilot)$)`, 'iu');
+const OPENS_APPROVAL = new RegExp(`${LEAD}(?:(?:duyệt|chốt|đồng ý|làm hết|làm luôn|làm đi|làm tiếp|xử luôn|xử đi|triển khai|merge|follow deploy|approved?)(?=$|[^\\p{L}])|chạy\\s+(?:đi|luôn|tiếp|plan|autopilot)$)`, 'iu');
+// "ok" approves only on its own, or with a particle ("ok nhé"): it answers the question just asked.
+// With another clause it is a filler, so the rest decides ("ok, để tôi xem lại đã" approves nothing,
+// "ok, merge đi" approves by "merge"): reading it as a go-ahead would let a tier-C step through.
+const OK_ALONE = /^(?:ok|oke|okay)(?:\s+(?:nhé|nha|nhá|ạ))*[.!]*$/iu;
 // "chạy" with nothing after it approves only as the first clause ("tôi sửa tay rồi chạy" reports).
 const ONLY_RUN = new RegExp(`${LEAD}chạy$`, 'iu');
 const VERB = '(?:chạy|làm|sửa|fix|triển khai|merge|deploy|push|đẩy|xoá|xóa|giao|tạo|thêm|cài|mở|unpause|backfill|gửi|run|ship|build)';
@@ -39,9 +43,10 @@ const unmark = (t) => t.replace(/(^|[\n,;.])\s*(\d+)\s*[.):]\s+/g, '$1 $2 ').tri
 function isApproval(text) {
   const t = unmark(String(text || '').normalize('NFC').trim());
   if (/^[\s\d,]+$/.test(t) && /\d/.test(t)) return true;
+  if (OK_ALONE.test(t)) return true;
   const clauses = t.split(CLAUSE).map((c) => c.trim()).filter(Boolean);
   if (clauses.length && clauses.every((c) => ITEM.test(c))) {
-    return clauses.every((c) => { const a = c.replace(ITEM, ''); return !STOPS.test(a) && !REFUSAL.test(a) && (OPENS_APPROVAL.test(a) || ONLY_RUN.test(a)); });
+    return clauses.every((c) => { const a = c.replace(ITEM, ''); return !STOPS.test(a) && !REFUSAL.test(a) && (OK_ALONE.test(a) || OPENS_APPROVAL.test(a) || ONLY_RUN.test(a)); });
   }
   if (!clauses.length || clauses.some((c) => STOPS.test(c))) return false;
   return ONLY_RUN.test(clauses[0]) || clauses.some((c) => OPENS_APPROVAL.test(c));
