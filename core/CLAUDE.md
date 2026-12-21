@@ -98,8 +98,8 @@ do, nên nêu chỗ trái để user quyết. Chỗ file này im lặng: phán �
   dòng nói sắp làm gì, kể cả khi user chỉ phải làm nốt phần cuối lúc nào cũng được. Việc cần user chen
   giữa, hay cần user làm gì đó đúng lúc: trước khi bắt tay làm, gửi bảng các bước nói user cần quay lại
   khoảng mấy giờ (`date` cộng thời lượng ước; chưa ước được thì nói chưa biết), sau bước nào, để làm gì;
-  tới lượt user, hay giờ hẹn lệch nhiều: gửi lại bảng; không gửi thông báo riêng, Orca đã báo khi agent
-  xong hay chờ user.
+  tới lượt user, hay giờ hẹn lệch nhiều: gửi lại bảng; không tự gửi thông báo desktop, Orca đã báo khi
+  agent xong hay chờ user.
 - Agent tự gọi bằng tên của mình (`rules/agent-harness/identity.md`), gọi user là **bạn**; không "tôi",
   "mình".
 - Nói theo kết quả, không theo dòng code. Báo cáo cuối việc: `**Đã làm:**` mở bằng cái giờ chạy được,

@@ -20,10 +20,10 @@ const ORCA_MESSAGE = /^─+ From: \S+ \(\S+\)/;
 const CLAUSE = /[!,;\n]+|[.:]+(?=\s|$)|\s(?:rồi|nhưng|mà|và|xong|sau đó|then|but|and)\s/iu;
 const LEAD = String.raw`^(?:https?:\/\/\S+\s+)?(?:(?:ok|oke|okay|yeah|ừ|thì|giờ thì|cứ|vậy|bạn)\s+)*`;
 const OPENS_APPROVAL = new RegExp(`${LEAD}(?:(?:duyệt|chốt|đồng ý|làm hết|làm luôn|làm đi|làm tiếp|xử luôn|xử đi|triển khai|merge|follow deploy|approved?)(?=$|[^\\p{L}])|chạy\\s+(?:đi|luôn|tiếp|plan|autopilot)$)`, 'iu');
-// "ok" approves only on its own, or with a particle ("ok nhé"): it answers the question just asked.
+// "ok" approves only on its own, or with a particle ("ok nhé", "ok luôn", "ok ok"): it answers the question just asked.
 // With another clause it is a filler, so the rest decides ("ok, để tôi xem lại đã" approves nothing,
 // "ok, merge đi" approves by "merge"): reading it as a go-ahead would let a tier-C step through.
-const OK_ALONE = /^(?:ok|oke|okay)(?:\s+(?:nhé|nha|nhá|ạ))*[.!]*$/iu;
+const OK_ALONE = /^(?:ok|oke|okay)(?:[\s,]+(?:ok|oke|okay|nhé|nha|nhá|ạ|luôn|đi))*[.!,;…~]*$/iu;
 // "chạy" with nothing after it approves only as the first clause ("tôi sửa tay rồi chạy" reports).
 const ONLY_RUN = new RegExp(`${LEAD}chạy$`, 'iu');
 const VERB = '(?:chạy|làm|sửa|fix|triển khai|merge|deploy|push|đẩy|xoá|xóa|giao|tạo|thêm|cài|mở|unpause|backfill|gửi|run|ship|build)';

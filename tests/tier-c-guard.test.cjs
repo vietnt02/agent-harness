@@ -287,10 +287,10 @@ test('tier-c-guard after an interrupt: "ok" approves alone or with a particle; "
       ]);
       return runHook({ tool_name: 'Bash', tool_input: { command: cmd }, transcript_path: tx, cwd, session_id: 's1' }, { home, autos }).status;
     };
-    for (const reply of ['ok, để tôi xem lại diff đã', 'ok, tôi tự push tay', 'ok, để mai', 'Ok. Tôi xem lại đã', 'ok\nđể tôi xem']) {
+    for (const reply of ['ok, để tôi xem lại diff đã', 'ok, tôi tự push tay', 'ok, để mai', 'ok?', '1 ok 2 không', 'Ok. Tôi xem lại đã', 'ok\nđể tôi xem']) {
       assert.equal(run(reply), 2, `"${reply}" approves nothing`);
     }
-    for (const reply of ['ok', 'OK', 'ok nhé', 'oke nha', 'ok chạy', 'ok, merge đi', '1 ok, 2 chạy', '1. ok\n2. đồng ý']) {
+    for (const reply of ['ok', 'OK', 'ok nhé', 'oke nha', 'ok chạy', 'ok,', 'ok luôn', 'ok ok', 'ok, merge đi', '1 ok, 2 chạy', '1. ok\n2. đồng ý']) {
       assert.equal(run(reply), 0, `"${reply}" approves`);
     }
   });
