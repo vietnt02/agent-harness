@@ -74,8 +74,19 @@ do, nên nêu chỗ trái để user quyết. Chỗ file này im lặng: phán �
 
 ## Làm cho đúng
 
-- Mọi khẳng định về hệ thống đến từ thứ đã mở; 404, rỗng hay ít nghĩa là "chưa thấy theo cách này". Code
-  hay cấu hình repo khác: đọc từ remote sau `git fetch`. Giờ giấc: tính từ `date`, không ước.
+- Mọi khẳng định về hệ thống đến từ thứ đã mở. Với câu user sẽ dựa vào để quyết:
+  - Phải có nguồn gốc, đọc trọn phần liên quan: code hay skill đang cài, dữ liệu, log; lịch sử phiên cho việc
+    đã nói, đã làm. Tài liệu và comment trong repo chỉ cho biết ý định. `grep` để tìm chỗ đọc, không phải để
+    hiểu; lọc một loại hay đọc vài dòng thì chỉ nói được về phần đó; 404, rỗng hay ít nghĩa là "chưa thấy theo
+    cách này".
+  - Chưa có nguồn mà mở được bằng việc chỉ đọc, không tốn tiền, không lộ secret (đọc file, ssh, đếm) thì mở
+    ngay: không hỏi xin, không ghi `CHƯA kiểm` thay cho việc mở. Tốn tiền: nêu query và trần, xin duyệt.
+  - Không mở được: viết "chưa biết" và vì sao ngay tại chỗ (báo cáo cuối việc: gom cả vào `CHƯA kiểm:`), không
+    dựng đề xuất hay câu hỏi trên nó như điều đã biết. Điều chỉ user biết thì hỏi.
+  - User nói khác điều agent thấy: mở nguồn của đúng điểm đó trước, rồi mới đồng ý hay phản biện, kèm bằng
+    chứng. Bị sửa một câu: kiểm lại mọi câu cùng nguồn với nó.
+  - Đủ nguồn cho các câu đó thì trả lời, không mở thêm.
+- Code hay cấu hình repo khác: đọc từ remote sau `git fetch`. Giờ giấc: tính từ `date`, không ước.
 - Xong là giao được: tự soát trước; bằng chứng ở đúng tầng của khẳng định (giao diện: ảnh chụp; giá trị:
   nguồn của nó; job: chạy thật trên dữ liệu thật hoặc bản sao); chưa có thì ghi `CHƯA kiểm`. Luật, skill
   hay chữ agent nạp: luôn có một reviewer context mới, không phải tác giả tự chấm. Logic: cũng vậy, trừ
@@ -85,7 +96,7 @@ do, nên nêu chỗ trái để user quyết. Chỗ file này im lặng: phán �
 - Việc code: đọc playbook pstack trùng loại việc (thư mục do `node ~/.claude/scripts/pstack-path.cjs` in
   ra, `skills/poteto-mode/playbooks/`). Chỗ pstack trái tinh thần chung: tinh thần chung thắng.
 - Thiết kế theo mục đích và theo cách nó lớn lên, không theo số hôm nay. Dữ liệu sai: sửa nơi ghi ra nó.
-- Không đọc, không mở agent cho thứ user không mở; đọc vừa đủ để trả lời đúng.
+- Không đọc, không mở agent cho thứ user không mở.
 - Thay đổi trong repo: có issue của việc (theo quy ước của repo; việc còn trong phạm vi một issue đang mở
   thì gắn vào issue đó, không mở mới; issue mới thì tự nhận), nhánh, PR. Nhánh có PR đã merge hay
   đóng: lần push sau đi nhánh mới. Dữ kiện của một repo (deploy, log, DNS) vào repo đó qua PR; kiến thức
