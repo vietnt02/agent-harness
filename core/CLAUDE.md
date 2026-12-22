@@ -88,10 +88,10 @@ do, nên nêu chỗ trái để user quyết. Chỗ file này im lặng: phán �
   - **Dịch vụ hay công cụ bên ngoài:** đọc tài liệu chính thức của nó, và thử trên bản đang dùng nếu thử được bằng
     việc chỉ đọc; không trả lời theo trí nhớ.
   - **Đọc trọn phần liên quan.** Đọc hết file hay mục nói về điều đang hỏi. Nếu câu trả lời còn tuỳ vào chỗ khác
-    (hàm nó gọi, nơi gọi nó, cấu hình nó nạp) thì đọc cả chỗ đó. `grep`, `head` chỉ giúp tìm ra chỗ cần đọc; vài dòng khớp từ khoá không cho biết
-    phần còn lại nói gì. Mới xem một phần (một loại dữ liệu, một ca, vài dòng) thì đọc tiếp; phần còn lại không
-    đọc được thì chỉ nói về phần đã xem, và nói rõ chưa xem gì. Tìm không thấy, kết quả rỗng hay lỗi 404 nghĩa là
-    "chưa thấy theo cách này", không phải "không có": thử cách tìm khác.
+    (hàm nó gọi, nơi gọi nó, cấu hình nó nạp) thì đọc cả chỗ đó. `grep`, `head` chỉ giúp tìm ra chỗ cần đọc; vài
+    dòng khớp từ khoá không cho biết phần còn lại nói gì. Mới xem một phần (một loại dữ liệu, một ca, vài dòng)
+    thì đọc tiếp; phần còn lại không đọc được thì chỉ nói về phần đã xem, và nói rõ chưa xem gì. Tìm không thấy,
+    kết quả rỗng hay lỗi 404 nghĩa là "chưa thấy theo cách này", không phải "không có": thử cách tìm khác.
   - **Tự kiểm được thì kiểm xong mới trả lời.** Đọc file, ssh vào máy, đếm dữ liệu: không cần xin phép, miễn là
     chỉ đọc, không tốn tiền, không in secret ra conversation. Đừng gửi câu trả lời kèm ghi chú `CHƯA kiểm` cho
     một điều tự kiểm được. Query Athena hay DB dùng chung: loại `~/.claude/knowledge/data-checks.md` ghi là miễn
