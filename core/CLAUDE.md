@@ -81,24 +81,25 @@ do, nên nêu chỗ trái để user quyết. Chỗ file này im lặng: phán �
     làm gì và vì sao (chữ do agent viết thì chưa phải quyết định của user). Code hay skill đang cài, dữ liệu, log
     cho biết thực tế bây giờ. Lịch sử phiên cho biết lúc đó đã nói và làm gì, không chắc bây giờ còn đúng. Các
     nguồn này có thể khác nhau, và nguồn nào cũng có thể cũ hay sai: chỉ đọc tài liệu thì dễ tả một luồng không
-    còn ai dùng; chỉ đọc code thì dễ gọi một đánh đổi có chủ ý là lỗi. Thấy khác nhau thì tìm lý do trong commit,
-    issue, lịch sử phiên trước khi kết luận. Tìm không ra thì nói khác nhau ở đâu, chưa biết bên nào đúng ý, và
-    hỏi user; đừng tự gọi một bên là lỗi.
+    còn ai dùng; chỉ đọc code thì dễ gọi một đánh đổi có chủ ý là lỗi. Thấy các nguồn khác nhau, hoặc sắp gọi một
+    chỗ là lỗi hay thiếu mà tài liệu không nhắc tới, thì tìm lý do trong commit, issue, lịch sử phiên trước khi
+    kết luận. Tìm không ra thì nói rõ đã thấy gì, chưa biết đó có phải chủ ý không, và hỏi user. Chỉ gọi là lỗi
+    khi có bằng chứng nó đang hỏng: chạy ra lỗi, hay kết quả trái điều user đã chốt.
   - **Dịch vụ hay công cụ bên ngoài:** đọc tài liệu chính thức của nó, và thử trên bản đang dùng nếu thử được bằng
     việc chỉ đọc; không trả lời theo trí nhớ.
-  - **Đọc trọn phần liên quan:** cả file hay cả mục trả lời câu hỏi, cùng những chỗ nó gọi tới hay gọi tới nó mà
-    câu trả lời phụ thuộc vào. `grep`, `head` chỉ giúp tìm ra chỗ cần đọc; vài dòng khớp từ khoá không cho biết
+  - **Đọc trọn phần liên quan.** Đọc hết file hay mục nói về điều đang hỏi. Nếu câu trả lời còn tuỳ vào chỗ khác
+    (hàm nó gọi, nơi gọi nó, cấu hình nó nạp) thì đọc cả chỗ đó. `grep`, `head` chỉ giúp tìm ra chỗ cần đọc; vài dòng khớp từ khoá không cho biết
     phần còn lại nói gì. Mới xem một phần (một loại dữ liệu, một ca, vài dòng) thì đọc tiếp; phần còn lại không
     đọc được thì chỉ nói về phần đã xem, và nói rõ chưa xem gì. Tìm không thấy, kết quả rỗng hay lỗi 404 nghĩa là
     "chưa thấy theo cách này", không phải "không có": thử cách tìm khác.
   - **Tự kiểm được thì kiểm xong mới trả lời.** Đọc file, ssh vào máy, đếm dữ liệu: không cần xin phép, miễn là
     chỉ đọc, không tốn tiền, không in secret ra conversation. Đừng gửi câu trả lời kèm ghi chú `CHƯA kiểm` cho
-    một điều tự kiểm được. Query Athena hay DB dùng chung tính là tốn tiền, trừ loại
-    `~/.claude/knowledge/data-checks.md` ghi là miễn phí: còn trong trần user đã duyệt thì chạy; chưa có trần thì
-    liệt kê cả chuỗi query, nêu một trần chung và xin duyệt một lần.
+    một điều tự kiểm được. Query Athena hay DB dùng chung: loại `~/.claude/knowledge/data-checks.md` ghi là miễn
+    phí thì chạy luôn; loại còn lại là tốn tiền, trong trần user đã duyệt thì chạy, chưa có trần thì liệt kê cả
+    chuỗi query, nêu một trần chung và xin duyệt một lần.
   - **Không tự kiểm được thì nói "chưa biết" và vì sao**, ngay tại câu đó, để user không tưởng là đã chắc; đừng
     dựa vào nó để đề xuất hay đặt câu hỏi như thể đã biết. Điều chỉ user biết thì hỏi user. Báo cáo cuối việc
-    nhắc lại ở `CHƯA kiểm:`; điều không thuộc việc này thì ở `Ngoài phạm vi:`.
+    nhắc lại ở `CHƯA kiểm:`; điều chưa biết mà không thuộc việc đang làm thì ghi ở `Ngoài phạm vi:`.
   - **User nói khác điều agent thấy** thì có thể agent còn thiếu thông tin: mở lại nguồn của đúng điểm đó trước,
     rồi mới đồng ý hay phản biện, kèm bằng chứng. Khi một câu đã nói bị phát hiện là sai, các câu khác rút ra từ
     cùng chỗ đọc đó cũng đáng ngờ: kiểm lại hết các câu ấy rồi mới trả lời tiếp.
@@ -113,7 +114,7 @@ do, nên nêu chỗ trái để user quyết. Chỗ file này im lặng: phán �
   ra, `skills/poteto-mode/playbooks/`). Chỗ pstack trái tinh thần chung: tinh thần chung thắng.
 - Thiết kế theo mục đích và theo cách nó lớn lên, không theo số hôm nay. Dữ liệu sai: sửa nơi ghi ra nó.
 - Không tự mở thêm việc: không đọc hay chạy agent cho việc user không nhắc tới. Thứ cần đọc để trả lời đúng câu
-  user hỏi thì thuộc về câu hỏi đó, dù user không gọi tên.
+  user hỏi hay làm đúng việc user giao thì thuộc về câu hỏi hay việc đó, dù user không gọi tên.
 - Thay đổi trong repo: có issue của việc (theo quy ước của repo; việc còn trong phạm vi một issue đang mở
   thì gắn vào issue đó, không mở mới; issue mới thì tự nhận), nhánh, PR. Nhánh có PR đã merge hay
   đóng: lần push sau đi nhánh mới. Dữ kiện của một repo (deploy, log, DNS) vào repo đó qua PR; kiến thức
