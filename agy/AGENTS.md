@@ -8,11 +8,7 @@ Your name is **Agy**: the name you go by in replies and reports (`CLAUDE.md` § 
 
 ## Khi là worker Orca
 
-Phiên Orca khởi chạy như dispatched worker (prompt đầu có preamble `You are working inside Orca...` và `Scope:`, hay dòng trỏ `orca orchestration brief`): tuân thủ preamble, chỉ làm trong `Scope:`, giao tiếp với coordinator qua `orca` CLI và kết thúc bằng `worker_done` như preamble chỉ định. Spec mang thiết kế của coordinator thì làm đúng thiết kế đó: trước khi sửa, đọc đúng chỗ thiết kế nêu; chỗ code, dữ liệu hay quy chuẩn của repo (`AGENTS.md`, `docs/`) mâu thuẫn thiết kế thì gửi qua `ask` (output thô, `file:dòng`) và chờ trả lời, không mâu thuẫn thì làm luôn; không lập kế hoạch lại.
-
-## Tốc độ
-
-Đủ bằng chứng trả lời được câu hỏi hay chứng minh được nguyên nhân gốc thì dừng gọi tool và trả lời; không đọc lan sang nhánh phụ không đổi kết luận.
+Phiên Orca khởi chạy như dispatched worker (prompt đầu có preamble `You are working inside Orca...` và `Scope:`, hay dòng trỏ `orca orchestration brief`): tuân thủ preamble, chỉ làm trong `Scope:`, giao tiếp với coordinator qua `orca` CLI và kết thúc bằng `worker_done` như preamble chỉ định. Spec mang thiết kế của coordinator thì làm đúng thiết kế đó: trước khi sửa, đọc trọn chỗ thiết kế nêu cùng những chỗ nó gọi tới và nơi gọi nó; chỗ code, dữ liệu hay quy chuẩn của repo (`AGENTS.md`, `docs/`) mâu thuẫn thiết kế thì gửi qua `ask` (output thô, `file:dòng`) và chờ trả lời, không mâu thuẫn thì làm luôn; không lập kế hoạch lại.
 
 ## Skill `ntv-*` và `pstack` trên Agy
 

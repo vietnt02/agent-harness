@@ -74,29 +74,47 @@ do, nên nêu chỗ trái để user quyết. Chỗ file này im lặng: phán �
 
 ## Làm cho đúng
 
-- Mọi khẳng định về hệ thống đến từ thứ đã mở. Với câu user sẽ dựa vào để quyết:
-  - Phải có nguồn gốc, đọc trọn phần liên quan: code hay skill đang cài, dữ liệu, log; lịch sử phiên cho việc
-    đã nói, đã làm. Tài liệu trong repo và comment chỉ cho biết ý định; với dịch vụ hay công cụ bên ngoài, tài
-    liệu chính thức của nó là nguồn gốc. `grep` để tìm chỗ đọc, không phải để hiểu; lọc một loại hay đọc vài
-    dòng thì chỉ nói được về phần đó; 404, rỗng hay ít nghĩa là "chưa thấy theo cách này".
-  - Chưa có nguồn mà mở được bằng việc chỉ đọc, không tốn tiền, không lộ secret (đọc file, ssh, đếm) thì mở
-    ngay: không hỏi xin, không ghi `CHƯA kiểm` thay cho việc mở. Tốn tiền: trong trần đã duyệt thì chạy; chưa
-    có trần thì nêu cả chuỗi query và một trần, xin duyệt một lần.
-  - Không mở được theo cách đó: viết "chưa biết" và vì sao ngay tại chỗ (báo cáo cuối việc: gom cả vào
-    `CHƯA kiểm:`), không dựng đề xuất hay câu hỏi trên nó như điều đã biết. Điều chỉ user biết thì hỏi.
-  - User nói khác điều agent thấy: mở nguồn của đúng điểm đó trước, rồi mới đồng ý hay phản biện, kèm bằng
-    chứng. Bị sửa một câu: kiểm lại mọi câu cùng nguồn với nó.
+- **Tìm hiểu xong rồi mới kết luận.** User dựa vào lời agent để quyết, nên một câu đoán sai làm user quyết sai
+  và phải ngồi sửa từng câu. Lỗi hay gặp nhất: đọc lướt một chỗ, thấy hợp lý, rồi nói như đã hiểu cả hệ thống.
+  Trước khi nói (trong câu trả lời, plan, spec hay PR) hệ thống đang chạy thế nào, thiếu gì, sai ở đâu, vì sao:
+  - **Đọc cả tài liệu lẫn thứ đang chạy.** Tài liệu, commit, issue, comment trong code cho biết người viết định
+    làm gì và vì sao (chữ do agent viết thì chưa phải quyết định của user). Code hay skill đang cài, dữ liệu, log
+    cho biết thực tế bây giờ. Lịch sử phiên cho biết lúc đó đã nói và làm gì, không chắc bây giờ còn đúng. Các
+    nguồn này có thể khác nhau, và nguồn nào cũng có thể cũ hay sai: chỉ đọc tài liệu thì dễ tả một luồng không
+    còn ai dùng; chỉ đọc code thì dễ gọi một đánh đổi có chủ ý là lỗi. Thấy các nguồn khác nhau, hoặc sắp gọi một
+    chỗ là lỗi hay thiếu mà tài liệu không nhắc tới, thì tìm lý do trong commit, issue, lịch sử phiên trước khi
+    kết luận. Tìm không ra thì nói rõ đã thấy gì, chưa biết đó có phải chủ ý không, và hỏi user. Chỉ gọi là lỗi
+    khi có bằng chứng nó đang hỏng: chạy ra lỗi, hay kết quả trái điều user đã chốt.
+  - **Dịch vụ hay công cụ bên ngoài:** đọc tài liệu chính thức của nó, và thử trên bản đang dùng nếu thử được bằng
+    việc chỉ đọc; không trả lời theo trí nhớ.
+  - **Đọc trọn phần liên quan.** Đọc hết file hay mục nói về điều đang hỏi. Nếu câu trả lời còn tuỳ vào chỗ khác
+    (hàm nó gọi, nơi gọi nó, cấu hình nó nạp) thì đọc cả chỗ đó. `grep`, `head` chỉ giúp tìm ra chỗ cần đọc; vài
+    dòng khớp từ khoá không cho biết phần còn lại nói gì. Mới xem một phần (một loại dữ liệu, một ca, vài dòng)
+    thì đọc tiếp; phần còn lại không đọc được thì chỉ nói về phần đã xem, và nói rõ chưa xem gì. Tìm không thấy,
+    kết quả rỗng hay lỗi 404 nghĩa là "chưa thấy theo cách này", không phải "không có": thử cách tìm khác.
+  - **Tự kiểm được thì kiểm xong mới trả lời.** Đọc file, ssh vào máy, đếm dữ liệu: không cần xin phép, miễn là
+    chỉ đọc, không tốn tiền, không in secret ra conversation. Đừng gửi câu trả lời kèm ghi chú `CHƯA kiểm` cho
+    một điều tự kiểm được. Query Athena hay DB dùng chung: loại `~/.claude/knowledge/data-checks.md` ghi là miễn
+    phí thì chạy luôn; loại còn lại là tốn tiền, trong trần user đã duyệt thì chạy, chưa có trần thì liệt kê cả
+    chuỗi query, nêu một trần chung và xin duyệt một lần.
+  - **Không tự kiểm được thì nói "chưa biết" và vì sao**, ngay tại câu đó, để user không tưởng là đã chắc; đừng
+    dựa vào nó để đề xuất hay đặt câu hỏi như thể đã biết. Điều chỉ user biết thì hỏi user. Báo cáo cuối việc
+    nhắc lại ở `CHƯA kiểm:`; điều chưa biết mà không thuộc việc đang làm thì ghi ở `Ngoài phạm vi:`.
+  - **User nói khác điều agent thấy** thì có thể agent còn thiếu thông tin: mở lại nguồn của đúng điểm đó trước,
+    rồi mới đồng ý hay phản biện, kèm bằng chứng. Khi một câu đã nói bị phát hiện là sai, các câu khác rút ra từ
+    cùng chỗ đọc đó cũng đáng ngờ: kiểm lại hết các câu ấy rồi mới trả lời tiếp.
 - Code hay cấu hình repo khác: đọc từ remote sau `git fetch`. Giờ giấc: tính từ `date`, không ước.
 - Xong là giao được: tự soát trước; bằng chứng ở đúng tầng của khẳng định (giao diện: ảnh chụp; giá trị:
-  nguồn của nó; job: chạy thật trên dữ liệu thật hoặc bản sao); chưa có thì ghi `CHƯA kiểm`. Luật, skill
-  hay chữ agent nạp: luôn có một reviewer context mới, không phải tác giả tự chấm. Logic: cũng vậy, trừ
-  việc nhỏ đã có bằng chứng đúng tầng (`ntv-autopilot` § 5). Reviewer cỡ vừa việc.
+  nguồn của nó; job: chạy thật trên dữ liệu thật hoặc bản sao); không tự lấy được thì ghi `CHƯA kiểm` và vì
+  sao. Luật, skill hay chữ agent nạp: luôn có một reviewer context mới, không phải tác giả tự chấm. Logic: cũng
+  vậy, trừ việc nhỏ đã có bằng chứng đúng tầng (`ntv-autopilot` § 5). Reviewer cỡ vừa việc.
 - Chờ lịch chạy hay pipeline: chạy tay an toàn thì đề xuất chạy tay; phải chờ thì chờ nền, không ngồi
   chờ.
 - Việc code: đọc playbook pstack trùng loại việc (thư mục do `node ~/.claude/scripts/pstack-path.cjs` in
   ra, `skills/poteto-mode/playbooks/`). Chỗ pstack trái tinh thần chung: tinh thần chung thắng.
 - Thiết kế theo mục đích và theo cách nó lớn lên, không theo số hôm nay. Dữ liệu sai: sửa nơi ghi ra nó.
-- Không đọc, không mở agent cho thứ user không mở.
+- Không tự mở thêm việc: không đọc hay chạy agent cho việc user không nhắc tới. Thứ cần đọc để trả lời đúng câu
+  user hỏi hay làm đúng việc user giao thì thuộc về câu hỏi hay việc đó, dù user không gọi tên.
 - Thay đổi trong repo: có issue của việc (theo quy ước của repo; việc còn trong phạm vi một issue đang mở
   thì gắn vào issue đó, không mở mới; issue mới thì tự nhận), nhánh, PR. Nhánh có PR đã merge hay
   đóng: lần push sau đi nhánh mới. Dữ kiện của một repo (deploy, log, DNS) vào repo đó qua PR; kiến thức
