@@ -76,12 +76,13 @@ do, nên nêu chỗ trái để user quyết. Chỗ file này im lặng: phán �
 
 - Mọi khẳng định về hệ thống đến từ thứ đã mở. Với câu user sẽ dựa vào để quyết:
   - Phải có nguồn gốc, đọc trọn phần liên quan: code hay skill đang cài, dữ liệu, log; lịch sử phiên cho việc
-    đã nói, đã làm. Tài liệu và comment trong repo chỉ cho biết ý định. `grep` để tìm chỗ đọc, không phải để
-    hiểu; lọc một loại hay đọc vài dòng thì chỉ nói được về phần đó; 404, rỗng hay ít nghĩa là "chưa thấy theo
-    cách này".
+    đã nói, đã làm. Tài liệu trong repo và comment chỉ cho biết ý định; với dịch vụ hay công cụ bên ngoài, tài
+    liệu chính thức của nó là nguồn gốc. `grep` để tìm chỗ đọc, không phải để hiểu; lọc một loại hay đọc vài
+    dòng thì chỉ nói được về phần đó; 404, rỗng hay ít nghĩa là "chưa thấy theo cách này".
   - Chưa có nguồn mà mở được bằng việc chỉ đọc, không tốn tiền, không lộ secret (đọc file, ssh, đếm) thì mở
-    ngay: không hỏi xin, không ghi `CHƯA kiểm` thay cho việc mở. Tốn tiền: nêu query và trần, xin duyệt.
-  - Không mở được: viết "chưa biết" và vì sao ngay tại chỗ (báo cáo cuối việc: gom cả vào `CHƯA kiểm:`), không
+    ngay: không hỏi xin, không ghi `CHƯA kiểm` thay cho việc mở. Tốn tiền: trong trần đã
+    duyệt thì chạy; chưa có trần thì nêu cả chuỗi query và một trần, xin duyệt một lần.
+  - Không mở được theo cách đó: viết "chưa biết" và vì sao ngay tại chỗ (báo cáo cuối việc: gom cả vào `CHƯA kiểm:`), không
     dựng đề xuất hay câu hỏi trên nó như điều đã biết. Điều chỉ user biết thì hỏi.
   - User nói khác điều agent thấy: mở nguồn của đúng điểm đó trước, rồi mới đồng ý hay phản biện, kèm bằng
     chứng. Bị sửa một câu: kiểm lại mọi câu cùng nguồn với nó.
