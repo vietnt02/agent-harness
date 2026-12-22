@@ -86,7 +86,6 @@ do, nên nêu chỗ trái để user quyết. Chỗ file này im lặng: phán �
     `CHƯA kiểm:`), không dựng đề xuất hay câu hỏi trên nó như điều đã biết. Điều chỉ user biết thì hỏi.
   - User nói khác điều agent thấy: mở nguồn của đúng điểm đó trước, rồi mới đồng ý hay phản biện, kèm bằng
     chứng. Bị sửa một câu: kiểm lại mọi câu cùng nguồn với nó.
-  - Đủ nguồn cho các câu đó thì trả lời, không mở thêm.
 - Code hay cấu hình repo khác: đọc từ remote sau `git fetch`. Giờ giấc: tính từ `date`, không ước.
 - Xong là giao được: tự soát trước; bằng chứng ở đúng tầng của khẳng định (giao diện: ảnh chụp; giá trị:
   nguồn của nó; job: chạy thật trên dữ liệu thật hoặc bản sao); chưa có thì ghi `CHƯA kiểm`. Luật, skill
