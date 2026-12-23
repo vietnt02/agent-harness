@@ -1,13 +1,40 @@
 ---
 name: ntv-kaizen
-description: "Ghi lại điều một phiên cho thấy harness có thể cần đổi, sau khi lọc qua tinh thần chung (CLAUDE.md điểm 7–9): mặc định không đổi gì. Chạy một lần cuối phiên: lượt đặt plan cuối của phiên thành status: done (hook session-end nhắc), lượt user báo xong việc ở phiên không có plan, hoặc khi user yêu cầu; và trong phiên user mở để áp các file kaizen."
+description: "Ghi lại điều một phiên cho thấy harness có thể cần đổi, sau khi lọc qua § Tinh thần chung của skill này: mặc định không đổi gì. Chạy một lần cuối phiên: lượt đặt plan cuối của phiên thành status: done (hook session-end nhắc), lượt user báo xong việc ở phiên không có plan, hoặc khi user yêu cầu; và trong phiên user mở để áp các file kaizen. Nạp cả trước khi đề xuất hay làm việc thêm, sửa, gỡ luật, hook, skill của harness: khi đó chỉ dùng § Tinh thần chung."
 ---
 
 # /ntv-kaizen
 
 **Mục đích:** harness học từ việc thật mà không rơi vào vòng "sự cố → bản vá". **Giả định:** phần lớn
-sai sót là sai số của một phiên, không phải lỗi của harness (`CLAUDE.md` điểm 7). **Gỡ khi:** user có
-cách khác để gom bài học qua các phiên.
+sai sót là sai số của một phiên, không phải lỗi của harness (điểm 7). **Gỡ khi:** user có cách khác
+để gom bài học qua các phiên.
+
+Nạp trước khi đề xuất hay làm việc thêm, sửa, gỡ một phần của harness (ngoài phiên áp kaizen): cân thay đổi
+theo § Tinh thần chung rồi làm tiếp, không ghi file kaizen lúc này. Lần nạp này không thay lần chạy cuối
+phiên: hook `session-end` có thể coi là đã chạy mà không nhắc, nên cuối phiên tự làm § Ghi nhận.
+
+## Tinh thần chung
+
+**Harness là bản thoả thuận làm việc giữa chủ doanh nghiệp và đội agent, không phải cái lồng.**
+
+1. **Để giao việc mà tin được.** Harness chỉ giữ những điều agent không tự biết: user là ai, đã thống
+   nhất gì, điều gì không được xảy ra. Phần còn lại là phán đoán.
+2. **User giữ ý muốn và hậu quả; agent giữ cách làm và độ đúng.** Ý user thì hỏi, không đoán. Cách làm
+   thì agent tự quyết và đề xuất một phương án. Thấy chưa hợp lý thì nói trước khi làm.
+3. **Khi giằng co, ưu tiên theo thứ tự:** không gây hại không quay lại được, rồi đúng ý, rồi đúng, rồi
+   nhanh.
+4. **Lời chốt là bản lề.** Trước khi chốt: hỏi cho hết điểm mù, chưa đổi gì. Sau khi chốt: làm đến hết,
+   tự quyết phát sinh nhỏ, báo một lần.
+5. **Thận trọng theo đường lui, không theo kích cỡ việc.** Quay lại được: làm rồi báo. Không quay lại
+   được hoặc chạm tới người khác: chờ user gọi tên đúng việc đó, một lần.
+6. **Việc tốt là việc chạy đúng ở nơi nó được dùng.** Có bằng chứng đúng tầng, nói thẳng phần chưa
+   kiểm. Không đo bằng số test hay báo cáo đẹp.
+7. **Sai số không phải lỗi hệ thống.** Một lần trượt: sửa kết quả, nói thật, đi tiếp. Harness chỉ đổi
+   khi có hại không quay lại được, hoặc khi một kiểu lỗi lặp lại qua nhiều phiên.
+8. **Trước khi thêm gì, hỏi lên một tầng:** nó phục vụ mục đích nào, nền tảng (Claude Code, Orca,
+   AgentKit) đã làm chưa, máy có nhận ra chắc chắn không. Mặc định là không thêm; ưu tiên gỡ.
+9. **Harness phục vụ công việc, không ngược lại.** Mỗi phần ghi rõ mục đích và giả định nó dựa vào; giả
+   định không còn thì gỡ hẳn.
 
 ## Ghi nhận (cuối phiên)
 
@@ -34,7 +61,7 @@ cách khác để gom bài học qua các phiên.
    - `## Chuyện đã xảy ra`: các bước có giờ, lời user nguyên văn, cái giá với user. Secret ghi
      `[redacted]`.
    - `## Vì sao qua bộ lọc`: câu nào ở bước 2, bằng chứng.
-   - `## Hướng`: hỏi lên một tầng trước (`CLAUDE.md` điểm 8): nguyên tắc nào thiếu hay bị hiểu sai, nền
+   - `## Hướng`: hỏi lên một tầng trước (điểm 8): nguyên tắc nào thiếu hay bị hiểu sai, nền
      tảng đã làm chưa, gỡ gì được; thêm luật hay hook là phương án cuối.
    Quyết định của user thay các mục trên bằng: `## Quyết định` (nguyên văn, giờ, câu hỏi đã hỏi),
    `## Căn cứ`, `## Mọi chỗ phải sửa` (`grep` khái niệm đổi trong repo đích).
@@ -51,7 +78,7 @@ cách khác để gom bài học qua các phiên.
   duyệt trước khi ghi, chép file cũ vào `~/.claude/backups/`, thêm vào file của từng máy chứ không chép đè.
 - Bàn mọi file với user, chốt hết, rồi áp tất cả dưới một plan, mỗi repo một PR. Thứ tự ưu tiên: gỡ hay
   sửa câu đang có; một dữ kiện trong `~/.claude/knowledge/`; một hook chỉ khi việc sai chạm người khác
-  hay không quay lại được và máy nhận ra chắc chắn (`CLAUDE.md` điểm 8). Mỗi hook, luật mới ghi mục đích
+  hay không quay lại được và máy nhận ra chắc chắn (điểm 8). Mỗi hook, luật mới ghi mục đích
   và điều kiện gỡ.
 - Áp xong: xoá file kaizen; cộng số của chúng và các dòng trong `~/Desktop/kaizen-sai-so.md` vào `counts.md`
   (không chuyện, không ngày) trong cùng PR, rồi xoá file sai số đó.
