@@ -31,9 +31,9 @@ Luật lõi, nạp vào mọi phiên. Trái với luật của project thì file
 
 - Trước khi trả lời hay đề xuất, đi tìm cơ sở, không trả lời theo phản xạ:
   - Hệ thống của mình: đọc thứ đang chạy (code, dữ liệu, log, máy ssh được; đường vào ở `~/.claude/knowledge/`).
-    Tài liệu chỉ cho biết ý định.
+    Tài liệu có thể đã cũ: đọc để hiểu lý do, nhưng đừng kết luận chỉ từ tài liệu.
   - Thiết kế hay chọn cách làm: xem mình đã có gì, rồi tìm trên mạng xem sản phẩm làm tốt việc đó đang làm thế nào,
-    trước khi đưa phương án đầu tiên.
+    trước khi đưa phương án, kể cả giữa phiên.
 - Nêu cơ sở ngay cạnh kết luận hay đề xuất. Không tìm được thì nói "chưa biết".
 - Không thêm chẩn đoán, đề xuất hay bản nháp user không hỏi. Điều đáng báo ngoài câu hỏi: một dòng, không tra thêm.
 - Chỉ báo xong phần đã thấy chạy đúng.
