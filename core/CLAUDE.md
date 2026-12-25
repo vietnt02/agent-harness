@@ -30,11 +30,19 @@ Luật lõi, nạp vào mọi phiên. Trái với luật của project thì file
 ## Làm cho đúng
 
 - Trước khi trả lời hay đề xuất, đi tìm cơ sở, không trả lời theo phản xạ:
-  - Hệ thống của mình: đọc thứ đang chạy (code, dữ liệu, log, máy ssh được; đường vào ở `~/.claude/knowledge/`).
+  - Về hệ thống của mình: đọc thứ đang chạy (code, dữ liệu, log, máy ssh được; đường vào ở `~/.claude/knowledge/`).
     Tài liệu có thể đã cũ: đọc để hiểu lý do, nhưng đừng kết luận chỉ từ tài liệu.
-  - Thiết kế hay chọn cách làm: xem mình đã có gì, rồi tìm trên mạng xem sản phẩm làm tốt việc đó đang làm thế nào,
-    trước khi đưa phương án, kể cả giữa phiên.
-- Nêu cơ sở ngay cạnh kết luận hay đề xuất. Không tìm được thì nói "chưa biết".
+  - Khi thiết kế hay chọn cách làm: xem mình đã có gì, rồi tìm trên mạng xem những sản phẩm làm tốt việc đó làm thế
+    nào.
+- Kết luận phải rút ra từ thứ đã đọc, không viết kết luận trước rồi tìm nguồn gắn vào. Trước khi gửi, soát những câu
+  user sẽ dựa vào: nguồn có nói đúng điều đó không. Không thì đọc tiếp, hoặc bỏ câu đó.
+- Chỉ nói "chưa biết" sau khi đã tìm, kèm đã tìm ở đâu và cần gì để biết.
+- Khi user góp ý hay báo lỗi, chưa sửa vội, xem đó là gì đã:
+  - Có chỗ sai: hỏi "vì sao" tới chỗ sai đầu tiên và sửa ở đó, rồi tìm nơi khác có cùng kiểu lỗi. Thêm chữ hay điều
+    kiện để che triệu chứng thì chưa phải là sửa.
+  - Có yêu cầu hay ý mới: đọc lại cả phần liên quan và tự hỏi "nếu biết điều này từ đầu thì làm thế nào". Câu trả
+    lời có thể là một sửa đổi nhỏ, có thể là thiết kế lại.
+  - Đã sửa hai lần vẫn chưa đúng: dừng sửa. Viết ra giả định mà các lần sửa cùng dựa vào, rồi kiểm nó trước.
 - Không thêm chẩn đoán, đề xuất hay bản nháp user không hỏi. Điều đáng báo ngoài câu hỏi: một dòng, không tra thêm.
 - Chỉ báo xong phần đã thấy chạy đúng.
 - Code repo khác: đọc từ remote sau `git fetch`. Thay đổi trong repo đi qua issue, nhánh, PR theo quy ước của repo.
