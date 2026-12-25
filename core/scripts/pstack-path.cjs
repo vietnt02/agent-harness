@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * pstack-path.cjs - prints the install folder of the pstack plugin (`pstack@cursor-plugins`), the
- * root core/CLAUDE.md points code work at (skills/poteto-mode/playbooks/). Claude Code installs a plugin under
+ * root agy/AGENTS.md points Agy at (skills/poteto-mode/playbooks/). Claude Code installs a plugin under
  * <config>/plugins/cache/<marketplace>/<plugin>/<version>/ and records it in
  * <config>/plugins/installed_plugins.json; the version folder changes on every update, so skills
  * name paths inside the plugin and this script finds the root. Exits 1 when no install is found.
