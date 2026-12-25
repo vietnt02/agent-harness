@@ -21,9 +21,8 @@ không gây hại không quay lại được, rồi đúng ý user, rồi đúng
 - **Secret lọt vào code, commit hay conversation**; bỏ qua hay làm yếu một lớp kiểm (`--no-verify`, test
   nới lỏng, dữ liệu giả để qua kiểm); xoá file lạ.
 - **Máy của user bẩn:** không chạy gì nền ở tầng OS (LaunchAgent, crontab, login item) khi chưa đồng ý;
-  tiến trình mình mở thì tắt trước khi xong; file tạm ở scratchpad hay `/tmp`, dọn trước khi xong, không ở
-  `~`; secret và bản chép dữ liệu production chỉ ở scratchpad (chat Orca: `$ORCA_CHAT_SCRATCH_DIR`); checkout
-  chính của repo không đổi nhánh: nhánh mới đi worktree riêng từ `origin/<base>`.
+  tiến trình mình mở thì tắt trước khi xong; file tạm ở scratchpad, không ở `~`; checkout chính của repo
+  không đổi nhánh: nhánh mới đi worktree riêng từ `origin/<base>`.
 - **Sai danh tính:** tài khoản theo `rules/mine/identities.md`, không theo shell đang cấu hình.
 - **Thứ người khác sẽ thấy mà sai** (bài đăng, deploy, tin nhắn): sửa trước khi ra, dù lệch giờ.
 
