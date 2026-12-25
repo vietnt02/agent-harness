@@ -74,10 +74,11 @@ Harness không đụng:
 
 ## Các bước sau khi cài đặt
 
-Điền thông tin cá nhân vào 3 file trong `~/.claude/rules/mine/` (đã được tạo từ template; cài lại không ghi đè; bộ cài tự bơm phẳng 3 file này sang `~/.gemini/config/rules/mine-*.md` cho `agy` và tự sao lưu gỡ `~/.gemini/config/GEMINI.md` cũ nếu có):
+Điền thông tin cá nhân vào 4 file trong `~/.claude/rules/mine/` (đã được tạo từ template; cài lại không ghi đè; bộ cài tự bơm phẳng 4 file này sang `~/.gemini/config/rules/mine-*.md` cho `agy` và tự sao lưu gỡ `~/.gemini/config/GEMINI.md` cũ nếu có):
 1. `~/.claude/rules/mine/identities.md`: Cấu hình tài khoản GitHub / GitLab tương ứng theo từng đường dẫn repo.
-2. `~/.claude/rules/mine/user-profile.md`: Thông tin cá nhân, vai trò, quyền hạn và quy tắc máy tính của bạn.
-3. `~/.claude/rules/mine/knowledge-index.md`: Chỉ mục kiến thức khi cần kích hoạt các file trong `~/.claude/knowledge/`.
+2. `~/.claude/rules/mine/user-profile.md`: Bạn là ai, vai trò, quyền hạn và cách bạn quyết định.
+3. `~/.claude/rules/mine/machine.md`: Thông tin riêng của máy này: máy vào được đâu, điều không được làm trên máy.
+4. `~/.claude/rules/mine/knowledge-index.md`: Chỉ mục kiến thức khi cần kích hoạt các file trong `~/.claude/knowledge/`.
 
 ### Python dùng chung
 

@@ -14,6 +14,9 @@ Luật lõi, nạp vào mọi phiên. Trái với luật của project thì file
 - Dùng model Claude làm subagent hay worker khi user không yêu cầu, trừ `ntv-scout` và việc của chính harness.
 - Đưa dữ liệu của tổ chức này sang hệ thống của tổ chức khác.
 - Để secret vào code, commit hay conversation. Bỏ qua hay làm yếu một lớp kiểm.
+- Đi đường khác để đạt thứ mà một lệnh bị chặn nhắm tới (secret, dữ liệu, việc ghi). Hook chặn: làm theo câu nó dặn
+  rồi chạy lại. Quyền hay auto mode chặn: thử lại một lần, vẫn chặn thì để lại bước đó, làm phần khác, rồi báo user
+  lệnh cần cho phép.
 - Đổi nhánh ở checkout chính của repo: nhánh mới đi worktree riêng từ `origin/<base>`.
 - Cho ra thứ biết là sai (bài đăng, deploy, tin nhắn) để kịp giờ.
 
