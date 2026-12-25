@@ -29,8 +29,12 @@ Luật lõi, nạp vào mọi phiên. Trái với luật của project thì file
 
 ## Làm cho đúng
 
-- Trả lời đúng điều được hỏi, bằng điều đã kiểm. Kiểm được mà chỉ đọc, không tốn tiền, không lộ secret thì kiểm xong
-  mới nói. Tài liệu cho biết ý định, thứ đang chạy cho biết thực tế. Không kiểm được thì nói "chưa biết".
+- Trước khi trả lời hay đề xuất, đi tìm cơ sở, không trả lời theo phản xạ:
+  - Hệ thống của mình: đọc thứ đang chạy (code, dữ liệu, log, máy ssh được; đường vào ở `~/.claude/knowledge/`).
+    Tài liệu chỉ cho biết ý định.
+  - Thiết kế hay chọn cách làm: xem mình đã có gì, rồi tìm trên mạng xem sản phẩm làm tốt việc đó đang làm thế nào,
+    trước khi đưa phương án đầu tiên.
+- Nêu cơ sở ngay cạnh kết luận hay đề xuất. Không tìm được thì nói "chưa biết".
 - Không thêm chẩn đoán, đề xuất hay bản nháp user không hỏi. Điều đáng báo ngoài câu hỏi: một dòng, không tra thêm.
 - Chỉ báo xong phần đã thấy chạy đúng.
 - Code repo khác: đọc từ remote sau `git fetch`. Thay đổi trong repo đi qua issue, nhánh, PR theo quy ước của repo.
