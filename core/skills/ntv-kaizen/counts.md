@@ -5,10 +5,10 @@ Mỗi dòng một kiểu lỗi; phiên áp kaizen cộng số từ các file kai
 
 | Kiểu lỗi | Số lần |
 |---|---|
-| Kết luận, đề xuất hay thiết kế khi chưa đọc nguồn hoặc chưa đo ở đúng nơi | 6 |
-| Hook nhắc hay báo sai với việc đã làm, đã duyệt | 3 |
+| Kết luận, đề xuất hay thiết kế khi chưa đọc nguồn hoặc chưa đo ở đúng nơi | 17 |
+| Hook nhắc hay báo sai với việc đã làm, đã duyệt | 7 |
 | Làm khác hay đổi lại điều user đã chốt | 2 |
-| Làm thêm thứ user không nhờ | 1 |
+| Làm thêm thứ user không nhờ | 3 |
 | Tiêu quá mức user đã duyệt, chỉ báo sau | 1 |
 | Lệnh hoàn tác làm mất sửa đổi chưa commit của chính việc đó | 1 |
 | Làm hay hỏi việc khác khi sự cố nghiêm trọng đang mở | 1 |
@@ -19,6 +19,11 @@ Mỗi dòng một kiểu lỗi; phiên áp kaizen cộng số từ các file kai
 | Viết plan khi khung còn mở; coi "ok" đệm là lời duyệt | 1 |
 | Tên riêng của user trong repo public | 1 |
 | Thiết kế dựa vào hành vi công cụ mà knowledge chưa ghi | 1 |
+| Nhãn nội bộ của harness hiện ra với user như lời cảnh báo | 2 |
+| Nối bước kiểm với bước push bằng `;` nên bước kiểm hỏng mà push vẫn chạy | 1 |
+| Quên chạy kaizen cuối phiên ở phiên không có plan | 1 |
+| Dùng hết lượt thử có hạn trước khi review xong | 1 |
+| Bỏ một bước của quy trình repo mà không nói với user | 1 |
 
 ## Bộ cũ (trước bản dựng lại, tag `v1-final`)
 

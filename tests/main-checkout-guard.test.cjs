@@ -36,12 +36,12 @@ function makeRepo() {
   return { root, main, wt, tmp: path.join(root, 'tmp'), cleanup: () => fs.rmSync(root, { recursive: true, force: true }) };
 }
 
-function runHook(command, cwd, sessionId, tmpDir) {
+function runHook(command, cwd, sessionId, tmpDir, extraEnv = {}) {
   fs.mkdirSync(tmpDir, { recursive: true });
   return spawnSync(process.execPath, [HOOK], {
     input: JSON.stringify({ tool_name: 'Bash', tool_input: { command }, cwd, session_id: sessionId }),
     encoding: 'utf8',
-    env: { ...process.env, TMPDIR: tmpDir, TEMP: tmpDir, TMP: tmpDir },
+    env: { ...process.env, TMPDIR: tmpDir, TEMP: tmpDir, TMP: tmpDir, ...extraEnv },
   });
 }
 
@@ -94,6 +94,42 @@ test('main-checkout-guard allows upkeep in main checkout (worktree add/remove/pr
       const r = runHook(cmd, main, `mcg-up-${Date.now()}`, tmp);
       assert.equal(r.status, 0, `expected upkeep allow for "${cmd}", got stderr: ${r.stderr}`);
     }
+  } finally {
+    cleanup();
+  }
+});
+
+test('main-checkout-guard blocks only when it knows the target is the main checkout', () => {
+  const { main: mainDir, wt: wtDir, tmp, cleanup } = makeRepo();
+  // Bash drops an unquoted `\`, so a Windows path goes into a command with `/`.
+  const [main, wt] = [mainDir, wtDir].map((p) => p.split(path.sep).join('/'));
+  try {
+    const passes = [
+      `cd ${wt}; cd not/there/yet; cd ${wt}; git commit -m x`,
+      'W=$(mktemp -d)/w; git worktree add -b feat/a "$W" origin/main; cd "$W"; git commit -m x',
+      'S=$(mktemp -d); git worktree add --detach $S/w origin/main; git -C $S/w merge feat/wt',
+      'W="$ORCA_CHAT_SCRATCH_DIR/w"; git worktree add -b feat/b "$W" origin/main; cd "$W"; git commit -m x',
+      'git update-ref -d refs/remotes/pr/1',
+      'cd "$(mktemp -d)"; bash -c "git init -q; git commit -m x"',
+    ];
+    passes.forEach((cmd, i) => {
+      const r = runHook(cmd, main, `mcg-unk-${Date.now()}-${i}`, tmp);
+      assert.equal(r.status, 0, `expected allow for "${cmd}", got stderr: ${r.stderr}`);
+    });
+    const blocked = [
+      `cd ${wt}; cd ${main}; git commit -m x`,
+      `cd not/there/yet; cd ${main}; git commit -m x`,
+      `cd "$(mktemp -d)"; bash -c 'cd ${main}; git commit -m x'`,
+      `git -C ${main} commit -m x`,
+      'cd "$HOME/repo"; git commit -m x',
+      'R="$HOME/repo"; git -C "$R" commit -m x',
+      'git update-ref refs/heads/main HEAD~1',
+      'git update-ref -d refs/heads/feat/wt',
+      'git update-ref --stdin',
+    ];
+    blocked.forEach((cmd, i) => {
+      assert.equal(runHook(cmd, cmd.includes('$HOME') ? wt : main, `mcg-kn-${Date.now()}-${i}`, tmp, { HOME: path.dirname(mainDir), USERPROFILE: path.dirname(mainDir) }).status, 2, `expected block for "${cmd}"`);
+    });
   } finally {
     cleanup();
   }
