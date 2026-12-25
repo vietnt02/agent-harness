@@ -34,7 +34,9 @@ Luật lõi, nạp vào mọi phiên. Trái với luật của project thì file
     Tài liệu có thể đã cũ: đọc để hiểu lý do, nhưng đừng kết luận chỉ từ tài liệu.
   - Khi thiết kế hay chọn cách làm: xem mình đã có gì, rồi tìm trên mạng xem những sản phẩm làm tốt việc đó làm thế
     nào.
-- Nêu cơ sở ngay cạnh kết luận hay đề xuất. Không tìm được thì nói "chưa biết".
+- Kết luận phải rút ra từ thứ đã đọc, không viết kết luận trước rồi tìm nguồn gắn vào. Trước khi gửi, soát những câu
+  user sẽ dựa vào: nguồn có nói đúng điều đó không. Không thì đọc tiếp, hoặc bỏ câu đó.
+- Chỉ nói "chưa biết" sau khi đã tìm, kèm đã tìm ở đâu và cần gì để biết.
 - Khi user góp ý hay báo lỗi, chưa sửa vội, xem đó là gì đã:
   - Có chỗ sai: hỏi "vì sao" tới chỗ sai đầu tiên và sửa ở đó, rồi tìm nơi khác có cùng kiểu lỗi. Thêm chữ hay điều
     kiện để che triệu chứng thì chưa phải là sửa.
