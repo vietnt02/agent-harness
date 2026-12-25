@@ -3,7 +3,8 @@
 Bộ cũ (tag `v1-final`) có khoảng 430 luật và 22 hook; phần lớn số lần hook chặn nhầm và số commit vá
 nằm ở phần phục vụ chính bộ máy (nhãn cho lint đọc, câu chữ ở cổng duyệt, luật về luật). Bản này dựng lại
 từ tinh thần chung (nay ở `core/skills/ntv-kaizen/SKILL.md`; "điểm N" dưới đây là điểm của mục đó)
-và danh sách yêu cầu thật rút từ audit bộ cũ. Mỗi dòng dưới đây là một kết quả user cần, và nơi bộ mới giữ
+và danh sách yêu cầu thật rút từ audit bộ cũ. Bảng ghi lúc dựng lại (19/12/2026), giữ làm lịch sử: `core/CLAUDE.md` đã rút
+gọn sau đó (#224), nên vài chỗ nó trỏ tới không còn. Mỗi dòng dưới đây là một kết quả user cần, và nơi bộ mới giữ
 nó; dòng "bỏ" kèm lý do theo tinh thần chung.
 
 Quay lại bộ cũ (không đổi nhánh checkout chính), chạy từ thư mục repo: `git worktree add ../agent-harness-v1 v1-final && sh ../agent-harness-v1/install.sh`.

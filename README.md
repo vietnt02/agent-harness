@@ -131,7 +131,7 @@ Repo này chủ động loại trừ các thành phần mang tính nội bộ ho
 
 ## Giới hạn đã biết
 
-- **Tài liệu tham chiếu:** `CLAUDE.md` và một số skill có nhắc tới thư mục `~/.claude/knowledge/` (vd `knowledge/orca.md`: RAM, số worker, Settings Orca, cấu hình agy của máy) mà repo không đính kèm; mỗi máy tự viết.
+- **Tài liệu tham chiếu:** Một số skill có nhắc tới thư mục `~/.claude/knowledge/` (vd `knowledge/orca.md`: RAM, số worker, Settings Orca, cấu hình agy của máy) mà repo không đính kèm; mỗi máy tự viết.
 - **Kiểm thử bridge fixtures:** Chạy fixture bridge bằng lệnh:
   ```bash
   node ~/.gemini/config/bridge-fixtures/run.cjs
