@@ -17,8 +17,8 @@ quay lại được. **Gỡ khi:** nền tảng có cơ chế duyệt và chạy
 - **Phần máy đọc** (chỉ những thứ này; hook không đọc gì khác):
   - comment mở đầu file: `status: draft|approved|done`, `session: <$CLAUDE_CODE_SESSION_ID>`,
     `cwd: <thư mục>`, và khi duyệt `approved: "<lời user>" <yyyy-mm-dd HH:MM> UTC+7`;
-  - bước không quay lại được hay chạm người khác: phần tử có `data-tier="C"`, chữ nêu từng tác động (dấu cho
-    hook, không hiện ra với user);
+  - bước không quay lại được hay chạm người khác: phần tử có `data-tier="C"` (thuộc tính user không thấy), chữ nêu
+    từng tác động;
   - force push: `data-force-push="<nhánh>"`;
   - tin sẽ gửi: `<blockquote data-send="<nơi gửi>">` chữ nguyên văn sẽ gửi.
 - **Phần user đọc**: soạn theo nội dung của việc và theo kết quả, để đọc một lần là quyết được; không
@@ -46,8 +46,7 @@ quay lại được. **Gỡ khi:** nền tảng có cơ chế duyệt và chạy
 ## 2. Trình và duyệt
 
 - Tin trình ngắn: link `file://` của trang, các bước `data-tier="C"` với tác động, viết như ở trang plan, câu
-  hỏi đánh số. Nêu các bước này để lời duyệt bao luôn chúng, không phải để cảnh báo: user đã chốt phạm vi thì
-  không nhắc lại, trừ bước mới. Trong Orca, mở trang cạnh chat một lần mỗi plan:
+  hỏi đánh số. Nêu các bước này một lần, để lời duyệt bao luôn chúng, không phải để cảnh báo. Trong Orca, mở trang cạnh chat một lần mỗi plan:
   `orca tab create --worktree path:<cwd> --url <file://…> --split right`; hook `plan-view-refresh` tự tải
   lại khi plan đổi.
 - User trả lời câu hỏi: ghi vào trang, trình lại phần còn mở. Không còn câu hỏi: xin chữ "chạy".

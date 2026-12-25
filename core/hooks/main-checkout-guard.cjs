@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Mục đích: Chặn git ghi đè vào checkout chính của repo (`checkout`, `switch`, tạo nhánh bằng `branch <tên>`, `commit`, `merge`, `reset`, `rebase`, ...) và chặn `git -c core.hooksPath=...`. Cho qua việc dọn worktree/nhánh (`worktree add|remove|prune|move`, `branch -d|-D`, `fetch`, `pull --ff-only`, `pull` từ upstream).
- * Giả định: Checkout chính là nơi `git-dir === git-common-dir`; worktree phụ, scratchpad và repo chưa có commit không phải nơi giữ việc dở của user. Thư mục không đọc ra được từ lệnh (biến lấy từ `$(…)`, `cd` tới chỗ chưa có) thì cho qua: chỉ chặn khi biết chắc.
+ * Giả định: Checkout chính là nơi `git-dir === git-common-dir`; worktree phụ, scratchpad và repo chưa có commit không phải nơi giữ việc dở của user. Thư mục không đọc ra được từ lệnh (biến lấy từ `$(…)` hay hook không biết, `cd -`, `cd` tới chỗ chưa có, `--git-dir`) thì cho qua: chỉ chặn khi biết chắc.
  * Gỡ khi: Agent chạy trong sandbox tách hẳn checkout chính hoặc quy trình không còn dùng worktree.
  */
 'use strict';
@@ -200,7 +200,7 @@ function mainCheckoutWrite(command, cwd) {
     return dir;
   };
   const varsIn = (scope) => {
-    const vars = {};
+    const vars = { HOME: os.homedir() };
     for (const v of sets) {
       if (!inScope(scope, v.scope)) continue;
       if (v.value === null) delete vars[v.name]; else vars[v.name] = v.value;
