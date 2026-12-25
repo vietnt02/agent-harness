@@ -99,6 +99,38 @@ test('main-checkout-guard allows upkeep in main checkout (worktree add/remove/pr
   }
 });
 
+test('main-checkout-guard blocks only when it knows the target is the main checkout', () => {
+  const { main, wt, tmp, cleanup } = makeRepo();
+  try {
+    const passes = [
+      `cd ${wt}; cd not/there/yet; cd ${wt}; git commit -m x`,
+      'W=$(mktemp -d)/w; git worktree add -b feat/a "$W" origin/main; cd "$W"; git commit -m x',
+      'S=$(mktemp -d); git worktree add --detach $S/w origin/main; git -C $S/w merge feat/wt',
+      'W="$ORCA_CHAT_SCRATCH_DIR/w"; git worktree add -b feat/b "$W" origin/main; cd "$W"; git commit -m x',
+      'git update-ref -d refs/remotes/pr/1',
+      'cd "$(mktemp -d)"; bash -c "git init -q; git commit -m x"',
+    ];
+    passes.forEach((cmd, i) => {
+      const r = runHook(cmd, main, `mcg-unk-${Date.now()}-${i}`, tmp);
+      assert.equal(r.status, 0, `expected allow for "${cmd}", got stderr: ${r.stderr}`);
+    });
+    const blocked = [
+      `cd ${wt}; cd ${main}; git commit -m x`,
+      `cd not/there/yet; cd ${main}; git commit -m x`,
+      `cd "$(mktemp -d)"; bash -c 'cd ${main}; git commit -m x'`,
+      `git -C ${main} commit -m x`,
+      'git update-ref refs/heads/main HEAD~1',
+      'git update-ref -d refs/heads/feat/wt',
+      'git update-ref --stdin',
+    ];
+    blocked.forEach((cmd, i) => {
+      assert.equal(runHook(cmd, main, `mcg-kn-${Date.now()}-${i}`, tmp).status, 2, `expected block for "${cmd}"`);
+    });
+  } finally {
+    cleanup();
+  }
+});
+
 test('main-checkout-guard review fixes: blocks git.exe writes and allows git branch -qd / -qD', () => {
   const { main, tmp, cleanup } = makeRepo();
   try {

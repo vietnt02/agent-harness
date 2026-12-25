@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Mục đích: Chặn git ghi đè vào checkout chính của repo (`checkout`, `switch`, tạo nhánh bằng `branch <tên>`, `commit`, `merge`, `reset`, `rebase`, ...) và chặn `git -c core.hooksPath=...`. Cho qua việc dọn worktree/nhánh (`worktree add|remove|prune|move`, `branch -d|-D`, `fetch`, `pull --ff-only`, `pull` từ upstream).
- * Giả định: Checkout chính là nơi `git-dir === git-common-dir`; worktree phụ, scratchpad và repo chưa có commit không phải nơi giữ việc dở của user.
+ * Giả định: Checkout chính là nơi `git-dir === git-common-dir`; worktree phụ, scratchpad và repo chưa có commit không phải nơi giữ việc dở của user. Thư mục không đọc ra được từ lệnh (biến lấy từ `$(…)`, `cd` tới chỗ chưa có) thì cho qua: chỉ chặn khi biết chắc.
  * Gỡ khi: Agent chạy trong sandbox tách hẳn checkout chính hoặc quy trình không còn dùng worktree.
  */
 'use strict';
@@ -166,6 +166,8 @@ function gitWrite(raw, all) {
   }
   const ffOnly = sub === 'merge' && args.includes('--ff-only') && operands.length > 0 &&
     !args.some((a) => /^--(squash|no-commit|no-ff)/.test(a));
+  // A remote-tracking ref is a copy `git fetch` rebuilds: no branch and no file changes.
+  if (sub === 'update-ref' && operands.length && operands[0].startsWith('refs/remotes/')) return null;
   const write = GIT_WRITE.has(sub) ||
     (sub === 'stash' && !STASH_READ.has(args[0])) ||
     (sub === 'tag' && args.some((a) => /^-[a-zA-Z]*[df]/.test(a) || a === '--delete' || a === '--force'));
@@ -173,11 +175,12 @@ function gitWrite(raw, all) {
 }
 
 function cdTarget(words, base, vars = {}, made = new Set()) {
-  if (base === null) return null;
   const args = words.slice(1).filter((a, k, all) => !(/^-[LPe@]+$/.test(a) && all.slice(0, k).every((b) => b.startsWith('-'))));
   const raw = args[0] === '--' ? args[1] : args[0];
   const target = raw && expandVars(raw, vars);
   if (words[0] === 'popd' || !target || target === '-' || /^[+-]\d+$/.test(target)) return null;
+  // An absolute path sets the directory again after a `cd` that could not be read.
+  if (base === null && !absolute(target)) return null;
   const dir = resolveDir(target, base);
   return fs.existsSync(dir) || inScratchpad(dir) || made.has(dir) ? dir : null;
 }
@@ -213,7 +216,7 @@ function mainCheckoutWrite(command, cwd) {
   };
   const mains = new Map();
   const isMain = (dir) => {
-    if (dir === null) return true;
+    if (dir === null) return false;
     if (!mains.has(dir)) {
       const check = mkdirs.has(dir) ? existing(dir) : dir;
       mains.set(dir, !inScratchpad(dir) && !made.has(dir) && isMainCheckout(check) && !unborn(check));
@@ -244,7 +247,7 @@ function mainCheckoutWrite(command, cwd) {
     }
     const script = innerScript(words);
     if (script !== null) {
-      const inner = here === null ? (/\bgit\b/.test(script) ? { dir: null, sub: null } : null) : mainCheckoutWrite(script, here);
+      const inner = mainCheckoutWrite(script, here);
       if (inner) return inner;
     }
     const git = gitWrite(raw, words);

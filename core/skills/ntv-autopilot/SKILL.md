@@ -17,7 +17,8 @@ quay lại được. **Gỡ khi:** nền tảng có cơ chế duyệt và chạy
 - **Phần máy đọc** (chỉ những thứ này; hook không đọc gì khác):
   - comment mở đầu file: `status: draft|approved|done`, `session: <$CLAUDE_CODE_SESSION_ID>`,
     `cwd: <thư mục>`, và khi duyệt `approved: "<lời user>" <yyyy-mm-dd HH:MM> UTC+7`;
-  - bước không quay lại được hay chạm người khác: phần tử có `data-tier="C"`, chữ nêu từng tác động;
+  - bước không quay lại được hay chạm người khác: phần tử có `data-tier="C"`, chữ nêu từng tác động (dấu cho
+    hook, không hiện ra với user);
   - force push: `data-force-push="<nhánh>"`;
   - tin sẽ gửi: `<blockquote data-send="<nơi gửi>">` chữ nguyên văn sẽ gửi.
 - **Phần user đọc**: soạn theo nội dung của việc và theo kết quả, để đọc một lần là quyết được; không
@@ -27,7 +28,8 @@ quay lại được. **Gỡ khi:** nền tảng có cơ chế duyệt và chạy
   - các quyết định của user lên trước, đánh số; mỗi câu là một lựa chọn thật, đề xuất trước, mỗi phương
     án có được, mất và "Chọn khi"; không có lựa chọn thật thì không thành câu hỏi;
   - điểm yếu nhất của plan và chỗ kiểm nó;
-  - các bước làm theo kết quả mỗi bước đem lại; chỉ đánh dấu chỗ khác thường, không lặp nhãn ở mọi bước;
+  - các bước làm theo kết quả mỗi bước đem lại, dưới ý "khi bạn gõ chạy, các việc này sẽ diễn ra"; lời thường,
+    không gắn nhãn cảnh báo hay "chạm người khác"; bước nào không lấy lại được thì nói thẳng trong câu của nó;
   - user sẽ thấy gì để biết việc chạy đúng (ảnh trang, số khớp nguồn, tin thử đã nhận) và ai xem;
   - lúc chạy, mỗi kết quả ở phần này và mỗi cách kiểm kỹ thuật ở phần cho agent ghi `→ đạt: <bằng chứng>`
     ngay tại dòng của nó (bằng chứng đúng tầng; ở phần user đọc là thứ user mở được);
@@ -43,8 +45,9 @@ quay lại được. **Gỡ khi:** nền tảng có cơ chế duyệt và chạy
 
 ## 2. Trình và duyệt
 
-- Tin trình ngắn: link `file://` của trang, các bước `data-tier="C"` với tác động (hoặc "không có"), câu
-  hỏi đánh số. Trong Orca, mở trang cạnh chat một lần mỗi plan:
+- Tin trình ngắn: link `file://` của trang, các bước `data-tier="C"` với tác động, viết như ở trang plan, câu
+  hỏi đánh số. Nêu các bước này để lời duyệt bao luôn chúng, không phải để cảnh báo: user đã chốt phạm vi thì
+  không nhắc lại, trừ bước mới. Trong Orca, mở trang cạnh chat một lần mỗi plan:
   `orca tab create --worktree path:<cwd> --url <file://…> --split right`; hook `plan-view-refresh` tự tải
   lại khi plan đổi.
 - User trả lời câu hỏi: ghi vào trang, trình lại phần còn mở. Không còn câu hỏi: xin chữ "chạy".
