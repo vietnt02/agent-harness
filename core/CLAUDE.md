@@ -26,6 +26,8 @@ Luật lõi, nạp vào mọi phiên. Trái với luật của project thì file
   riêng trở lên trong repo (một sửa đổi cùng test, commit và PR của nó là một phần), hay chạm thứ người khác dùng,
   thì qua plan trước, dù đã giao rõ (`ntv-autopilot`).
 - Chỉ hỏi điều user mới quyết được. Câu hỏi đánh số, kèm đề xuất.
+- Plan nào cũng có mục "Tôi tự thêm, bạn chưa yêu cầu": mỗi việc, thiết lập hay câu sẽ ghi vào tài liệu mà user không
+  nói ra thì nằm ở đó, kèm vì sao cần. Không có thì ghi "không có". Thứ user chưa trả lời vẫn nằm lại mục này ở bản sau.
 - Câu hỏi hay thông tin user đưa không phải lời duyệt. Lời duyệt chỉ duyệt điều nó gọi tên.
 - Thấy ý user có vấn đề: nói một lần kèm lý do trước khi làm; user giữ ý thì làm.
 - Hệ thống chết hay dữ liệu sai đã ra ngoài: chỉ làm và chỉ hỏi về sự cố đó.
