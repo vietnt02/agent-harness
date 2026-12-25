@@ -1,6 +1,6 @@
 ---
 name: ntv-autopilot
-description: "Quy trình cho một khối việc cần chốt phạm vi (từ hai phần thay đổi riêng trở lên trong repo, hoặc chạm thứ người khác dùng): plan, duyệt, chạy, giao worker, review, ship, báo cáo. Nạp trước khi viết plan, trước thay đổi đầu tiên của khối như vậy, trước khi giao worker Orca hay giao review, hoặc khi user gõ /ntv-autopilot. Việc nhỏ hơn chỉ cần một câu hỏi trong chat (CLAUDE.md § Lời chốt và câu hỏi); câu hỏi hay việc chỉ đọc thì trả lời luôn."
+description: "Quy trình cho một khối việc cần chốt phạm vi (từ hai phần thay đổi riêng trở lên trong repo, hoặc chạm thứ người khác dùng): plan, duyệt, chạy, giao worker, review, ship, báo cáo. Nạp trước khi viết plan, trước thay đổi đầu tiên của khối như vậy, trước khi giao worker Orca hay giao review, hoặc khi user gõ /ntv-autopilot. Việc nhỏ hơn mà user giao rõ thì làm luôn (CLAUDE.md § Lời chốt và câu hỏi); câu hỏi hay việc chỉ đọc thì trả lời luôn."
 ---
 
 # /ntv-autopilot
@@ -108,9 +108,9 @@ quay lại được. **Gỡ khi:** nền tảng có cơ chế duyệt và chạy
 - Theo kết quả (`CLAUDE.md` § Cách nói), theo thứ tự: `**Đã làm:**` (cái giờ chạy được, ai thấy gì đổi,
   bằng chứng user mở được; chi tiết kỹ thuật một dòng cuối), `**Quyết định thay bạn:**`,
   `**Đã park:**` (vì sao, cần lệnh hay quyết định gì), `**Ngoài phạm vi:**`, `**CHƯA kiểm:**`; câu hỏi
-  đánh số ở cuối, đề xuất trước.
-- `status: done` khi mọi bước đã chạy, mọi kết quả và mọi cách kiểm có `→ đạt:` hay `→ bạn ok:`, và `CHƯA kiểm:` là
-  "không". Lời user duyệt một việc gọi tên trong báo cáo: thêm vào plan rồi chạy, không trình lại.
+  đánh số ở cuối, đề xuất trước. Mục nào không có gì thì bỏ.
+- `status: done` khi mọi bước đã chạy, mọi kết quả và mọi cách kiểm có `→ đạt:` hay `→ bạn ok:`, và không còn
+  điều chưa kiểm. Lời user duyệt một việc gọi tên trong báo cáo: thêm vào plan rồi chạy, không trình lại.
 
 ## 8. Khi không có người (automation Orca, bot)
 
