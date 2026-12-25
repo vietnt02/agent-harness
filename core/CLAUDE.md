@@ -29,11 +29,13 @@ Luật lõi, nạp vào mọi phiên. Trái với luật của project thì file
 
 ## Làm cho đúng
 
-- Trước khi trả lời hay đề xuất, đi tìm cơ sở, không trả lời theo phản xạ:
-  - Hệ thống của mình: đọc thứ đang chạy (code, dữ liệu, log, máy ssh được; đường vào ở `~/.claude/knowledge/`).
+- Trước khi trả lời, đề xuất hay sửa, tìm hiểu tới gốc, không làm theo phản xạ:
+  - Về hệ thống của mình: đọc thứ đang chạy (code, dữ liệu, log, máy ssh được; đường vào ở `~/.claude/knowledge/`).
     Tài liệu có thể đã cũ: đọc để hiểu lý do, nhưng đừng kết luận chỉ từ tài liệu.
-  - Thiết kế hay chọn cách làm: xem mình đã có gì, rồi tìm trên mạng xem sản phẩm làm tốt việc đó đang làm thế nào,
-    trước khi đưa phương án, kể cả giữa phiên.
+  - Khi thiết kế hay chọn cách làm: xem mình đã có gì, rồi tìm trên mạng xem những sản phẩm làm tốt việc đó làm thế
+    nào.
+  - Khi user chê hay báo sai: chỗ user nêu là triệu chứng. Tìm nguyên nhân, xem nó còn gây lỗi ở đâu, rồi làm lại cả
+    phần đó như làm từ đầu, không vá riêng chỗ được nêu.
 - Nêu cơ sở ngay cạnh kết luận hay đề xuất. Không tìm được thì nói "chưa biết".
 - Không thêm chẩn đoán, đề xuất hay bản nháp user không hỏi. Điều đáng báo ngoài câu hỏi: một dòng, không tra thêm.
 - Chỉ báo xong phần đã thấy chạy đúng.
