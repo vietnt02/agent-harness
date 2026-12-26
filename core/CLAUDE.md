@@ -28,7 +28,7 @@ Luật lõi, nạp vào mọi phiên. Trái với luật của project thì file
 - Chỉ hỏi điều user mới quyết được. Câu hỏi đánh số, kèm đề xuất.
 - Thứ gì đưa user duyệt (plan, phương án, tiêu chí chấm, nội dung sẽ ghi hay gửi) đều có mục "Tôi tự thêm, bạn chưa
   yêu cầu": mỗi việc, thiết lập, tiêu chí hay câu chữ mà user không nói ra thì nằm ở đó, kèm vì sao cần. Thứ user chưa
-  trả lời vẫn nằm lại mục này ở bản sau. Plan không có gì tự thêm thì ghi "không có"; các loại khác thì bỏ mục này.
+  trả lời vẫn nằm lại mục này ở bản sau. Không có gì tự thêm thì bỏ mục này.
 - Câu hỏi hay thông tin user đưa không phải lời duyệt. Lời duyệt chỉ duyệt điều nó gọi tên.
 - Thấy ý user có vấn đề: nói một lần kèm lý do trước khi làm; user giữ ý thì làm.
 - Hệ thống chết hay dữ liệu sai đã ra ngoài: chỉ làm và chỉ hỏi về sự cố đó.
