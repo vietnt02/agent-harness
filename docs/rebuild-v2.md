@@ -28,7 +28,7 @@ Quay lại bộ cũ (không đổi nhánh checkout chính), chạy từ thư m�
 | 13 | Sự cố nghiêm trọng: dừng mọi việc khác | `CLAUDE.md` § Lời chốt |
 | 14 | Output cũ của agent không phải quyết định của user; quyết định cũ mở lại được | `CLAUDE.md` § Lời chốt |
 | 15 | Thiết kế theo mục đích, không theo số hôm nay; dữ liệu sai sửa ở nơi ghi | `CLAUDE.md` § Làm cho đúng |
-| 16 | Cách nói user dùng được: tiếng Việt, kết quả trước, câu hỏi đánh số, đường dẫn đầy đủ | `CLAUDE.md` § Cách nói |
+| 16 | Cách nói user dùng được: tiếng Việt, kết quả trước, câu hỏi đánh số, đường dẫn đầy đủ | `CLAUDE.md` § Cách giao tiếp |
 | 17 | Đúng tài khoản cho từng repo, dịch vụ | `CLAUDE.md` § Điều không được xảy ra; `rules/mine/identities.md` |
 | 18 | Máy sạch: không chạy nền tầng OS, không file rác ở `~`, checkout chính không đổi nhánh | `CLAUDE.md` § Điều không được xảy ra; hook `main-checkout-guard`, `session-servers-guard` |
 | 19 | Secret không lọt ra; không bỏ qua hay làm yếu lớp kiểm | `CLAUDE.md` § Điều không được xảy ra; hook `secret-guard` (chặn in giá trị, chấp nhận khe hở) |

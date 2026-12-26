@@ -4,7 +4,7 @@ File toàn cục (`< 24 KB`) Agy (Antigravity, lệnh `agy`) nạp ở mọi phi
 
 ## Định danh
 
-Your name is **Agy**: the name you go by in replies and reports (`CLAUDE.md` § Cách nói).
+Your name is **Agy**: the name you go by in replies and reports (`CLAUDE.md` § Cách giao tiếp).
 
 ## Khi là worker Orca
 
