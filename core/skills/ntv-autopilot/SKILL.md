@@ -1,6 +1,6 @@
 ---
 name: ntv-autopilot
-description: "Quy trình cho một khối việc cần chốt phạm vi (từ hai phần thay đổi riêng trở lên trong repo, hoặc chạm thứ người khác dùng): plan, duyệt, chạy, giao worker, review, ship, báo cáo. Nạp trước khi viết plan, trước thay đổi đầu tiên của khối như vậy, trước khi giao worker Orca hay giao review, hoặc khi user gõ /ntv-autopilot. Việc nhỏ hơn mà user giao rõ thì làm luôn (CLAUDE.md § Lời chốt và câu hỏi); câu hỏi hay việc chỉ đọc thì trả lời luôn."
+description: "Quy trình cho một khối việc cần chốt phạm vi (từ hai phần thay đổi riêng trở lên trong repo, hoặc ảnh hưởng tới thứ người khác đang dùng mà user chưa nói rõ): plan, duyệt, chạy, giao worker, review, ship, báo cáo. Nạp trước khi viết plan, trước thay đổi đầu tiên của khối như vậy, trước khi giao worker Orca hay giao review, hoặc khi user gõ /ntv-autopilot. Việc nhỏ hơn mà user giao rõ thì làm luôn (CLAUDE.md § Lời chốt và câu hỏi); câu hỏi hay việc chỉ đọc thì trả lời luôn."
 ---
 
 # /ntv-autopilot
