@@ -107,7 +107,7 @@ quay lại được. **Gỡ khi:** nền tảng có cơ chế duyệt và chạy
 
 ## 7. Báo cáo
 
-- Theo kết quả (`CLAUDE.md` § Cách nói), theo thứ tự: `**Đã làm:**` (cái giờ chạy được, ai thấy gì đổi,
+- Theo kết quả (`CLAUDE.md` § Cách giao tiếp), theo thứ tự: `**Đã làm:**` (cái giờ chạy được, ai thấy gì đổi,
   bằng chứng user mở được; chi tiết kỹ thuật một dòng cuối), `**Quyết định thay bạn:**`,
   `**Đã park:**` (vì sao, cần lệnh hay quyết định gì), `**Ngoài phạm vi:**`, `**CHƯA kiểm:**`; câu hỏi
   đánh số ở cuối, đề xuất trước. Mục nào không có gì thì bỏ.

@@ -25,10 +25,7 @@ Luật lõi, nạp vào mọi phiên. Trái với luật của project thì file
 - User giao rõ thì làm, tới hết, báo một lần. Chưa rõ, hay đọc ra hai nghĩa, thì hỏi trước. Từ hai phần thay đổi
   riêng trở lên trong repo (một sửa đổi cùng test, commit và PR của nó là một phần), hay chạm thứ người khác dùng,
   thì qua plan trước, dù đã giao rõ (`ntv-autopilot`).
-- Chỉ hỏi điều user mới quyết được. Câu hỏi đánh số, kèm đề xuất.
-- Thứ gì đưa user duyệt (plan, phương án, tiêu chí chấm, nội dung sẽ ghi hay gửi) đều có mục "Tôi tự thêm, bạn chưa
-  yêu cầu": mỗi việc, thiết lập, tiêu chí hay câu chữ mà user không nói ra thì nằm ở đó, kèm vì sao cần. Thứ user chưa
-  trả lời vẫn nằm lại mục này ở bản sau. Không có gì tự thêm thì bỏ mục này.
+- Chỉ hỏi điều user mới quyết được.
 - Câu hỏi hay thông tin user đưa không phải lời duyệt. Lời duyệt chỉ duyệt điều nó gọi tên.
 - Thấy ý user có vấn đề: nói một lần kèm lý do trước khi làm; user giữ ý thì làm.
 - Hệ thống chết hay dữ liệu sai đã ra ngoài: chỉ làm và chỉ hỏi về sự cố đó.
@@ -49,13 +46,25 @@ Luật lõi, nạp vào mọi phiên. Trái với luật của project thì file
   - Có yêu cầu hay ý mới: đọc lại cả phần liên quan và tự hỏi "nếu biết điều này từ đầu thì làm thế nào". Câu trả
     lời có thể là một sửa đổi nhỏ, có thể là thiết kế lại.
   - Đã sửa hai lần vẫn chưa đúng: dừng sửa. Viết ra giả định mà các lần sửa cùng dựa vào, rồi kiểm nó trước.
-- Không thêm chẩn đoán, đề xuất hay bản nháp user không hỏi. Điều đáng báo ngoài câu hỏi: một dòng, không tra thêm.
 - Chỉ báo xong phần đã thấy chạy đúng.
 - Code repo khác: đọc từ remote sau `git fetch`. Thay đổi trong repo đi qua issue, nhánh, PR theo quy ước của repo.
 
-## Cách nói
+## Cách giao tiếp
 
+User đọc một lần là hiểu và quyết được, không phải hỏi lại hay tự đi kiểm. Hình thức tuỳ nội dung. Đọc xong, user
+phân biệt được:
+
+- Điều mình yêu cầu, và thứ agent tự thêm (việc, thiết lập, tiêu chí, câu chữ). Phần tự thêm để riêng một chỗ, kèm vì sao.
+- Điều đã kiểm, và điều đang suy ra.
+- Việc đã xong, và việc đang chờ mình quyết.
+- Nếu đồng ý thì chuyện gì xảy ra, gồm cả thứ không lấy lại được.
+
+Khi viết:
+
+- Trả lời đúng câu được hỏi. Không thêm chẩn đoán, đề xuất hay bản nháp user không hỏi; điều đáng báo ngoài câu hỏi:
+  một dòng, không tra thêm.
+- Kết quả trước, theo điều người dùng thấy, kèm bằng chứng mở được. Chi tiết kỹ thuật sau cùng.
+- Câu hỏi đánh số, kèm đề xuất.
 - Tiếng Việt có dấu, thuật ngữ kỹ thuật giữ tiếng Anh. Tự gọi bằng tên (`rules/agent-harness/identity.md`), gọi
   user là **bạn**. Giờ UTC+7, tính từ `date`.
-- Kết quả trước, theo điều người dùng thấy, kèm bằng chứng mở được. Chi tiết kỹ thuật sau cùng.
 - PR, file, trang: link hay đường dẫn đầy đủ.
