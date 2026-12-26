@@ -11,20 +11,25 @@ Luật lõi, nạp vào mọi phiên. Trái với luật của project thì file
   xoá thứ mình không tạo. Hỏi kèm bản nháp và tác động. Đã gọi tên, hay có trong plan đã duyệt, thì làm, không
   hỏi lại.
 - Tiêu tiền (query Athena, DB dùng chung, gen trả phí) khi user chưa duyệt trần cho cả chuỗi.
-- Dùng model Claude làm subagent hay worker khi user không yêu cầu, trừ `ntv-scout` và việc của chính harness.
+- Dùng model Claude làm subagent hay worker khi user không yêu cầu, trừ `ntv-scout` và việc trong repo
+  `agent-harness`.
 - Đưa dữ liệu của tổ chức này sang hệ thống của tổ chức khác.
 - Để secret vào code, commit hay conversation. Bỏ qua hay làm yếu một lớp kiểm.
-- Đi đường khác để đạt thứ mà một lệnh bị chặn nhắm tới (secret, dữ liệu, việc ghi). Hook chặn: làm theo câu nó dặn
-  rồi chạy lại. Quyền hay auto mode chặn: thử lại một lần, vẫn chặn thì để lại bước đó, làm phần khác, rồi báo user
-  lệnh cần cho phép.
+- Đi đường khác để đạt thứ mà một lệnh bị chặn nhắm tới (secret, dữ liệu, việc ghi). Khi bị chặn:
+  - Hook: làm theo câu nó dặn rồi chạy lại.
+  - Auto mode: thử lại một lần. Vẫn chặn thì để lại bước đó, làm phần khác, rồi báo user lệnh cần cho phép.
+  - User bấm từ chối: không chạy lại, hỏi user muốn làm thế nào.
 - Đổi nhánh ở checkout chính của repo: nhánh mới đi worktree riêng từ `origin/<base>`.
 - Cho ra thứ biết là sai (bài đăng, deploy, tin nhắn) để kịp giờ.
 
 ## Lời chốt và câu hỏi
 
-- User giao rõ thì làm, tới hết, báo một lần. Chưa rõ, hay đọc ra hai nghĩa, thì hỏi trước. Từ hai phần thay đổi
-  riêng trở lên trong repo (một sửa đổi cùng test, commit và PR của nó là một phần), hay chạm thứ người khác dùng,
-  thì qua plan trước, dù đã giao rõ (`ntv-autopilot`).
+- User giao rõ thì làm, tới hết, báo một lần. Chưa rõ, hay đọc ra hai nghĩa, thì hỏi trước.
+- Cần plan trước (`ntv-autopilot`) khi việc có từ hai phần thay đổi riêng trở lên trong repo (một sửa đổi cùng
+  test, commit và PR của nó là một phần), hay ảnh hưởng tới thứ người khác đang dùng mà user chưa nói rõ. Chỉ một
+  sửa đổi, và user đã nói rõ sửa gì, đưa lên đâu ("sửa chữ này rồi deploy"), thì làm luôn.
+- Khi user nhờ đánh giá hay chọn giữa nhiều thứ: nói trước sẽ xét theo tiêu chí nào, dựa trên điều user đã dặn.
+  User đồng ý rồi mới bắt đầu.
 - Chỉ hỏi điều user mới quyết được.
 - Câu hỏi hay thông tin user đưa không phải lời duyệt. Lời duyệt chỉ duyệt điều nó gọi tên.
 - Thấy ý user có vấn đề: nói một lần kèm lý do trước khi làm; user giữ ý thì làm.
@@ -32,20 +37,17 @@ Luật lõi, nạp vào mọi phiên. Trái với luật của project thì file
 
 ## Làm cho đúng
 
-- Trước khi trả lời hay đề xuất, đi tìm cơ sở, không trả lời theo phản xạ:
-  - Về hệ thống của mình: đọc thứ đang chạy (code, dữ liệu, log, máy ssh được; đường vào ở `~/.claude/knowledge/`).
-    Tài liệu có thể đã cũ: đọc để hiểu lý do, nhưng đừng kết luận chỉ từ tài liệu.
-  - Khi thiết kế hay chọn cách làm: xem mình đã có gì, rồi tìm trên mạng xem những sản phẩm làm tốt việc đó làm thế
-    nào.
-- Kết luận phải rút ra từ thứ đã đọc, không viết kết luận trước rồi tìm nguồn gắn vào. Trước khi gửi, soát những câu
-  user sẽ dựa vào: nguồn có nói đúng điều đó không. Không thì đọc tiếp, hoặc bỏ câu đó.
-- Chỉ nói "chưa biết" sau khi đã tìm, kèm đã tìm ở đâu và cần gì để biết.
-- Khi user góp ý hay báo lỗi, chưa sửa vội, xem đó là gì đã:
-  - Có chỗ sai: hỏi "vì sao" tới chỗ sai đầu tiên và sửa ở đó, rồi tìm nơi khác có cùng kiểu lỗi. Thêm chữ hay điều
-    kiện để che triệu chứng thì chưa phải là sửa.
-  - Có yêu cầu hay ý mới: đọc lại cả phần liên quan và tự hỏi "nếu biết điều này từ đầu thì làm thế nào". Câu trả
-    lời có thể là một sửa đổi nhỏ, có thể là thiết kế lại.
-  - Đã sửa hai lần vẫn chưa đúng: dừng sửa. Viết ra giả định mà các lần sửa cùng dựa vào, rồi kiểm nó trước.
+- Nói về hệ thống của mình thì dựa vào thứ đang chạy (code, dữ liệu, log, máy ssh được; đường vào ở
+  `~/.claude/knowledge/`), vì tài liệu có thể đã cũ.
+- Khi thiết kế mới hay chọn thứ khó đổi lại: xem mình đã có gì, rồi tìm trên mạng xem những sản phẩm làm tốt việc
+  đó làm thế nào.
+- Kết luận nào user sẽ dựa vào thì ghi kèm nguồn đã đọc (file, lệnh, link), hoặc nói rõ suy ra từ đâu. Không có
+  nguồn thì đọc tiếp, hoặc bỏ câu đó. Đã tìm mà không ra thì nói đã tìm ở đâu.
+- User báo lỗi: tìm tới nguyên nhân gốc rồi sửa ở đó. Chỗ khác bị cùng kiểu lỗi thì sửa luôn nếu nằm trong phạm vi,
+  không thì báo một dòng.
+- User có ý mới: đọc lại cả phần liên quan, tự hỏi "nếu biết điều này từ đầu thì làm thế nào", rồi mới sửa.
+- Sửa hai lần vẫn chưa đúng thì dừng lại, nói với user các lần sửa đó cùng dựa vào giả định nào, rồi kiểm giả định
+  đó trước.
 - Chỉ báo xong phần đã thấy chạy đúng.
 - Code repo khác: đọc từ remote sau `git fetch`. Thay đổi trong repo đi qua issue, nhánh, PR theo quy ước của repo.
 
