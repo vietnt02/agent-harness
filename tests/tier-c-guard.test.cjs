@@ -326,7 +326,7 @@ test('tier-c-guard holds an Airflow write on a question or a stop, typed normall
       return runHook({ tool_name: 'Bash', tool_input: { command }, transcript_path: tx, cwd, session_id: 's-mid' }, { home, autos });
     };
     const holds = ['DAG này làm gì vậy?', 'khoan đã', 'khoan, đừng chạy', 'dừng', 'dừng lại đã', 'ok dừng nhé', 'đừng bật DAG đó', 'thôi đừng chạy nữa', 'tạm dừng đi', 'stop'];
-    const goes = ['bật DAG đó đi', 'dừng DAG cũ rồi bật DAG mới', 'khoan nói chuyện đó, chạy đi', 'không cần giải thích, bật luôn', 'huỷ DAG cũ giúp tôi'];
+    const goes = ['bật DAG đó đi', 'dừng DAG cũ rồi bật DAG mới', 'khoan nói chuyện đó, chạy đi', 'không cần giải thích, bật luôn', 'huỷ DAG cũ giúp tôi', 'đừng strict quá, bật đi mà', 'đừng tự co gọn scope như thế'];
     for (const type of [said, midTurn]) {
       for (const text of holds) assert.equal(status([said('chạy đi'), type(text)]).status, 2, `${type.name}: ${text}`);
       for (const text of goes) assert.equal(status([said('chạy đi'), type(text)]).status, 0, `${type.name}: ${text}`);

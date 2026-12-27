@@ -52,10 +52,12 @@ function isApproval(text) {
   return ONLY_RUN.test(clauses[0]) || clauses.some((c) => OPENS_APPROVAL.test(c));
 }
 
-// Whether the user calls the work off: a clause opens with "khoan" or "đừng", or is only a stop word ("dừng lại đã"), and
-// no later clause tells the agent to go on ("khoan nói chuyện đó, chạy đi"). "dừng DAG cũ" names a thing to stop: an order.
+// Whether the user calls the work off: a clause opens with "khoan" or with "đừng" and a verb that runs something, or is only
+// a stop word ("dừng lại đã"), and no later clause tells the agent to go on ("khoan nói chuyện đó, chạy đi"). "dừng DAG cũ"
+// names a thing to stop: an order. "đừng strict quá" is about manner: every "đừng" in 911 past messages was.
 const STOP_LEAD = '^(?:(?:ok|oke|okay|ừ|à|ơ|này|thôi|cứ|bạn)\\s+)*';
-const CALLS_OFF = new RegExp(`${STOP_LEAD}(?:(?:khoan|đừng)(?=$|[^\\p{L}])` +
+const CALLS_OFF = new RegExp(`${STOP_LEAD}(?:khoan(?=$|[^\\p{L}])` +
+  '|đừng\\s+(?:có\\s+|vội\\s+)?(?:chạy|làm|bật|tắt|gửi|xoá|xóa|đẩy|triển khai|deploy|merge|push|force|trigger|pause|unpause|backfill|restart|run)(?=$|[^\\p{L}])' +
   '|(?:tạm\\s+)?(?:dừng|ngừng|stop|huỷ|hủy)(?:\\s+(?:lại|đã|ngay|hết|đi|nhé|nha|nhá|ạ))*$)', 'iu');
 function isStop(text) {
   const clauses = String(text || '').normalize('NFC').trim().split(CLAUSE).map((c) => c.trim()).filter(Boolean);
