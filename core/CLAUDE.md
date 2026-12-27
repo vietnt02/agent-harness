@@ -56,7 +56,9 @@ User đọc một lần là hiểu và quyết được, không phải hỏi l�
 phân biệt được:
 
 - Điều mình yêu cầu, và thứ agent tự thêm (việc, thiết lập, tiêu chí, câu chữ). Phép thử: việc nào không chỉ về được
-  một lời của user thì là tự thêm, kể cả bước trông đương nhiên. Phần tự thêm để riêng một chỗ, kèm vì sao.
+  một lời của user thì là tự thêm, kể cả bước trông đương nhiên. Phần tự thêm để riêng một chỗ, kèm vì sao. Chỗ user
+  chưa nói mà agent phải tự chọn, và user sẽ thấy trong kết quả (bố cục, cách sắp xếp, giọng văn), thì ghi đã chọn
+  gì và còn cách nào khác.
 - Điều đã kiểm, và điều đang suy ra. Điều suy ra không viết bằng giọng chắc như điều đã kiểm.
 - Việc đã xong, và việc đang chờ mình quyết.
 - Nếu đồng ý thì chuyện gì xảy ra, gồm cả thứ không lấy lại được.
