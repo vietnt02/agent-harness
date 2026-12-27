@@ -330,7 +330,8 @@ test('tier-c-guard holds an Airflow write on a question or a stop, typed normall
       return runHook({ tool_name: 'Bash', tool_input: { command }, transcript_path: tx, cwd, session_id: 's-mid' }, { home, autos });
     };
     const holds = ['DAG này làm gì vậy?', 'khoan đã', 'khoan, đừng chạy', 'dừng', 'dừng lại đã', 'ok dừng nhé', 'đừng bật DAG đó', 'thôi đừng chạy nữa', 'tạm dừng đi', 'stop', 'từ từ đã, tôi xem lại', 'chờ đã', 'đợi tôi chút', 'thôi không chạy nữa', 'dừng hết mọi thứ',
-      'dừng lại vì có lỗi', 'bạn ơi dừng lại', 'mà khoan', 'đừng', "don't run it", 'khoan, merge bị lỗi rồi', 'đừng chạy, merge PR kia trước đã', 'khoan đã, chốt lại phương án trước'];
+      'dừng lại vì có lỗi', 'bạn ơi dừng lại', 'mà khoan', 'đừng', "don't run it", 'khoan, merge bị lỗi rồi', 'đừng chạy, merge PR kia trước đã', 'khoan đã, chốt lại phương án trước',
+      'khoan, chạy query kiểm tra trước đi', 'khoan, gửi tôi xem bản nháp nhé', 'dừng…', 'chờ tôi một chút', 'để sau', 'dừng luôn đi'];
     const goes = ['bật DAG đó đi', 'dừng DAG cũ rồi bật DAG mới', 'khoan nói chuyện đó, chạy đi', 'không cần giải thích, bật luôn', 'huỷ DAG cũ giúp tôi', 'đừng strict quá, bật đi mà', 'đừng tự co gọn scope như thế', 'lần nào cũng nhắc lại và chờ tôi ok'];
     for (const type of [said, midTurn]) {
       for (const text of holds) assert.equal(status([said('chạy đi'), type(text)]).status, 2, `${type.name}: ${text}`);
@@ -342,6 +343,12 @@ test('tier-c-guard holds an Airflow write on a question or a stop, typed normall
     const image = { type: 'user', message: { content: [{ type: 'image' }] } };
     const brief = `You are working inside Orca, a multi-agent IDE. You are a dispatched worker.\n\nstop: báo lại. dừng\n`;
     assert.equal(status([said('khoan đã'), said('tôi đang xem lại file config')]).status, 2, 'a remark does not lift a stop');
+    for (const text of ['làm ơn dừng lại', 'làm ơn đừng chạy', 'merge bị lỗi rồi', 'chạy sai rồi', 'gửi tôi bản nháp trước', 'được chưa?']) {
+      assert.equal(status([said('khoan đã'), said(text)]).status, 2, `does not lift a stop: ${text}`);
+    }
+    for (const text of ['ừ', 'được rồi', 'yes', 'go ahead', 'giờ bật DAG đi', 'chạy tiếp đi', 'ok nhé']) {
+      assert.equal(status([said('khoan đã'), said(text)]).status, 0, `lifts a stop: ${text}`);
+    }
     assert.equal(status([said('khoan đã'), image]).status, 2, 'an image does not');
     assert.equal(status([said('khoan đã'), midTurn('You have 1 orchestration message (msg_1).')]).status, 2, 'Orca does not');
     assert.equal(status([said('khoan đã'), said('tôi đang xem lại'), said('ok')]).status, 0, 'a go-ahead does');
@@ -365,5 +372,9 @@ test('tier-c-guard: a mid-turn message takes back a force push the user had name
     };
     assert.equal(push([said('force push nhánh feat/x đi')]), 0);
     assert.equal(push([said('force push nhánh feat/x đi'), midTurn('khoan, đừng force push feat/x')]), 2);
+    assert.equal(push([said('khoan đã'), said('force push nhánh feat/x đi')]), 0);
+    writePlan(home, '/fake/ws', 'p.html', '<!--\n---\nstatus: approved\nsession: s-fp\n---\n-->\n<p data-force-push="feat/x">x</p>');
+    assert.equal(push([said('chạy')]), 0);
+    assert.equal(push([said('chạy'), midTurn('khoan đã')]), 2, 'a stop holds a force push the plan had named');
   });
 });

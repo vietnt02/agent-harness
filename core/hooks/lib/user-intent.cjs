@@ -59,23 +59,31 @@ function isApproval(text) {
 const RUNS = '(?:chạy|làm|bật|tắt|gửi|xoá|xóa|đẩy|triển khai|deploy|merge|push|force|trigger|pause|unpause|backfill|restart|run|send)';
 const STOP_LEAD = '^(?:(?:ok|oke|okay|ừ|à|ơ|ấy|này|mà|thôi|cứ|bạn|bạn ơi)\\s+)*';
 const END = '(?=$|[^\\p{L}])';
-const CALLS_OFF = new RegExp(`${STOP_LEAD}(?:khoan${END}|từ từ(?:\\s+(?:đã|thôi|nhé))?$|(?:chờ|đợi)\\s+(?:(?:tôi|mình)\\s+)?(?:đã|chút|tí|xíu)${END}|(?:chờ|đợi)\\s+(?:tôi|mình)$` +
-  `|(?:tạm\\s+)?(?:dừng|ngừng|stop|huỷ|hủy)(?:$|\\s+(?:lại|hết|ngay|đã|đi|nhé|nha|nhá|ạ)${END})` +
+const CALLS_OFF = new RegExp(`${STOP_LEAD}(?:khoan${END}|từ từ(?:\\s+(?:đã|thôi|nhé))?$|(?:chờ|đợi)\\s+(?:(?:tôi|mình)\\s+)?(?:một\\s+)?(?:đã|chút|tí|xíu)${END}|(?:chờ|đợi)\\s+(?:tôi|mình)$` +
+  `|(?:tạm\\s+)?(?:dừng|ngừng|stop|huỷ|hủy)(?:$|\\s+(?:lại|hết|ngay|luôn|đã|đi|nhé|nha|nhá|ạ)${END})|để sau${END}` +
   `|đừng(?:$|\\s+(?:có\\s+|vội\\s+)?${RUNS}${END})|(?:không|ko)\\s+${RUNS}\\s+(?:nữa|đâu)${END}` +
   `|(?:don['’]t|do not)\\s+${RUNS}${END}|(?:wait|hold on)$)`, 'iu');
-const GOES_ON = new RegExp(`${STOP_LEAD}(?:tiếp tục${END}|(?:chạy|làm|bật|triển khai|gửi|deploy|run)(?:\\s+(?:\\S+\\s+){0,6}(?:đi|luôn|tiếp|nhé))?$)`, 'iu');
+// Only "chạy đi", "làm tiếp": with words in between it may be another thing to do first ("khoan, chạy query kiểm tra trước đi").
+const GOES_ON = new RegExp(`${STOP_LEAD}(?:tiếp tục|(?:chạy|làm|bật|triển khai|deploy|run)\\s+(?:đi|luôn|tiếp|nhé))(?:\\s+(?:đi|luôn|nhé|nha))*$`, 'iu');
 const LONG = 600;
-const clausesOf = (text) => String(text || '').normalize('NFC').trim().split(CLAUSE).map((c) => c.trim()).filter(Boolean);
+// Bounded before it is split: a pasted log would make the split slow, and its words are not the user's.
+const clausesOf = (text) => text.normalize('NFC').trim().split(CLAUSE).map((c) => c.replace(/[.…~]+$/, '').trim()).filter(Boolean);
 function isStop(text) {
-  if (WORKER_PREAMBLE.test(text) || BRIEF_POINTER.test(text)) return false;
-  const all = clausesOf(text);
-  const clauses = String(text).length > LONG ? all.slice(0, 1) : all;
+  const all = String(text || '');
+  if (WORKER_PREAMBLE.test(all) || BRIEF_POINTER.test(all)) return false;
+  const clauses = all.length > LONG ? clausesOf(all.slice(0, LONG)).slice(0, 1) : clausesOf(all);
   const at = clauses.findLastIndex((c) => CALLS_OFF.test(c));
   return at >= 0 && !clauses.slice(at + 1).some((c) => GOES_ON.test(c));
 }
-// Whether a message after a stop lets the work go on: an approval, or an order to run something.
-const ORDERS_RUN = new RegExp(`${LEAD}(?:tiếp tục|${RUNS})${END}`, 'iu');
-const liftsStop = (text) => !isStop(text) && !isQuestion(text) && (isApproval(text) || clausesOf(text).some((c) => ORDERS_RUN.test(c)));
+// Whether a message after a stop lets the work go on: an approval, a plain yes, or an order for what the guard holds. A
+// failure told with the verb ("chạy sai rồi") or a wish to see something ("gửi tôi bản nháp") does not.
+const ORDERS_RUN = new RegExp(`${LEAD}(?:giờ\\s+)?(?:tiếp tục|chạy|bật|tắt|trigger|pause|unpause|backfill|restart|deploy|triển khai|push|force push|run)${END}`, 'iu');
+const YES = /^(?:ừ|ừm|uh|được|yes|yep|go ahead|go)(?:\s+(?:rồi|đó|nhé|nha|đi|em|bạn))*$/iu;
+function liftsStop(text) {
+  const t = String(text || '').slice(0, LONG);
+  if (isStop(t) || isQuestion(t) || STOPS.test(t)) return false;
+  return isApproval(t) || clausesOf(t).some((c, k) => ORDERS_RUN.test(c) || (k === 0 && YES.test(c)));
+}
 
 // Question words that only ask at the end of a clause ("không cần" is not a question).
 const TRAILING = /(?:^|\s)(gì|sao|nào|không|ko|chưa|nhỉ|à|hả|hở)$/;

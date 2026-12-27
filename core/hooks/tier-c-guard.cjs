@@ -384,11 +384,16 @@ process.stdin.on('end', () => {
         process.exit(2);
       }
       let prompt = null;
+      let stop = null;
       if (data.transcript_path) {
-        try { ({ prompt } = latestHuman(tailRecords(data.transcript_path))); } catch { prompt = null; }
+        try {
+          const tail = tailRecords(data.transcript_path);
+          ({ prompt } = latestHuman(tail));
+          stop = standingStop(tail);
+        } catch { prompt = null; }
       }
       const named = promptAllowsForce(prompt, forced.branches) ||
-        approvedPlans(data.session_id, data.cwd, data.transcript_path).some((p) => planAllowsForce(p, forced.branches));
+        !stop && approvedPlans(data.session_id, data.cwd, data.transcript_path).some((p) => planAllowsForce(p, forced.branches));
       if (!named) {
         process.stderr.write(`${what}Merge the base instead of rebasing a pushed branch. If it must be forced, ask the user ` +
           'or add `data-force-push="<branch>"` in the approved plan.\n');
