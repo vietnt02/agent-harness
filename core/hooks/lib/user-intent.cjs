@@ -107,8 +107,9 @@ function promptText(rec) {
 }
 
 // The texts of the transcript's user prompts (not tool results, meta lines, notifications or Orca
-// messages), in order, NFC with LF line ends. `maxBytes` reads only the head of the file.
-function userTexts(transcript, maxBytes = Infinity) {
+// messages), in order, NFC with LF line ends. `maxBytes` reads only the head of the file; `since` (ISO time) keeps the
+// later ones only.
+function userTexts(transcript, maxBytes = Infinity, since = '') {
   let raw = '';
   try {
     if (maxBytes === Infinity) raw = fs.readFileSync(transcript, 'utf8');
@@ -125,6 +126,10 @@ function userTexts(transcript, maxBytes = Infinity) {
   for (const line of raw.split('\n')) {
     let d;
     try { d = JSON.parse(line); } catch { continue; }
+    if (since && !(String(d.timestamp || '') > since)) continue;
+    // Typed while the agent was working.
+    const queued = d.type === 'attachment' && d.attachment;
+    if (since && queued && queued.type === 'queued_command' && queued.origin?.kind === 'human') { out.push(String(queued.prompt || '')); continue; }
     if (d.type !== 'user' || d.isMeta || !d.message || d.isCompactSummary) continue;
     // A task notification or a message from another session carries `origin.kind` other than `human`.
     if (d.origin && typeof d.origin === 'object' && d.origin.kind && d.origin.kind !== 'human') continue;

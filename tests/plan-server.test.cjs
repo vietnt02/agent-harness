@@ -11,6 +11,7 @@ const CORE = path.resolve(__dirname, '..', 'core');
 const SERVER = path.join(CORE, 'scripts', 'plan-server.cjs');
 const HOOK = path.join(CORE, 'hooks', 'plan-run-answer.cjs');
 const SESSION = '11111111-2222-3333-4444-555555555555';
+const { linkText, mayRun } = require(path.join(CORE, 'scripts', 'plan-kit', 'plan.js'));
 const page = (status) => `<!--\n---\nstatus: ${status}\nsession: ${SESSION}\n---\n-->\n<!doctype html><p>plan</p>`;
 
 function call(url, { method = 'GET', headers = {}, body } = {}) {
@@ -31,6 +32,11 @@ const firstLine = (child) => new Promise((resolve, reject) => {
   child.on('exit', () => reject(new Error(`exited: ${t}`)));
 });
 const ended = (child) => new Promise((resolve) => { let t = ''; child.stdout.on('data', (c) => (t += c)); child.on('exit', () => resolve(t)); });
+
+function lanAddress() {
+  const a = Object.values(os.networkInterfaces()).flat().find((i) => i.family === 'IPv4' && !i.internal);
+  return a && a.address;
+}
 
 // A home with one plan of this session, a server on it, and helpers that act as the page does.
 async function withPlan(fn, { args = [], status = 'draft' } = {}) {
@@ -56,13 +62,13 @@ async function withPlan(fn, { args = [], status = 'draft' } = {}) {
       method: 'POST', headers: { origin, 'content-type': 'application/json', ...headers },
       body: JSON.stringify({ version: JSON.parse((await call(`${base}/state`)).text).version, ...o }),
     });
-    const ask = (question, session = SESSION) => {
+    const ask = (question, session = SESSION, transcript = undefined) => {
       const input = { questions: [{ question, header: 'Plan', options: [{ label: 'Chạy' }, { label: 'Chưa' }], multiSelect: false }] };
-      const r = spawnSync(process.execPath, [HOOK], { env, cwd, encoding: 'utf8', input: JSON.stringify({ tool_name: 'AskUserQuestion', tool_input: input, session_id: session, cwd }) });
+      const r = spawnSync(process.execPath, [HOOK], { env, cwd, encoding: 'utf8', input: JSON.stringify({ tool_name: 'AskUserQuestion', tool_input: input, session_id: session, cwd, transcript_path: transcript }) });
       assert.equal(r.status, 0);
       return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput : null;
     };
-    await fn({ plan, url, base, origin, send, ask, run, server });
+    await fn({ plan, url, base, origin, send, ask, run, server, root, tmp });
   } finally {
     for (const k of kids) k.kill();
     await new Promise((r) => setTimeout(r, 50));
@@ -120,10 +126,95 @@ test('the Run switch answers "Chạy plan …?" once, for this session and the v
   assert.equal(got.updatedInput.questions.length, 1);
   assert.equal(ask('Chạy plan p.html?'), null, 'one click approves once');
 
-  assert.equal((await send({ run: true })).status, 200);
-  fs.appendFileSync(plan, '<p>thêm một bước</p>');
-  assert.equal(ask('Chạy plan p.html?'), null, 'the plan changed after the click');
 }));
+
+const runMark = (tmp) => { const d = path.join(tmp, fs.readdirSync(tmp).find((f) => f.startsWith('plan-server-'))); return path.join(d, fs.readdirSync(d).find((f) => f.endsWith('.run'))); };
+
+test('a Run click no longer approves once the plan changed, a later message, a chat message, or an hour', () => withPlan(async ({ plan, base, send, ask, run, root, tmp }) => {
+  const Q = 'Chạy plan p.html?';
+  await send({ run: true });
+  fs.appendFileSync(plan, '<p>thêm một bước</p>');
+  assert.match(await ended(run('wait', plan)), /chưa được duyệt/);
+  assert.equal(ask(Q), null, 'the plan changed after the click');
+  assert.match(JSON.parse((await call(`${base}/state`)).text).notice, /bấm lần nữa/);
+
+  await send({ run: true });
+  await send({ text: 'khoan, đừng chạy' });
+  assert.match(await ended(run('wait', plan)), /Tin sau cùng không bật Chạy/);
+  assert.equal(ask(Q), null, 'a later message takes the click back');
+
+  const chat = path.join(root, 'chat.jsonl');
+  const line = (o) => fs.writeFileSync(chat, `${JSON.stringify({ timestamp: new Date(Date.now() + 1000).toISOString(), ...o })}\n`);
+  await send({ run: true });
+  line({ type: 'user', message: { content: 'khoan đã' } });
+  assert.equal(ask(Q, SESSION, chat), null, 'the user wrote in chat after the click');
+  await send({ run: true });
+  line({ type: 'attachment', attachment: { type: 'queued_command', origin: { kind: 'human' }, prompt: 'khoan đã' } });
+  assert.equal(ask(Q, SESSION, chat), null, 'typed while the agent worked');
+  await send({ run: true });
+  line({ type: 'user', origin: { kind: 'task-notification' }, message: { content: '<task-notification>done</task-notification>' } });
+  assert.equal(ask(Q, SESSION, chat).updatedInput.answers[Q], 'Chạy', 'a notification is not the user');
+
+  await send({ run: true });
+  const mark = runMark(tmp);
+  const old = JSON.parse(fs.readFileSync(mark, 'utf8'));
+  fs.writeFileSync(mark, JSON.stringify({ ...old, at: new Date(Date.now() - 61 * 60 * 1000).toISOString() }));
+  assert.equal(ask(Q), null, 'an hour old');
+}));
+
+test('the page carries the version of the text it shows, so an edit before its first poll is not approved', () => withPlan(async ({ plan, url, send }) => {
+  const shown = (await call(url)).text.match(/<meta name="plan-version" content="([^"]+)">/)[1];
+  assert.equal((await send({ text: 'x', version: shown })).status, 200);
+  fs.appendFileSync(plan, '<p>XOÁ HẾT</p>');
+  assert.equal((await send({ run: true, version: shown })).status, 409);
+}));
+
+test('a broken body is refused and the server stays up; the newest wait takes the answer', () => withPlan(async ({ plan, base, origin, url, send, run }) => {
+  const bad = await call(`${base}/send`, { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: 'null' });
+  assert.equal(bad.status, 400);
+  assert.equal((await call(url)).status, 200);
+  const older = ended(run('wait', plan));
+  await new Promise((r) => setTimeout(r, 700));
+  const newer = ended(run('wait', plan));
+  assert.match(await older, /mới hơn/);
+  await send({ text: 'chỉ một nơi nhận' });
+  assert.match(await newer, /chỉ một nơi nhận/);
+}));
+
+test('listens on the given address only, and refuses a wildcard', { skip: !lanAddress() && 'no other address' }, () => withPlan(async ({ plan, url, run }) => {
+  await assert.rejects(call(url.replace('127.0.0.1', lanAddress())));
+  const c = run('serve', plan, '--host', '0.0.0.0');
+  assert.equal(await new Promise((r) => c.on('exit', r)), 2);
+}));
+
+test('a port taken by another program gives a new link, one held by the same plan says so', () => withPlan(async ({ plan, url, server, run }) => {
+  const second = run('serve', plan);
+  assert.equal(await new Promise((r) => second.on('exit', r)), 1);
+  const gone = new Promise((r) => server.on('exit', r));
+  server.kill();
+  await gone;
+  const other = http.createServer((q, s) => { s.writeHead(404); s.end(); });
+  await new Promise((r) => other.listen(Number(new URL(url).port), '127.0.0.1', r));
+  try {
+    const moved = await firstLine(run('serve', plan));
+    assert.notEqual(new URL(moved).port, new URL(url).port);
+    assert.equal((await call(moved)).status, 200);
+  } finally { other.close(); }
+}));
+
+test('the page says where a message is, and offers Run only when it can count', () => {
+  const last = { version: 'a', waiting: true, unread: false, mayAnswer: true, notice: '' };
+  const say = (o, sent = false, version = 'a') => linkText({ last: o && { ...last, ...o }, version, sent });
+  assert.match(say(null), /Mất kết nối/);
+  assert.match(say({}), /đang chờ bạn/);
+  assert.match(say({ waiting: false, unread: true }, true), /phiên chưa nhận/);
+  assert.match(say({ waiting: false }, true), /đã nhận/);
+  assert.match(say({}, false, 'b'), /bản mới/);
+  assert.match(say({ notice: 'bấm lần nữa' }, true), /bấm lần nữa/);
+  const may = (o = {}, missing = [], version = 'a') => mayRun({ last: o && { ...last, ...o }, version, missing });
+  assert.equal(may(), true);
+  for (const no of [may(null), may({ mayAnswer: false }), may({}, ['1']), may({}, [], 'b')]) assert.equal(no, false);
+});
 
 test('serving the same plan again gives the same link', () => withPlan(async ({ plan, url, server, run }) => {
   const gone = new Promise((r) => server.on('exit', r));

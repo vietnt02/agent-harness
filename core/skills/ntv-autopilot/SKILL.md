@@ -47,8 +47,9 @@ quay lại được. **Gỡ khi:** nền tảng có cơ chế duyệt và chạy
 
 - Đưa trang ra link: hai lệnh chạy nền, `timeout` tối đa.
   `node ~/.claude/scripts/plan-server.cjs serve <plan>` (kèm cờ `rules/mine/machine.md` ghi) in ra link;
-  `… wait <plan>` thoát khi user gửi, in câu trả lời. Xử lý xong mà plan còn câu hỏi hay chưa duyệt thì chạy lại `wait`.
-  Lệnh nền hết giờ thì bật lại, link giữ nguyên, tối đa 3 lần; quá đó chờ user nhắn. Giữ `serve` tới khi plan `done`.
+  `… wait <plan>` thoát khi user gửi, in câu trả lời: đọc xong là chạy lại `wait` ngay, kể cả khi plan đang chạy, vì user
+  có thể nhắn thêm. Tắt cả hai khi plan `done`. Lệnh nền hết giờ khi đang chờ user: bật lại cả hai, link giữ nguyên; sau
+  3 lần bật lại mà user vẫn im thì thôi, chờ user nhắn trong chat.
 - Tin trình ngắn: link của trang, các bước `data-tier="C"` với tác động, viết như ở trang plan, câu
   hỏi đánh số. Nêu các bước này một lần, để lời duyệt bao luôn chúng, không phải để cảnh báo. User xem trên chính máy này thì mở
   trang cạnh chat một lần mỗi plan: `orca tab create --worktree path:<cwd> --url <link> --split right`; xem từ máy khác thì
@@ -57,7 +58,8 @@ quay lại được. **Gỡ khi:** nền tảng có cơ chế duyệt và chạy
   "chạy", hay công tắc Chạy trên trang.
 - `wait` in `BẬT CÔNG TẮC CHẠY`: trước khi sửa plan, gọi `AskUserQuestion` đúng một câu `Chạy plan <tên file>?`, hai lựa
   chọn `Chạy` và `Chưa`. Hook `plan-run-answer` điền lựa chọn user đã bấm; câu trả lời đó mới là lời duyệt, tin nền thì
-  chưa. Câu hỏi vẫn hiện ra thì chờ user. Được `Chạy`: ghi các câu trả lời đi kèm, duyệt, chạy luôn.
+  chưa. Câu hỏi vẫn hiện ra thì chờ user. Được `Chạy`: ghi các câu trả lời đi kèm, duyệt với
+  `approved: "Chạy (công tắc trên trang)" <giờ>`, chạy luôn.
 - Duyệt: lời chốt của user sau khi trang đã trình → `status: approved` và dòng `approved:`. Lời duyệt kèm
   một việc cụ thể ("thêm X rồi chạy"): ghi X vào plan rồi chạy, không trình lại; X không quay lại được
   hay có tin gửi đi thì trình bản nháp của X trước. Đổi phạm vi khác: về
@@ -82,8 +84,8 @@ quay lại được. **Gỡ khi:** nền tảng có cơ chế duyệt và chạy
   merge. Worker chỉ dựng lệnh và chạy `--dry-run`; coordinator đọc output, chạy thật, đọc lại đích.
 - Đọc dò nhiều chỗ: subagent `ntv-scout`, chạy nền.
 - Việc code theo thiết kế rõ, các mạch song song, việc ở repo hay máy khác: worker Orca, agent Agy (`antigravity`)
-  hay Claude theo model máy đang ghi. Model: `rules/mine/machine.md`; hết hạn ghi ở đó thì chọn model là một câu hỏi
-  trong plan. Lệnh Orca, cờ, model theo vai và bẫy: `~/.claude/knowledge/orca.md`.
+  hay Claude. Dùng loại nào: `rules/mine/machine.md`; hết hạn ghi ở đó thì thành một câu hỏi trong plan. Đã chọn Agy thì
+  model cho từng vai, cùng lệnh Orca, cờ và bẫy: `~/.claude/knowledge/orca.md`.
 - Spec theo `templates/spec.md`, viết có dấu (không dấu thì "dung" đọc ra dùng, đừng, đúng, dựng).
   Worktree mới chỉ thấy thứ đã push lên ref base: file coordinator soạn dở thì push trước hay đưa thẳng
   vào spec. Slug model tra `agy models` lúc giao.

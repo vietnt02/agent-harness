@@ -10,7 +10,8 @@
  *
  * --host: địa chỉ nghe, mặc định 127.0.0.1. --allow: các máy được gửi câu trả lời; mặc định chỉ máy này khi nghe ở
  * 127.0.0.1, còn khi nghe ở địa chỉ khác thì không máy nào (trang vẫn đọc được). Bật lại cùng plan ra đúng link cũ.
- * Công tắc Chạy để lại một dấu (`run`) cho đúng bản plan user đang xem; hook `plan-run-answer.cjs` đọc dấu đó.
+ * Công tắc Chạy để lại một dấu (`run`) cho đúng bản plan user đang xem, sống một giờ, tin sau không bật Chạy thì xoá nó;
+ * hook `plan-run-answer.cjs` đọc dấu đó.
  */
 const crypto = require('crypto');
 const fs = require('fs');
@@ -28,6 +29,8 @@ const TYPES = {
 };
 const MAX_BODY = 20000;
 const WAITING_MS = 5000;
+const RUN_MS = 60 * 60 * 1000;
+const STALE = 'Plan đã đổi, hay đã quá một giờ, sau khi bạn bấm Chạy: xem lại rồi bấm lần nữa';
 
 const plain = (ip) => String(ip || '').replace(/^::ffff:/, '');
 const isLoopback = (ip) => ip === '::1' || /^127\./.test(ip);
@@ -39,14 +42,29 @@ function stateOf(plan) {
   const dir = path.join(os.tmpdir(), `plan-server-${os.userInfo().username}`);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const f = (ext) => path.join(dir, `${id}.${ext}`);
-  return { real, meta: f('json'), inbox: f('inbox'), waiting: f('waiting'), run: f('run') };
+  return { real, meta: f('json'), inbox: f('inbox'), waiting: f('waiting'), run: f('run'), notice: f('notice') };
 }
-// The user's click on the Run switch, once: null when there is none or the plan changed after it.
-function takeRun(plan) {
-  const st = stateOf(plan);
+// The bytes the user reads name the version, so an approval is always for the text on their screen.
+const versionOf = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex').slice(0, 24);
+const read = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
+const drop = (f) => { try { fs.unlinkSync(f); } catch { /* not there */ } };
+
+// The user's last click on the Run switch: null when there is none, it is an hour old, or the plan changed after it (the
+// page then says to click again).
+function peekRun(st) {
   let run;
-  try { run = JSON.parse(fs.readFileSync(st.run, 'utf8')); fs.unlinkSync(st.run); } catch { return null; }
-  return run.version === mtime(st.real) ? run : null;
+  try { run = JSON.parse(read(st.run)); } catch { return null; }
+  if (run.version === versionOf(fs.readFileSync(st.real)) && Date.now() - Date.parse(run.at) < RUN_MS) return run;
+  drop(st.run);
+  fs.writeFileSync(st.notice, STALE);
+  return null;
+}
+function takeRun(plan, stillWanted = () => true) {
+  const st = stateOf(plan);
+  const run = peekRun(st);
+  if (!run) return null;
+  drop(st.run);
+  return stillWanted(run) ? run : null;
 }
 const mtime = (f) => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } };
 
@@ -63,12 +81,11 @@ function fileFor(real, rel) {
   } catch { return null; }
 }
 
-function handler({ real, inbox, waiting, run }, key, allow, origin) {
-  const page = `/${key}/${encodeURIComponent(path.basename(real))}`;
+function handler({ real, inbox, waiting, run, notice }, key, allow, origin) {
   const mayAnswer = (req) => { const ip = plain(req.socket.remoteAddress); return allow.has(ip) || (allow.has('127.0.0.1') && isLoopback(ip)); };
   return (req, res) => {
     const end = (code, body, type) => {
-      res.writeHead(code, { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', ...(type ? { 'content-type': type } : {}) });
+      res.writeHead(code, { 'cache-control': 'no-store', 'referrer-policy': 'same-origin', ...(type ? { 'content-type': type } : {}) });
       res.end(req.method === 'HEAD' ? undefined : body);
     };
     const json = (code, o) => end(code, JSON.stringify(o), 'application/json');
@@ -79,7 +96,7 @@ function handler({ real, inbox, waiting, run }, key, allow, origin) {
     if (!p.startsWith(`/${key}/`)) return end(404);
     const rel = p.slice(key.length + 2);
     if (rel === 'state' && req.method === 'GET') {
-      return json(200, { version: mtime(real), waiting: Date.now() - mtime(waiting) < WAITING_MS, unread: fs.existsSync(inbox), mayAnswer: mayAnswer(req), from: plain(req.socket.remoteAddress) });
+      return json(200, { version: versionOf(fs.readFileSync(real)), notice: read(notice), waiting: Date.now() - mtime(waiting) < WAITING_MS, unread: fs.existsSync(inbox), mayAnswer: mayAnswer(req), from: plain(req.socket.remoteAddress) });
     }
     if (rel === 'send' && req.method === 'POST') {
       if (req.headers.origin !== origin || !/^application\/json\b/.test(req.headers['content-type'] || '')) return end(404);
@@ -90,13 +107,18 @@ function handler({ real, inbox, waiting, run }, key, allow, origin) {
       req.on('end', () => {
         let m;
         try { m = JSON.parse(raw); } catch { return json(400, { error: 'Tin gửi hỏng' }); }
+        if (!m || typeof m !== 'object') return json(400, { error: 'Tin gửi hỏng' });
         const text = typeof m.text === 'string' ? m.text.trim() : '';
         if (!text && m.run !== true) return json(400, { error: 'Chưa có gì để gửi' });
         // The user answers the version on their screen; a newer one has to be read first.
-        if (m.version !== mtime(real)) return json(409, { error: 'Plan vừa đổi, đọc lại rồi gửi' });
+        const now = fs.readFileSync(real);
+        if (m.version !== versionOf(now)) return json(409, { error: 'Chưa gửi: plan vừa đổi, đọc lại rồi bấm gửi lần nữa' });
+        // The last word counts: a later message without Run takes an earlier click back.
+        drop(run);
+        drop(notice);
         const said = { text, run: m.run === true, from: plain(req.socket.remoteAddress), at: new Date().toISOString() };
         if (said.run) {
-          if (readPlan(fs.readFileSync(real, 'utf8')).front.status !== 'draft') return json(409, { error: 'Plan này đã được duyệt rồi' });
+          if (readPlan(now.toString('utf8')).front.status !== 'draft') return json(409, { error: 'Plan này đã được duyệt rồi' });
           fs.writeFileSync(run, JSON.stringify({ version: m.version, from: said.from, at: said.at }), { mode: 0o600 });
         }
         fs.appendFileSync(inbox, `${JSON.stringify(said)}\n`, { mode: 0o600 });
@@ -110,7 +132,10 @@ function handler({ real, inbox, waiting, run }, key, allow, origin) {
     if (!type) return end(404);
     let body;
     try { body = fs.readFileSync(file); } catch { return end(404); }
-    if (`/${key}/${encodeURIComponent(rel)}` === page) res.setHeader('last-modified', new Date(mtime(real)).toUTCString());
+    if (file === real) {
+      res.setHeader('last-modified', new Date(mtime(real)).toUTCString());
+      body = Buffer.concat([body, Buffer.from(`\n<meta name="plan-version" content="${versionOf(body)}">\n`)]);
+    }
     return end(200, body, type);
   };
 }
@@ -123,11 +148,16 @@ function serve(plan, host, allow) {
   const listen = (port) => {
     const server = http.createServer();
     server.on('error', (e) => {
-      if (e.code === 'EADDRINUSE' && port) {
-        if (saved.port !== port) return listen(0);
-        console.error(`Cổng ${port} đang bận: plan này có thể đang được giữ bởi một lệnh serve khác (${saved.url})`);
-      } else console.error(e.message);
-      process.exit(1);
+      if (e.code !== 'EADDRINUSE' || !port) { console.error(e.message); process.exit(1); }
+      // Our own server of this plan answers `state` under the saved key; anything else on the port gives a new link.
+      const probe = http.get(`${saved.url.slice(0, saved.url.lastIndexOf('/'))}/state`, { timeout: 2000 }, (res) => {
+        res.resume();
+        if (res.statusCode !== 200) return listen(0);
+        console.error(`Plan này đang được một lệnh serve khác giữ: ${saved.url}`);
+        return process.exit(1);
+      });
+      probe.on('timeout', () => probe.destroy(new Error('timeout')));
+      probe.on('error', () => listen(0));
     });
     server.listen(port, host, () => {
       const at = `${net.isIPv6(host) ? `[${host}]` : host}:${server.address().port}`;
@@ -145,15 +175,22 @@ function serve(plan, host, allow) {
 function wait(plan) {
   const st = stateOf(plan);
   const taken = `${st.inbox}.${process.pid}`;
+  const me = String(process.pid);
+  // The newest `wait` takes the answers: one left by a dead session must not swallow them.
+  fs.writeFileSync(st.waiting, me);
   const tick = () => {
-    fs.writeFileSync(st.waiting, '');
+    if (read(st.waiting) !== me && fs.existsSync(st.waiting)) { console.log('Một lệnh wait mới hơn đã nhận plan này'); process.exit(3); }
+    fs.writeFileSync(st.waiting, me);
     try { fs.renameSync(st.inbox, taken); } catch { return; }
     const got = fs.readFileSync(taken, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
     fs.unlinkSync(taken);
-    try { fs.unlinkSync(st.waiting); } catch { /* gone */ }
+    drop(st.waiting);
     console.log(`PLAN: ${st.real}`);
     for (const m of got) console.log(`${m.run ? 'BẬT CÔNG TẮC CHẠY' : 'TRẢ LỜI'} (từ ${m.from}, ${m.at}):\n${m.text || '(không ghi gì thêm)'}`);
-    if (got.some((m) => m.run)) console.log(`\nTrước khi sửa plan, gọi AskUserQuestion một câu "Chạy plan ${path.basename(st.real)}?" (Chạy / Chưa): hook điền lựa chọn user đã bấm trên trang.`);
+    if (!got.some((m) => m.run)) process.exit(0);
+    if (!got[got.length - 1].run) console.log('\nTin sau cùng không bật Chạy: chưa được duyệt.');
+    else if (!peekRun(st)) console.log('\nPlan đã đổi sau cú bấm Chạy: chưa được duyệt. Trang đã báo user bấm lại; chạy lại `wait`, không hỏi trong chat.');
+    else console.log(`\nTrước khi sửa plan, gọi AskUserQuestion một câu "Chạy plan ${path.basename(st.real)}?" (Chạy / Chưa): hook điền lựa chọn user đã bấm trên trang.`);
     process.exit(0);
   };
   tick();
@@ -171,7 +208,11 @@ if (require.main === module) {
   }
   if (cmd === 'wait') wait(plan);
   else {
-    const host = opt('--host') || '127.0.0.1';
+    const host = (opt('--host') || '127.0.0.1').replace(/^localhost$/i, '127.0.0.1');
+    if (!net.isIP(host) || ['0.0.0.0', '::'].includes(host)) {
+      console.error('--host là một địa chỉ IP cụ thể của máy này');
+      process.exit(2);
+    }
     const allow = opt('--allow').split(',').map((s) => s.trim()).filter(Boolean);
     serve(plan, host, allow.length || !isLoopback(host) ? allow : ['127.0.0.1']);
   }

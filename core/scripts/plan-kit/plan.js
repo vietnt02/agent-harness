@@ -33,7 +33,19 @@
     return out;
   }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { buildAnswer, frontMatter };
+  // What the page tells the user about the session: `last` is the server's `state`, null when it does not answer.
+  function linkText({ last, version, sent }) {
+    if (!last) return 'Mất kết nối. Phần đã gõ vẫn còn; nhắn "mở lại plan" trong chat';
+    if (last.version !== version) return 'Plan có bản mới: bấm ra ngoài ô đang gõ để tải lại';
+    if (last.notice) return last.notice;
+    if (last.unread) return last.waiting ? 'Đang chuyển tới phiên' : 'Đã gửi, phiên chưa nhận: nhắn phiên một câu trong chat';
+    if (sent) return 'Phiên đã nhận, đang xử lý';
+    return last.waiting ? 'Phiên đang chờ bạn' : '';
+  }
+  // The Run switch needs every question answered, on the version on screen, from a machine allowed to answer.
+  const mayRun = ({ last, version, missing }) => Boolean(last && last.mayAnswer && last.version === version && !missing.length);
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = { buildAnswer, frontMatter, linkText, mayRun };
   if (typeof document === 'undefined') return;
 
   const $ = (sel, el) => (el || document).querySelector(sel);
@@ -64,7 +76,7 @@
       v.append('bản lúc ', make('b', '', `${p(t.getHours())}:${p(t.getMinutes())}`), ` ${p(t.getDate())}/${p(t.getMonth() + 1)}`);
       meta.appendChild(v);
     }
-    const link = served ? connect() : null;
+    const link = served ? connect(st, save) : null;
     if (link) meta.appendChild(link.el);
     if (fm.approved) meta.appendChild(make('span', 'pk-appr', `Duyệt: ${fm.approved}`));
     const h1 = $('h1');
@@ -138,7 +150,7 @@
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(out.textContent).then(ok, select);
       else { select(); if (document.execCommand('copy')) ok(); }
     });
-    if (link) box.append(...link.controls(() => ({ text: buildAnswer(answers()), missing: open.filter((q) => !st.ans[q.n] && !(st.qnote[q.n] || '').trim()).map((q) => q.n) })));
+    if (link) box.append(...link.controls(() => ({ text: buildAnswer(answers()), missing: open.filter((q) => !st.ans[q.n] && !(st.qnote[q.n] || '').trim()).map((q) => q.n) }), clear));
     box.append(btn, done);
     const lastQ = qs.length ? qs[qs.length - 1].el : null;
     if (lastQ) lastQ.after(box); else ($('main') || document.body).appendChild(box);
@@ -146,6 +158,12 @@
     function answers() { return { questions: open.map((q) => ({ n: q.n, value: st.ans[q.n], note: st.qnote[q.n] })), notes: st.notes, other: st.other }; }
     function render() {
       out.textContent = buildAnswer(answers()) || (served ? '(chưa ghi gì)' : '(chưa có gì để chép)');
+    }
+    // Sent words are the session's now: left here they would go out again with the next answer.
+    function clear() {
+      st.ans = {}; st.qnote = {}; st.notes = {}; st.other = '';
+      for (const ta of $$('textarea')) ta.value = '';
+      paint(); render(); save();
     }
     paint();
     render();
@@ -155,62 +173,61 @@
   }
 
   // The page's line to `plan-server.cjs`: reload on a new version, whether the session is listening, and sending.
-  function connect() {
+  function connect(st, save) {
     const el = make('span', 'pk-link');
-    let version = 0;
-    let sent = false;
-    let last = {};
+    const version = ($('meta[name="plan-version"]') || {}).content || '';
+    let last = null;
     let refresh = () => {};
-    const typing = () => /^(TEXTAREA|INPUT)$/.test((document.activeElement || {}).tagName || '');
+    const get = (url, o) => fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(5000), ...o });
+    const typing = () => (document.activeElement || {}).tagName === 'TEXTAREA';
     async function poll() {
-      try {
-        last = await (await fetch('state', { cache: 'no-store' })).json();
-        if (version && last.version !== version && !typing()) { location.reload(); return; }
-        version = version || last.version;
-        const stale = last.version !== version;
-        if (sent && !last.unread) el.textContent = 'Phiên đã nhận, đang xử lý';
-        else if (stale) el.textContent = 'Plan có bản mới: bấm ra ngoài ô đang gõ để tải lại';
-        else el.textContent = last.waiting ? 'Phiên đang chờ bạn' : last.unread ? 'Đã gửi, phiên chưa nhận' : '';
-        el.classList.toggle('pk-off', false);
-      } catch (_) {
-        last = {};
-        el.textContent = 'Mất kết nối. Phần đã gõ vẫn còn; nhắn "mở lại plan" trong chat';
-        el.classList.toggle('pk-off', true);
-      }
+      try { last = await (await get('state')).json(); } catch (_) { last = null; }
+      if (last && last.version !== version && !typing()) { save(); location.reload(); return; }
+      el.textContent = linkText({ last, version, sent: st.sent === version });
+      el.classList.toggle('pk-off', !last || Boolean(last.notice));
       refresh();
     }
     poll();
     setInterval(poll, 1500);
 
-    function controls(read) {
+    function controls(read, clear) {
       const label = make('label', 'pk-run');
       const box = make('input');
       box.type = 'checkbox';
       label.append(box, ' Chạy luôn cả plan sau khi gửi');
       const btn = make('button', 'pk-copy pk-send', 'Gửi');
       btn.type = 'button';
-      const msg = make('span', 'pk-copied');
+      const msg = make('span', 'pk-copied', st.flash || '');
+      st.flash = ''; save();
+      let busy = false;
       refresh = () => {
         const { missing } = read();
-        box.disabled = missing.length > 0 || !last.mayAnswer;
-        if (box.disabled) box.checked = false;
+        box.disabled = busy || !mayRun({ last, version, missing });
+        if (box.disabled && !busy) box.checked = false;
         label.title = missing.length ? `Còn câu ${missing.join(', ')} chưa trả lời` : '';
         btn.textContent = box.checked ? 'Gửi và chạy' : 'Gửi';
-        btn.disabled = !last.mayAnswer;
-        if (last.mayAnswer === false) msg.textContent = `Máy này (${last.from}) chưa được khai để trả lời; chép vào chat`;
+        btn.disabled = busy || !last || !last.mayAnswer;
+        if (last && !last.mayAnswer) msg.textContent = `Máy này (${last.from}) chưa được khai để trả lời; chép vào chat`;
       };
       box.addEventListener('change', refresh);
       btn.addEventListener('click', async () => {
         const { text } = read();
-        if (!text && !box.checked) { msg.textContent = 'Chưa có gì để gửi'; return; }
-        btn.disabled = true;
+        const run = box.checked;
+        if (!text && !run) { msg.textContent = 'Chưa có gì để gửi'; return; }
+        busy = true; refresh();
         try {
-          const res = await fetch('send', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, run: box.checked, version }) });
-          const out = await res.json();
-          msg.textContent = res.ok ? (box.checked ? 'Đã gửi lời duyệt' : 'Đã gửi') : out.error;
-          sent = sent || res.ok;
-          box.checked = false;
-        } catch (_) { msg.textContent = 'Chưa gửi được, thử lại hoặc chép vào chat'; }
+          const res = await get('send', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, run, version }) });
+          if (res.ok) {
+            st.sent = version;
+            clear();
+            msg.textContent = `${run ? 'Đã gửi lời duyệt' : 'Đã gửi'}${text ? `: ${text}` : ''}`;
+          } else {
+            // Kept over the reload a new version brings, so a refused send never looks sent.
+            st.flash = (await res.json()).error;
+            msg.textContent = st.flash;
+          }
+        } catch (_) { msg.textContent = 'Chưa chắc đã gửi được: xem dòng trạng thái đầu trang, rồi thử lại hoặc chép vào chat'; }
+        busy = false; box.checked = false; save();
         poll();
       });
       document.addEventListener('input', () => refresh());
