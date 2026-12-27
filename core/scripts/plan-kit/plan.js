@@ -5,7 +5,8 @@
  * - thẻ phương án bấm chọn được (`.q .opt`) và ô ghi chú dưới mỗi bước (`[data-step]`) khi plan còn nháp;
  * - ô câu trả lời để chép vào chat: mỗi câu hỏi còn mở một dòng, "bước N: …" cho mỗi ghi chú, "Ý khác: …";
  * - nhớ lựa chọn, ghi chú và vị trí cuộn qua mỗi lần tải lại (hook tải lại tab mỗi khi plan đổi).
- * Không gửi gì đi đâu: user chép câu trả lời vào chat.
+ * - mở qua http (`plan-server.cjs`): nút Gửi đưa câu trả lời về phiên, công tắc Chạy duyệt plan, trang tự tải lại khi
+ *   plan đổi và báo phiên có đang chờ hay không. Mở qua `file://`: user chép câu trả lời vào chat.
  */
 (function (root) {
   'use strict';
@@ -46,6 +47,7 @@
     const draft = status === 'draft';
     document.documentElement.classList.add('plan-kit', `st-${status}`);
 
+    const served = /^https?:$/.test(location.protocol);
     const KEY = `plan:${location.pathname}`;
     let st = {};
     try { st = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (_) { st = {}; }
@@ -62,6 +64,8 @@
       v.append('bản lúc ', make('b', '', `${p(t.getHours())}:${p(t.getMinutes())}`), ` ${p(t.getDate())}/${p(t.getMonth() + 1)}`);
       meta.appendChild(v);
     }
+    const link = served ? connect() : null;
+    if (link) meta.appendChild(link.el);
     if (fm.approved) meta.appendChild(make('span', 'pk-appr', `Duyệt: ${fm.approved}`));
     const h1 = $('h1');
     if (h1) h1.after(meta);
@@ -117,7 +121,7 @@
     }
 
     const box = make('div', 'pk-answer');
-    box.appendChild(make('div', 'pk-label', 'Câu trả lời để chép vào chat:'));
+    box.appendChild(make('div', 'pk-label', served ? 'Câu trả lời của bạn:' : 'Câu trả lời để chép vào chat:'));
     const other = make('textarea', 'pk-other');
     other.placeholder = 'Ý khác';
     other.value = st.other || '';
@@ -132,21 +136,88 @@
       const ok = () => { done.textContent = 'Đã chép'; setTimeout(() => { done.textContent = ''; }, 2000); };
       const select = () => { const r = document.createRange(); r.selectNodeContents(out); const s = getSelection(); s.removeAllRanges(); s.addRange(r); done.textContent = 'Đã chọn, bấm Cmd+C'; };
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(out.textContent).then(ok, select);
-      else select();
+      else { select(); if (document.execCommand('copy')) ok(); }
     });
+    if (link) box.append(...link.controls(() => ({ text: buildAnswer(answers()), missing: open.filter((q) => !st.ans[q.n] && !(st.qnote[q.n] || '').trim()).map((q) => q.n) })));
     box.append(btn, done);
     const lastQ = qs.length ? qs[qs.length - 1].el : null;
     if (lastQ) lastQ.after(box); else ($('main') || document.body).appendChild(box);
 
+    function answers() { return { questions: open.map((q) => ({ n: q.n, value: st.ans[q.n], note: st.qnote[q.n] })), notes: st.notes, other: st.other }; }
     function render() {
-      const state = { questions: open.map((q) => ({ n: q.n, value: st.ans[q.n], note: st.qnote[q.n] })), notes: st.notes, other: st.other };
-      out.textContent = buildAnswer(state) || '(chưa có gì để chép)';
+      out.textContent = buildAnswer(answers()) || (served ? '(chưa ghi gì)' : '(chưa có gì để chép)');
     }
     paint();
     render();
     let timer = null;
     window.addEventListener('scroll', () => { clearTimeout(timer); timer = setTimeout(save, 150); }, { passive: true });
     requestAnimationFrame(() => { if (st.y) window.scrollTo(0, st.y); restored = true; });
+  }
+
+  // The page's line to `plan-server.cjs`: reload on a new version, whether the session is listening, and sending.
+  function connect() {
+    const el = make('span', 'pk-link');
+    let version = 0;
+    let sent = false;
+    let last = {};
+    let refresh = () => {};
+    const typing = () => /^(TEXTAREA|INPUT)$/.test((document.activeElement || {}).tagName || '');
+    async function poll() {
+      try {
+        last = await (await fetch('state', { cache: 'no-store' })).json();
+        if (version && last.version !== version && !typing()) { location.reload(); return; }
+        version = version || last.version;
+        const stale = last.version !== version;
+        if (sent && !last.unread) el.textContent = 'Phiên đã nhận, đang xử lý';
+        else if (stale) el.textContent = 'Plan có bản mới: bấm ra ngoài ô đang gõ để tải lại';
+        else el.textContent = last.waiting ? 'Phiên đang chờ bạn' : last.unread ? 'Đã gửi, phiên chưa nhận' : '';
+        el.classList.toggle('pk-off', false);
+      } catch (_) {
+        last = {};
+        el.textContent = 'Mất kết nối. Phần đã gõ vẫn còn; nhắn "mở lại plan" trong chat';
+        el.classList.toggle('pk-off', true);
+      }
+      refresh();
+    }
+    poll();
+    setInterval(poll, 1500);
+
+    function controls(read) {
+      const label = make('label', 'pk-run');
+      const box = make('input');
+      box.type = 'checkbox';
+      label.append(box, ' Chạy luôn cả plan sau khi gửi');
+      const btn = make('button', 'pk-copy pk-send', 'Gửi');
+      btn.type = 'button';
+      const msg = make('span', 'pk-copied');
+      refresh = () => {
+        const { missing } = read();
+        box.disabled = missing.length > 0 || !last.mayAnswer;
+        if (box.disabled) box.checked = false;
+        label.title = missing.length ? `Còn câu ${missing.join(', ')} chưa trả lời` : '';
+        btn.textContent = box.checked ? 'Gửi và chạy' : 'Gửi';
+        btn.disabled = !last.mayAnswer;
+        if (last.mayAnswer === false) msg.textContent = `Máy này (${last.from}) chưa được khai để trả lời; chép vào chat`;
+      };
+      box.addEventListener('change', refresh);
+      btn.addEventListener('click', async () => {
+        const { text } = read();
+        if (!text && !box.checked) { msg.textContent = 'Chưa có gì để gửi'; return; }
+        btn.disabled = true;
+        try {
+          const res = await fetch('send', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, run: box.checked, version }) });
+          const out = await res.json();
+          msg.textContent = res.ok ? (box.checked ? 'Đã gửi lời duyệt' : 'Đã gửi') : out.error;
+          sent = sent || res.ok;
+          box.checked = false;
+        } catch (_) { msg.textContent = 'Chưa gửi được, thử lại hoặc chép vào chat'; }
+        poll();
+      });
+      document.addEventListener('input', () => refresh());
+      document.addEventListener('click', () => setTimeout(refresh, 0));
+      return [label, btn, msg];
+    }
+    return { el, controls };
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);

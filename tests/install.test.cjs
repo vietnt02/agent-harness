@@ -10,8 +10,8 @@ const REPO = path.resolve(__dirname, '..');
 const INSTALL = path.join(REPO, 'install.cjs');
 
 const KEPT_HOOKS = [
-  'agent-background-guard.cjs',
   'main-checkout-guard.cjs',
+  'plan-run-answer.cjs',
   'plan-view-refresh.cjs',
   'push-after-pr-guard.cjs',
   'secret-guard.cjs',
@@ -21,6 +21,7 @@ const KEPT_HOOKS = [
 ];
 
 const RETIRED_HOOKS = [
+  'agent-background-guard.cjs',
   'watch-guard.cjs',
   'turn-guard.cjs',
   'rules-budget.cjs',

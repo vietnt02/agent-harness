@@ -11,8 +11,7 @@ Luật lõi, nạp vào mọi phiên. Trái với luật của project thì file
   xoá thứ mình không tạo. Hỏi kèm bản nháp và tác động. Đã gọi tên, hay có trong plan đã duyệt, thì làm, không
   hỏi lại.
 - Tiêu tiền (query Athena, DB dùng chung, gen trả phí) khi user chưa duyệt trần cho cả chuỗi.
-- Dùng model Claude làm subagent hay worker khi user không yêu cầu, trừ `ntv-scout` và việc trong repo
-  `agent-harness`.
+- Giao subagent hay worker cho model khác điều `~/.claude/rules/mine/machine.md` ghi, trừ `ntv-scout`. Máy chưa ghi thì hỏi.
 - Đưa dữ liệu của tổ chức này sang hệ thống của tổ chức khác.
 - Để secret vào code, commit hay conversation. Bỏ qua hay làm yếu một lớp kiểm.
 - Đi đường khác để đạt thứ mà một lệnh bị chặn nhắm tới (secret, dữ liệu, việc ghi). Khi bị chặn:

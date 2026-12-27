@@ -21,7 +21,7 @@ Quay lại bộ cũ (không đổi nhánh checkout chính), chạy từ thư m�
 | 6 | Lỗi đã biết trong hệ thống đang làm được sửa; chỉ hỏi khi nào khi việc sửa đổi phạm vi | `CLAUDE.md` § Lời chốt |
 | 7 | Việc không quay lại được hay chạm người khác (cả push thẳng lên nhánh chính, tạo credential) cần user gọi tên; đã gọi tên thì không hỏi lại | `CLAUDE.md` § Điều không được xảy ra; hook `tier-c-guard` |
 | 8 | Việc tốn tiền lập một trần, duyệt một lần; gen trả phí một bản | `CLAUDE.md` § Điều không được xảy ra |
-| 9 | Không tốn token, model vào thứ user không mở; model Claude chỉ khi user yêu cầu | `CLAUDE.md` § Điều không được xảy ra, § Làm cho đúng; hook `agent-background-guard` |
+| 9 | Không tốn token, model vào thứ user không mở; worker dùng model nào thì theo máy | `CLAUDE.md` § Điều không được xảy ra; `rules/mine/machine.md` |
 | 10 | Kết quả giao là đúng: tự soát, bằng chứng đúng tầng, nói thẳng phần chưa kiểm | `CLAUDE.md` § Làm cho đúng; `ntv-autopilot` § 5; `ntv-test` |
 | 11 | Không hỏi điều công cụ đọc được | `CLAUDE.md` § Lời chốt |
 | 12 | Giờ giấc tính từ đồng hồ; thứ người khác thấy mà sai thì sửa trước khi ra | `CLAUDE.md` § Làm cho đúng, § Điều không được xảy ra |

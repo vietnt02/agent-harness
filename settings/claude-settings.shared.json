@@ -44,11 +44,11 @@
         ]
       },
       {
-        "matcher": "Agent|Task|Bash",
+        "matcher": "AskUserQuestion",
         "hooks": [
           {
             "type": "command",
-            "command": "\"{NODE}\" \"{HOME}/.claude/hooks/agent-background-guard.cjs\""
+            "command": "\"{NODE}\" \"{HOME}/.claude/hooks/plan-run-answer.cjs\""
           }
         ]
       }
