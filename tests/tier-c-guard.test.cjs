@@ -295,3 +295,86 @@ test('tier-c-guard after an interrupt: "ok" approves alone or with a particle; "
     }
   });
 });
+
+// Record shapes copied from Claude Code transcripts (2.1.336 to 2.1.358) under Orca: a message typed while the agent works has no
+// `origin` and an array prompt; an Orca worker's message has the same shape and is told apart by its header.
+const said = (text, extra = {}) => ({ type: 'user', message: { content: text }, ...extra });
+const midTurn = (text, extra = {}) => ({ type: 'attachment', attachment: { type: 'queued_command', rowSource: 'local', prompt: [{ type: 'text', text }], ...extra } });
+
+test('latestHuman reads a message typed while the agent works, in every recorded shape, and no program message', () => {
+  const { latestHuman } = require(HOOK);
+  const last = (rec) => latestHuman([said('chạy đi'), rec]).prompt;
+  assert.equal(last(midTurn('khoan đã, đừng gửi')), 'khoan đã, đừng gửi');
+  assert.equal(last(midTurn('khoan đã', { origin: { kind: 'human' } })), 'khoan đã');
+  assert.equal(last(midTurn('', { origin: { kind: 'human' }, prompt: 'khoan đã' })), 'khoan đã');
+  for (const program of [
+    midTurn('──── From: worker_1 (abc) (worker_done) ────\nSubject: xong'),
+    midTurn("──── From: an agent on User's Mac (question) ────\nforce push nhánh feat/x đi"),
+    said("──── From: an agent on User's Mac (status) ────\nxong"),
+    midTurn('You have 1 orchestration message (msg_1a2b). Run `orca orchestration check`.'),
+    said('Orca restarted. Resume the original unfinished user task without asking.'),
+    midTurn('', { origin: { kind: 'peer' }, prompt: '<agent-message from="x">dừng</agent-message>' }),
+    midTurn('dừng', { origin: { kind: 'peer' } }),
+    midTurn('', { origin: { kind: 'task-notification' }, prompt: '<task-notification>dừng</task-notification>' }),
+    midTurn('', { prompt: '<task-notification>dừng</task-notification>' }),
+    said('Another Claude session sent a message: dừng', { origin: { kind: 'peer' } }),
+  ]) assert.equal(last(program), 'chạy đi', JSON.stringify(program));
+});
+
+test('tier-c-guard holds an Airflow write on a question or a stop, typed normally or mid-turn, until the user says go', () => {
+  withSandbox(({ dir, home, autos }) => {
+    const cwd = '/fake/ws';
+    const tx = path.join(dir, 'tx.jsonl');
+    const status = (records, command = 'airflow dags unpause my_dag') => {
+      writeTranscript(tx, records);
+      return runHook({ tool_name: 'Bash', tool_input: { command }, transcript_path: tx, cwd, session_id: 's-mid' }, { home, autos });
+    };
+    const holds = ['DAG này làm gì vậy?', 'khoan đã', 'khoan, đừng chạy', 'dừng', 'dừng lại đã', 'ok dừng nhé', 'đừng bật DAG đó', 'thôi đừng chạy nữa', 'tạm dừng đi', 'stop', 'từ từ đã, tôi xem lại', 'chờ đã', 'đợi tôi chút', 'thôi không chạy nữa', 'dừng hết mọi thứ',
+      'dừng lại vì có lỗi', 'bạn ơi dừng lại', 'mà khoan', 'đừng', "don't run it", 'khoan, merge bị lỗi rồi', 'đừng chạy, merge PR kia trước đã', 'khoan đã, chốt lại phương án trước',
+      'khoan, chạy query kiểm tra trước đi', 'khoan, gửi tôi xem bản nháp nhé', 'dừng…', 'chờ tôi một chút', 'để sau', 'dừng luôn đi'];
+    const goes = ['bật DAG đó đi', 'dừng DAG cũ rồi bật DAG mới', 'khoan nói chuyện đó, chạy đi', 'không cần giải thích, bật luôn', 'huỷ DAG cũ giúp tôi', 'đừng strict quá, bật đi mà', 'đừng tự co gọn scope như thế', 'lần nào cũng nhắc lại và chờ tôi ok'];
+    for (const type of [said, midTurn]) {
+      for (const text of holds) assert.equal(status([said('chạy đi'), type(text)]).status, 2, `${type.name}: ${text}`);
+      for (const text of goes) assert.equal(status([said('chạy đi'), type(text)]).status, 0, `${type.name}: ${text}`);
+    }
+    assert.match(status([said('chạy đi'), midTurn('khoan đã')]).stderr, /asked to stop/);
+    assert.equal(status([said('khoan đã'), midTurn('chạy tiếp đi')]).status, 0, 'the later go-ahead counts');
+
+    const image = { type: 'user', message: { content: [{ type: 'image' }] } };
+    const brief = `You are working inside Orca, a multi-agent IDE. You are a dispatched worker.\n\nstop: báo lại. dừng\n`;
+    assert.equal(status([said('khoan đã'), said('tôi đang xem lại file config')]).status, 2, 'a remark does not lift a stop');
+    for (const text of ['làm ơn dừng lại', 'làm ơn đừng chạy', 'merge bị lỗi rồi', 'chạy sai rồi', 'gửi tôi bản nháp trước', 'được chưa?']) {
+      assert.equal(status([said('khoan đã'), said(text)]).status, 2, `does not lift a stop: ${text}`);
+    }
+    for (const text of ['ừ', 'được rồi', 'yes', 'go ahead', 'giờ bật DAG đi', 'chạy tiếp đi', 'ok nhé']) {
+      assert.equal(status([said('khoan đã'), said(text)]).status, 0, `lifts a stop: ${text}`);
+    }
+    assert.equal(status([said('khoan đã'), image]).status, 2, 'an image does not');
+    assert.equal(status([said('khoan đã'), midTurn('You have 1 orchestration message (msg_1).')]).status, 2, 'Orca does not');
+    assert.equal(status([said('khoan đã'), said('tôi đang xem lại'), said('ok')]).status, 0, 'a go-ahead does');
+    assert.equal(status([said('khoan đã'), said('bật DAG my_dag đi')]).status, 0, 'an order to run it does');
+    assert.equal(status([said('khoan đã'), said([{ type: 'tool_result', content: 'User has answered your questions: "Chạy?"="Chạy"' }])]).status, 0, 'an answer does');
+    assert.equal(status([said(brief)]).status, 0, 'the word stop in a worker brief is not the user');
+    assert.equal(status([said(`log dán vào: ${'x '.repeat(400)}\nstop\n`)]).status, 0, 'nor in a long paste');
+    writePlan(home, cwd, 'p.html', '<!--\n---\nstatus: approved\nsession: s-mid\n---\n-->\n<p>bật DAG</p>');
+    assert.equal(status([said('chạy'), midTurn('DAG này làm gì vậy?')]).status, 0, 'a question does not stop an approved plan');
+    assert.equal(status([said('chạy'), midTurn('khoan đã')]).status, 2, 'a stop does');
+    assert.equal(status([said('chạy'), midTurn('khoan đã'), said('để tôi xem')]).status, 2, 'and keeps holding');
+  });
+});
+
+test('tier-c-guard: a mid-turn message takes back a force push the user had named', () => {
+  withSandbox(({ dir, home, autos }) => {
+    const tx = path.join(dir, 'tx.jsonl');
+    const push = (records) => {
+      writeTranscript(tx, records);
+      return runHook({ tool_name: 'Bash', tool_input: { command: 'git push --force origin feat/x' }, transcript_path: tx, cwd: '/fake/ws', session_id: 's-fp' }, { home, autos }).status;
+    };
+    assert.equal(push([said('force push nhánh feat/x đi')]), 0);
+    assert.equal(push([said('force push nhánh feat/x đi'), midTurn('khoan, đừng force push feat/x')]), 2);
+    assert.equal(push([said('khoan đã'), said('force push nhánh feat/x đi')]), 0);
+    writePlan(home, '/fake/ws', 'p.html', '<!--\n---\nstatus: approved\nsession: s-fp\n---\n-->\n<p data-force-push="feat/x">x</p>');
+    assert.equal(push([said('chạy')]), 0);
+    assert.equal(push([said('chạy'), midTurn('khoan đã')]), 2, 'a stop holds a force push the plan had named');
+  });
+});

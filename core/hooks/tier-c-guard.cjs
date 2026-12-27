@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Mục đích: Chặn hành động tier C không quay lại được hoặc chạm người khác: (a) gửi tin Lark (im/mail) khi chữ gửi đi chưa từng hiện cho user, (b) force push khi plan/user không ghi tên nhánh, (c) Airflow pause/unpause/backfill/trigger có --conf và docker write qua ssh khi user chưa duyệt hoặc vừa ngắt lượt.
+ * Mục đích: Chặn hành động tier C không quay lại được hoặc chạm người khác: (a) gửi tin Lark (im/mail) khi chữ gửi đi chưa từng hiện cho user, (b) force push khi plan/user không ghi tên nhánh, (c) Airflow pause/unpause/backfill/trigger có --conf và docker write qua ssh khi user chưa duyệt, vừa ngắt lượt, hay lời mới nhất bảo dừng.
  * Giả định: Plan đã duyệt dùng dấu HTML (`status: approved`, `session:`, `data-force-push="<nhánh>"`, `<blockquote data-send="...">`); transcript của phiên có lời user và assistant đã hiện; automation chạy nền của Orca được cho qua khi kiểm gửi tin.
  * Gỡ khi: Công cụ gửi tin/git/Airflow tự đòi xác nhận của người dùng trước khi chạy hoặc có lớp kiểm soát tương đương ngoài harness.
  */
@@ -9,7 +9,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { isApproval, isQuestion, promptText, dispatchedWorker } = require('./lib/user-intent.cjs');
+const { isApproval, isQuestion, isStop, liftsStop, promptText, midTurnText, dispatchedWorker } = require('./lib/user-intent.cjs');
 const { approvedPlan, approvedPlans } = require('./lib/approved-plan.cjs');
 const { commands, program, innerScript, assignments, scriptsRun, dropHeredocs } = require('./lib/shell-words.cjs');
 
@@ -320,15 +320,27 @@ function tailRecords(file) {
   } finally { fs.closeSync(fd); }
 }
 
+// The user's words that called the work off, while nothing later let it go on: a remark or an image after "khoan đã" does
+// not; a go-ahead, an order to run something or an answered question does.
+function standingStop(records) {
+  for (let i = records.length - 1; i >= 0; i--) {
+    const rec = records[i];
+    if (rec.type === 'user' && !rec.isMeta && ASK_ANSWER.test(textOf(rec.message?.content).trim())) return null;
+    const words = midTurnText(rec) ?? promptText(rec);
+    if (words === null) continue;
+    if (isStop(words)) return words;
+    if (liftsStop(words)) return null;
+  }
+  return null;
+}
+
 function latestHuman(records) {
   let askAnswered = false;
   let prompt = null;
   let prompts = 0;
   for (let i = records.length - 1; i >= 0; i--) {
     const rec = records[i];
-    const a = rec.type === 'attachment' && rec.attachment;
-    let human = null;
-    if (a && a.type === 'queued_command' && a.origin?.kind === 'human') human = String(a.prompt || '');
+    let human = midTurnText(rec);
     if (rec.type === 'user' && !rec.isMeta) {
       const t = textOf(rec.message?.content).trim();
       if (INTERRUPT.test(t)) return { prompt, askAnswered, sinceInterrupt: prompts };
@@ -372,11 +384,16 @@ process.stdin.on('end', () => {
         process.exit(2);
       }
       let prompt = null;
+      let stop = null;
       if (data.transcript_path) {
-        try { ({ prompt } = latestHuman(tailRecords(data.transcript_path))); } catch { prompt = null; }
+        try {
+          const tail = tailRecords(data.transcript_path);
+          ({ prompt } = latestHuman(tail));
+          stop = standingStop(tail);
+        } catch { prompt = null; }
       }
       const named = promptAllowsForce(prompt, forced.branches) ||
-        approvedPlans(data.session_id, data.cwd, data.transcript_path).some((p) => planAllowsForce(p, forced.branches));
+        !stop && approvedPlans(data.session_id, data.cwd, data.transcript_path).some((p) => planAllowsForce(p, forced.branches));
       if (!named) {
         process.stderr.write(`${what}Merge the base instead of rebasing a pushed branch. If it must be forced, ask the user ` +
           'or add `data-force-push="<branch>"` in the approved plan.\n');
@@ -416,18 +433,23 @@ process.stdin.on('end', () => {
     if (!tierC && !remote) process.exit(0);
     if (data.permission_mode === 'bypassPermissions' || !data.transcript_path) process.exit(0);
     let human;
-    try { human = latestHuman(tailRecords(data.transcript_path)); } catch { process.exit(0); }
+    let stop;
+    try {
+      const tail = tailRecords(data.transcript_path);
+      human = latestHuman(tail);
+      stop = standingStop(tail);
+    } catch { process.exit(0); }
     const { prompt, askAnswered, sinceInterrupt } = human;
-    if (prompt === null || askAnswered || /<command-name>/.test(prompt)) process.exit(0);
+    if (prompt === null || askAnswered || (!stop && /<command-name>/.test(prompt))) process.exit(0);
     const approves = isApproval(prompt);
     const afterInterrupt = sinceInterrupt < POST_INTERRUPT_PROMPTS && !approves;
-    if (!afterInterrupt && approvedPlan(data.session_id, data.cwd, data.transcript_path)) process.exit(0);
+    if (!afterInterrupt && !stop && approvedPlan(data.session_id, data.cwd, data.transcript_path)) process.exit(0);
     const asking = isQuestion(prompt);
-    if (!asking && !afterInterrupt) process.exit(0);
-    const quote = prompt.replace(/\s+/g, ' ').slice(0, 160);
+    if (!asking && !stop && !afterInterrupt) process.exit(0);
+    const quote = (stop || prompt).replace(/\s+/g, ' ').slice(0, 160);
     process.stderr.write(
-      `tier-c-guard: "${tierC ? tierC : remoteText}" is tier C, but the user's latest words ("${quote}") ` +
-        (asking ? 'are a question, not a go-ahead. ' : 'come right after an interrupt. ') +
+      `tier-c-guard: "${tierC ? tierC : remoteText}" is tier C, but the user's ${stop ? 'last word on it' : 'latest words'} ("${quote}") ` +
+        (stop ? 'asked to stop. ' : asking ? 'are a question, not a go-ahead. ' : 'come right after an interrupt. ') +
         'Answer first, state what you would run, and ask.' + (tierC ? '' : readHint(remote.hit)) + '\n'
     );
     process.exit(2);

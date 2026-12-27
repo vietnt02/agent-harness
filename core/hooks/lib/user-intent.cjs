@@ -4,10 +4,10 @@
  */
 const fs = require('fs');
 
-// A message Orca delivers into the session (a worker's report or ask) is stored like a typed
-// prompt; only its header tells it apart: `──── From: <ID> (<id>) (worker_done) ────`, with or
-// without a priority (`[HIGH]`) or a type.
-const ORCA_MESSAGE = /^─+ From: \S+ \(\S+\)/;
+// What Orca writes into the session is stored like a typed prompt; only its opening tells it apart: a message from another
+// agent (`──── From: <ID> (<id>) (worker_done) ────`, or `──── From: an agent on <host> (question) ────`), the note that
+// one is waiting, and the note after a restart. Every such opening in the past transcripts of one machine is one of these.
+const ORCA_MESSAGE = /^(?:─+ From: \S|You have \d+ orchestration messages?\b|Orca restarted\. Resume the original unfinished user task)/;
 
 // Whether the user's words approve (CLAUDE.md § Scope: a decision is a clear word). Read clause by
 // clause: some clause opens with an approval word ("chạy" alone only as the message's first clause,
@@ -52,6 +52,39 @@ function isApproval(text) {
   return ONLY_RUN.test(clauses[0]) || clauses.some((c) => OPENS_APPROVAL.test(c));
 }
 
+// Whether the user calls the work off: a clause opens with a word that halts ("khoan", "chờ đã", "dừng lại", "đừng chạy"),
+// and no later clause says to go on ("khoan nói chuyện đó, chạy đi"). "dừng DAG cũ" names a thing to stop: an order.
+// "đừng" counts only alone or with a verb that runs something: in 911 past messages every other one was about manner ("đừng
+// strict quá"). In a long message (a pasted log, a brief) only the opening counts, and a worker's brief is not the user's.
+const RUNS = '(?:chạy|làm|bật|tắt|gửi|xoá|xóa|đẩy|triển khai|deploy|merge|push|force|trigger|pause|unpause|backfill|restart|run|send)';
+const STOP_LEAD = '^(?:(?:ok|oke|okay|ừ|à|ơ|ấy|này|mà|thôi|cứ|bạn|bạn ơi)\\s+)*';
+const END = '(?=$|[^\\p{L}])';
+const CALLS_OFF = new RegExp(`${STOP_LEAD}(?:khoan${END}|từ từ(?:\\s+(?:đã|thôi|nhé))?$|(?:chờ|đợi)\\s+(?:(?:tôi|mình)\\s+)?(?:một\\s+)?(?:đã|chút|tí|xíu)${END}|(?:chờ|đợi)\\s+(?:tôi|mình)$` +
+  `|(?:tạm\\s+)?(?:dừng|ngừng|stop|huỷ|hủy)(?:$|\\s+(?:lại|hết|ngay|luôn|đã|đi|nhé|nha|nhá|ạ)${END})|để sau${END}` +
+  `|đừng(?:$|\\s+(?:có\\s+|vội\\s+)?${RUNS}${END})|(?:không|ko)\\s+${RUNS}\\s+(?:nữa|đâu)${END}` +
+  `|(?:don['’]t|do not)\\s+${RUNS}${END}|(?:wait|hold on)$)`, 'iu');
+// Only "chạy đi", "làm tiếp": with words in between it may be another thing to do first ("khoan, chạy query kiểm tra trước đi").
+const GOES_ON = new RegExp(`${STOP_LEAD}(?:tiếp tục|(?:chạy|làm|bật|triển khai|deploy|run)\\s+(?:đi|luôn|tiếp|nhé))(?:\\s+(?:đi|luôn|nhé|nha))*$`, 'iu');
+const LONG = 600;
+// Bounded before it is split: a pasted log would make the split slow, and its words are not the user's.
+const clausesOf = (text) => text.normalize('NFC').trim().split(CLAUSE).map((c) => c.replace(/[.…~]+$/, '').trim()).filter(Boolean);
+function isStop(text) {
+  const all = String(text || '');
+  if (WORKER_PREAMBLE.test(all) || BRIEF_POINTER.test(all)) return false;
+  const clauses = all.length > LONG ? clausesOf(all.slice(0, LONG)).slice(0, 1) : clausesOf(all);
+  const at = clauses.findLastIndex((c) => CALLS_OFF.test(c));
+  return at >= 0 && !clauses.slice(at + 1).some((c) => GOES_ON.test(c));
+}
+// Whether a message after a stop lets the work go on: an approval, a plain yes, or an order for what the guard holds. A
+// failure told with the verb ("chạy sai rồi") or a wish to see something ("gửi tôi bản nháp") does not.
+const ORDERS_RUN = new RegExp(`${LEAD}(?:giờ\\s+)?(?:tiếp tục|chạy|bật|tắt|trigger|pause|unpause|backfill|restart|deploy|triển khai|push|force push|run)${END}`, 'iu');
+const YES = /^(?:ừ|ừm|uh|được|yes|yep|go ahead|go)(?:\s+(?:rồi|đó|nhé|nha|đi|em|bạn))*$/iu;
+function liftsStop(text) {
+  const t = String(text || '').slice(0, LONG);
+  if (isStop(t) || isQuestion(t) || STOPS.test(t)) return false;
+  return isApproval(t) || clausesOf(t).some((c, k) => ORDERS_RUN.test(c) || (k === 0 && YES.test(c)));
+}
+
 // Question words that only ask at the end of a clause ("không cần" is not a question).
 const TRAILING = /(?:^|\s)(gì|sao|nào|không|ko|chưa|nhỉ|à|hả|hở)$/;
 // A set phrase that ends in one of those words without asking.
@@ -84,13 +117,26 @@ function isQuestion(text) {
     .some((s) => LEADING.test(s) || (TRAILING.test(s) && !NOT_ASKING.test(s)));
 }
 
+// A record of a background task or another agent says so in `origin.kind`; a typed one says `human` or nothing, by host.
+const fromProgram = (origin) => Boolean(origin && origin.kind && origin.kind !== 'human');
+const PROGRAM_TEXT = /^<(task-notification|agent-message|cross-session|command-|local-command|system-reminder)/;
+
+// The text of a message typed while the agent works, or null when the record is not one. An Orca worker's message is
+// stored the same way and is told apart by its header.
+function midTurnText(rec) {
+  const a = rec && rec.type === 'attachment' && !rec.isSidechain && rec.attachment;
+  if (!a || a.type !== 'queued_command' || fromProgram(a.origin)) return null;
+  const text = (Array.isArray(a.prompt) ? a.prompt.map((b) => b?.text || '').join('\n') : String(a.prompt ?? '')).trim();
+  return PROGRAM_TEXT.test(text) || ORCA_MESSAGE.test(text) ? null : text;
+}
+
 // The text of a user prompt record, or null when the record is not one: a prompt is stored as a
 // string or as an array of `text` / `image` blocks (a hook added context, the user pasted an
 // image; the text may then be empty); an array holding a `tool_result` is a tool answer, and the
 // summary written after a compact is not the user's words.
 // `<system-reminder>` parts are dropped.
 function promptText(rec) {
-  if (!rec || rec.type !== 'user' || rec.isMeta || rec.isCompactSummary) return null;
+  if (!rec || rec.type !== 'user' || rec.isMeta || rec.isCompactSummary || fromProgram(rec.origin)) return null;
   const c = rec.message?.content;
   let text;
   if (typeof c === 'string') text = c;
@@ -141,19 +187,17 @@ function userTexts(transcript, maxBytes = Infinity) {
 // Whether the user may have written in the chat after `since` (ISO time), a message still queued or typed while the agent
 // worked included. Only what is known to come from a program is left out (a background task, another agent, Orca): the
 // records of a typed message differ by host and version, so an unknown one counts as the user.
-const PROGRAM_TEXT = /^<(task-notification|agent-message|cross-session|command-|local-command|system-reminder)/;
 function userSpokeSince(transcript, since) {
   for (const line of fs.readFileSync(transcript, 'utf8').split('\n')) {
     let d;
     try { d = JSON.parse(line); } catch { continue; }
     if (!d || d.isMeta || d.isSidechain || d.isCompactSummary || !(String(d.timestamp || '') > since)) continue;
+    if (midTurnText(d) !== null) return true;
     let content;
-    let origin = d.origin;
     if (d.type === 'user') content = d.message?.content;
-    else if (d.type === 'attachment' && d.attachment?.type === 'queued_command') ({ prompt: content, origin } = d.attachment);
     else if (d.type === 'queue-operation' && d.operation === 'enqueue') content = d.content || '';
     else continue;
-    if (origin && origin.kind && origin.kind !== 'human') continue;
+    if (fromProgram(d.origin)) continue;
     if (Array.isArray(content) && content.some((b) => b?.type === 'tool_result')) continue;
     const text = (Array.isArray(content) ? content.map((b) => b?.text || '').join('\n') : String(content ?? '')).trim();
     if (!PROGRAM_TEXT.test(text) && !ORCA_MESSAGE.test(text)) return true;
@@ -175,4 +219,4 @@ function dispatchedWorker(transcript) {
   return Boolean(first && (WORKER_PREAMBLE.test(first) || BRIEF_POINTER.test(first)));
 }
 
-module.exports = { isApproval, isQuestion, promptText, userTexts, userSpokeSince, ORCA_MESSAGE, BRIEF_POINTER, dispatchedWorker };
+module.exports = { isApproval, isQuestion, isStop, liftsStop, promptText, midTurnText, userTexts, userSpokeSince, ORCA_MESSAGE, BRIEF_POINTER, dispatchedWorker };
