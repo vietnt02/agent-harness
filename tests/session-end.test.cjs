@@ -71,6 +71,7 @@ test('session-end stays silent only when the kaizen already ran in the closing t
   const body = user('Base directory for this skill: ntv-kaizen', { isMeta: true });
   const notice = user('<task-notification>\n<task-id>x</task-id>\n</task-notification>');
   const queued = { type: 'attachment', attachment: { type: 'queued_command', prompt: 'làm thêm X', commandMode: 'prompt', origin: { kind: 'human' } } };
+  const typedLocal = (text) => ({ type: 'attachment', attachment: { type: 'queued_command', rowSource: 'local', prompt: [{ type: 'text', text }] } });
   const other = { type: 'user', message: { role: 'user', content: '<command-message>loop</command-message>\n<command-name>/loop</command-name>' } };
   const skill = tool('Skill', { skill: 'ntv-kaizen' });
   const cases = [
@@ -78,6 +79,8 @@ test('session-end stays silent only when the kaizen already ran in the closing t
     ['user types the command', [user('xong'), typed, body], 0],
     ['skill ran in an earlier turn', [user('áp kaizen'), skill, result, body, user('làm tiếp việc khác')], 2],
     ['user writes again after the skill ran', [user('xong'), skill, result, body, queued, tool('Bash', { command: 'true' })], 2],
+    ['user writes while the agent works, as Orca records it', [user('xong'), skill, result, body, typedLocal('làm thêm X'), tool('Bash', { command: 'true' })], 2],
+    ['an Orca worker reports after the skill ran', [user('xong'), skill, result, body, typedLocal('──── From: worker_1 (abc) (worker_done) ────'), tool('Bash', { command: 'true' })], 0],
     ['another skill ran', [user('xong'), tool('Skill', { skill: 'ntv-test' })], 2],
     ['user types another command', [user('xong'), other], 2],
     ['only a subagent ran it', [user('xong'), { ...skill, isSidechain: true }], 2],

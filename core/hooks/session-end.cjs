@@ -12,7 +12,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { isPlanName, readPlan } = require('./lib/plan-file.cjs');
 const { matchesSession } = require('./lib/approved-plan.cjs');
-const { promptText } = require('./lib/user-intent.cjs');
+const { promptText, midTurnText } = require('./lib/user-intent.cjs');
 
 const plansDir = () => path.join(os.homedir(), '.claude', 'plans');
 const markDir = () => path.join(os.homedir(), '.claude', 'state', 'kaizen-reminded');
@@ -61,11 +61,9 @@ function kaizenThisTurn(transcript) {
     try { rec = JSON.parse(line); } catch { continue; }
     if (!rec || rec.isSidechain) continue;
     const content = rec.message?.content;
-    const queued = rec.type === 'attachment' && rec.attachment;
-    if (queued) {
-      // A message typed while the agent was working: new words from the user, so later work is not summed up yet.
-      if (queued.type === 'queued_command' && queued.origin?.kind === 'human') ran = false;
-    } else if (rec.type === 'user' && !rec.isMeta) {
+    // A message typed while the agent was working: new words from the user, so later work is not summed up yet.
+    if (midTurnText(rec) !== null) ran = false;
+    else if (rec.type === 'user' && !rec.isMeta) {
       const command = typeof content === 'string' && content.match(/^\s*(?:<command-message>[^<]*<\/command-message>\s*)?<command-name>\/?([^<]+)<\/command-name>/);
       if (command) ran = command[1] === 'ntv-kaizen';
       else if (promptText(rec) !== null) ran = false;

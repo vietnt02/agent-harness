@@ -52,6 +52,17 @@ function isApproval(text) {
   return ONLY_RUN.test(clauses[0]) || clauses.some((c) => OPENS_APPROVAL.test(c));
 }
 
+// Whether the user calls the work off: a clause opens with "khoan" or "đừng", or is only a stop word ("dừng lại đã"), and
+// no later clause tells the agent to go on ("khoan nói chuyện đó, chạy đi"). "dừng DAG cũ" names a thing to stop: an order.
+const STOP_LEAD = '^(?:(?:ok|oke|okay|ừ|à|ơ|này|thôi|cứ|bạn)\\s+)*';
+const CALLS_OFF = new RegExp(`${STOP_LEAD}(?:(?:khoan|đừng)(?=$|[^\\p{L}])` +
+  '|(?:tạm\\s+)?(?:dừng|ngừng|stop|huỷ|hủy)(?:\\s+(?:lại|đã|ngay|hết|đi|nhé|nha|nhá|ạ))*$)', 'iu');
+function isStop(text) {
+  const clauses = String(text || '').normalize('NFC').trim().split(CLAUSE).map((c) => c.trim()).filter(Boolean);
+  const at = clauses.findLastIndex((c) => CALLS_OFF.test(c));
+  return at >= 0 && !clauses.slice(at + 1).some((c) => OPENS_APPROVAL.test(c) || ONLY_RUN.test(c));
+}
+
 // Question words that only ask at the end of a clause ("không cần" is not a question).
 const TRAILING = /(?:^|\s)(gì|sao|nào|không|ko|chưa|nhỉ|à|hả|hở)$/;
 // A set phrase that ends in one of those words without asking.
@@ -84,13 +95,26 @@ function isQuestion(text) {
     .some((s) => LEADING.test(s) || (TRAILING.test(s) && !NOT_ASKING.test(s)));
 }
 
+// A record of a background task or another agent says so in `origin.kind`; a typed one says `human` or nothing, by host.
+const fromProgram = (origin) => Boolean(origin && origin.kind && origin.kind !== 'human');
+const PROGRAM_TEXT = /^<(task-notification|agent-message|cross-session|command-|local-command|system-reminder)/;
+
+// The text of a message typed while the agent works, or null when the record is not one. An Orca worker's message is
+// stored the same way and is told apart by its header.
+function midTurnText(rec) {
+  const a = rec && rec.type === 'attachment' && !rec.isSidechain && rec.attachment;
+  if (!a || a.type !== 'queued_command' || fromProgram(a.origin)) return null;
+  const text = (Array.isArray(a.prompt) ? a.prompt.map((b) => b?.text || '').join('\n') : String(a.prompt ?? '')).trim();
+  return PROGRAM_TEXT.test(text) || ORCA_MESSAGE.test(text) ? null : text;
+}
+
 // The text of a user prompt record, or null when the record is not one: a prompt is stored as a
 // string or as an array of `text` / `image` blocks (a hook added context, the user pasted an
 // image; the text may then be empty); an array holding a `tool_result` is a tool answer, and the
 // summary written after a compact is not the user's words.
 // `<system-reminder>` parts are dropped.
 function promptText(rec) {
-  if (!rec || rec.type !== 'user' || rec.isMeta || rec.isCompactSummary) return null;
+  if (!rec || rec.type !== 'user' || rec.isMeta || rec.isCompactSummary || fromProgram(rec.origin)) return null;
   const c = rec.message?.content;
   let text;
   if (typeof c === 'string') text = c;
@@ -141,19 +165,17 @@ function userTexts(transcript, maxBytes = Infinity) {
 // Whether the user may have written in the chat after `since` (ISO time), a message still queued or typed while the agent
 // worked included. Only what is known to come from a program is left out (a background task, another agent, Orca): the
 // records of a typed message differ by host and version, so an unknown one counts as the user.
-const PROGRAM_TEXT = /^<(task-notification|agent-message|cross-session|command-|local-command|system-reminder)/;
 function userSpokeSince(transcript, since) {
   for (const line of fs.readFileSync(transcript, 'utf8').split('\n')) {
     let d;
     try { d = JSON.parse(line); } catch { continue; }
     if (!d || d.isMeta || d.isSidechain || d.isCompactSummary || !(String(d.timestamp || '') > since)) continue;
+    if (midTurnText(d) !== null) return true;
     let content;
-    let origin = d.origin;
     if (d.type === 'user') content = d.message?.content;
-    else if (d.type === 'attachment' && d.attachment?.type === 'queued_command') ({ prompt: content, origin } = d.attachment);
     else if (d.type === 'queue-operation' && d.operation === 'enqueue') content = d.content || '';
     else continue;
-    if (origin && origin.kind && origin.kind !== 'human') continue;
+    if (fromProgram(d.origin)) continue;
     if (Array.isArray(content) && content.some((b) => b?.type === 'tool_result')) continue;
     const text = (Array.isArray(content) ? content.map((b) => b?.text || '').join('\n') : String(content ?? '')).trim();
     if (!PROGRAM_TEXT.test(text) && !ORCA_MESSAGE.test(text)) return true;
@@ -175,4 +197,4 @@ function dispatchedWorker(transcript) {
   return Boolean(first && (WORKER_PREAMBLE.test(first) || BRIEF_POINTER.test(first)));
 }
 
-module.exports = { isApproval, isQuestion, promptText, userTexts, userSpokeSince, ORCA_MESSAGE, BRIEF_POINTER, dispatchedWorker };
+module.exports = { isApproval, isQuestion, isStop, promptText, midTurnText, userTexts, userSpokeSince, ORCA_MESSAGE, BRIEF_POINTER, dispatchedWorker };

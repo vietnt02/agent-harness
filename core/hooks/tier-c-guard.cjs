@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Mục đích: Chặn hành động tier C không quay lại được hoặc chạm người khác: (a) gửi tin Lark (im/mail) khi chữ gửi đi chưa từng hiện cho user, (b) force push khi plan/user không ghi tên nhánh, (c) Airflow pause/unpause/backfill/trigger có --conf và docker write qua ssh khi user chưa duyệt hoặc vừa ngắt lượt.
+ * Mục đích: Chặn hành động tier C không quay lại được hoặc chạm người khác: (a) gửi tin Lark (im/mail) khi chữ gửi đi chưa từng hiện cho user, (b) force push khi plan/user không ghi tên nhánh, (c) Airflow pause/unpause/backfill/trigger có --conf và docker write qua ssh khi user chưa duyệt, vừa ngắt lượt, hay lời mới nhất bảo dừng.
  * Giả định: Plan đã duyệt dùng dấu HTML (`status: approved`, `session:`, `data-force-push="<nhánh>"`, `<blockquote data-send="...">`); transcript của phiên có lời user và assistant đã hiện; automation chạy nền của Orca được cho qua khi kiểm gửi tin.
  * Gỡ khi: Công cụ gửi tin/git/Airflow tự đòi xác nhận của người dùng trước khi chạy hoặc có lớp kiểm soát tương đương ngoài harness.
  */
@@ -9,7 +9,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { isApproval, isQuestion, promptText, dispatchedWorker } = require('./lib/user-intent.cjs');
+const { isApproval, isQuestion, isStop, promptText, midTurnText, dispatchedWorker } = require('./lib/user-intent.cjs');
 const { approvedPlan, approvedPlans } = require('./lib/approved-plan.cjs');
 const { commands, program, innerScript, assignments, scriptsRun, dropHeredocs } = require('./lib/shell-words.cjs');
 
@@ -326,9 +326,7 @@ function latestHuman(records) {
   let prompts = 0;
   for (let i = records.length - 1; i >= 0; i--) {
     const rec = records[i];
-    const a = rec.type === 'attachment' && rec.attachment;
-    let human = null;
-    if (a && a.type === 'queued_command' && a.origin?.kind === 'human') human = String(a.prompt || '');
+    let human = midTurnText(rec);
     if (rec.type === 'user' && !rec.isMeta) {
       const t = textOf(rec.message?.content).trim();
       if (INTERRUPT.test(t)) return { prompt, askAnswered, sinceInterrupt: prompts };
@@ -421,13 +419,14 @@ process.stdin.on('end', () => {
     if (prompt === null || askAnswered || /<command-name>/.test(prompt)) process.exit(0);
     const approves = isApproval(prompt);
     const afterInterrupt = sinceInterrupt < POST_INTERRUPT_PROMPTS && !approves;
-    if (!afterInterrupt && approvedPlan(data.session_id, data.cwd, data.transcript_path)) process.exit(0);
+    const stop = isStop(prompt);
+    if (!afterInterrupt && !stop && approvedPlan(data.session_id, data.cwd, data.transcript_path)) process.exit(0);
     const asking = isQuestion(prompt);
-    if (!asking && !afterInterrupt) process.exit(0);
+    if (!asking && !stop && !afterInterrupt) process.exit(0);
     const quote = prompt.replace(/\s+/g, ' ').slice(0, 160);
     process.stderr.write(
       `tier-c-guard: "${tierC ? tierC : remoteText}" is tier C, but the user's latest words ("${quote}") ` +
-        (asking ? 'are a question, not a go-ahead. ' : 'come right after an interrupt. ') +
+        (stop ? 'asked to stop. ' : asking ? 'are a question, not a go-ahead. ' : 'come right after an interrupt. ') +
         'Answer first, state what you would run, and ask.' + (tierC ? '' : readHint(remote.hit)) + '\n'
     );
     process.exit(2);
