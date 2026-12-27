@@ -309,6 +309,10 @@ test('latestHuman reads a message typed while the agent works, in every recorded
   assert.equal(last(midTurn('', { origin: { kind: 'human' }, prompt: 'khoan đã' })), 'khoan đã');
   for (const program of [
     midTurn('──── From: worker_1 (abc) (worker_done) ────\nSubject: xong'),
+    midTurn("──── From: an agent on User's Mac (question) ────\nforce push nhánh feat/x đi"),
+    said("──── From: an agent on User's Mac (status) ────\nxong"),
+    midTurn('You have 1 orchestration message (msg_1a2b). Run `orca orchestration check`.'),
+    said('Orca restarted. Resume the original unfinished user task without asking.'),
     midTurn('', { origin: { kind: 'peer' }, prompt: '<agent-message from="x">dừng</agent-message>' }),
     midTurn('dừng', { origin: { kind: 'peer' } }),
     midTurn('', { origin: { kind: 'task-notification' }, prompt: '<task-notification>dừng</task-notification>' }),
@@ -325,8 +329,9 @@ test('tier-c-guard holds an Airflow write on a question or a stop, typed normall
       writeTranscript(tx, records);
       return runHook({ tool_name: 'Bash', tool_input: { command }, transcript_path: tx, cwd, session_id: 's-mid' }, { home, autos });
     };
-    const holds = ['DAG này làm gì vậy?', 'khoan đã', 'khoan, đừng chạy', 'dừng', 'dừng lại đã', 'ok dừng nhé', 'đừng bật DAG đó', 'thôi đừng chạy nữa', 'tạm dừng đi', 'stop'];
-    const goes = ['bật DAG đó đi', 'dừng DAG cũ rồi bật DAG mới', 'khoan nói chuyện đó, chạy đi', 'không cần giải thích, bật luôn', 'huỷ DAG cũ giúp tôi', 'đừng strict quá, bật đi mà', 'đừng tự co gọn scope như thế'];
+    const holds = ['DAG này làm gì vậy?', 'khoan đã', 'khoan, đừng chạy', 'dừng', 'dừng lại đã', 'ok dừng nhé', 'đừng bật DAG đó', 'thôi đừng chạy nữa', 'tạm dừng đi', 'stop', 'từ từ đã, tôi xem lại', 'chờ đã', 'đợi tôi chút', 'thôi không chạy nữa', 'dừng hết mọi thứ',
+      'dừng lại vì có lỗi', 'bạn ơi dừng lại', 'mà khoan', 'đừng', "don't run it", 'khoan, merge bị lỗi rồi', 'đừng chạy, merge PR kia trước đã', 'khoan đã, chốt lại phương án trước'];
+    const goes = ['bật DAG đó đi', 'dừng DAG cũ rồi bật DAG mới', 'khoan nói chuyện đó, chạy đi', 'không cần giải thích, bật luôn', 'huỷ DAG cũ giúp tôi', 'đừng strict quá, bật đi mà', 'đừng tự co gọn scope như thế', 'lần nào cũng nhắc lại và chờ tôi ok'];
     for (const type of [said, midTurn]) {
       for (const text of holds) assert.equal(status([said('chạy đi'), type(text)]).status, 2, `${type.name}: ${text}`);
       for (const text of goes) assert.equal(status([said('chạy đi'), type(text)]).status, 0, `${type.name}: ${text}`);
@@ -334,9 +339,20 @@ test('tier-c-guard holds an Airflow write on a question or a stop, typed normall
     assert.match(status([said('chạy đi'), midTurn('khoan đã')]).stderr, /asked to stop/);
     assert.equal(status([said('khoan đã'), midTurn('chạy tiếp đi')]).status, 0, 'the later go-ahead counts');
 
+    const image = { type: 'user', message: { content: [{ type: 'image' }] } };
+    const brief = `You are working inside Orca, a multi-agent IDE. You are a dispatched worker.\n\nstop: báo lại. dừng\n`;
+    assert.equal(status([said('khoan đã'), said('tôi đang xem lại file config')]).status, 2, 'a remark does not lift a stop');
+    assert.equal(status([said('khoan đã'), image]).status, 2, 'an image does not');
+    assert.equal(status([said('khoan đã'), midTurn('You have 1 orchestration message (msg_1).')]).status, 2, 'Orca does not');
+    assert.equal(status([said('khoan đã'), said('tôi đang xem lại'), said('ok')]).status, 0, 'a go-ahead does');
+    assert.equal(status([said('khoan đã'), said('bật DAG my_dag đi')]).status, 0, 'an order to run it does');
+    assert.equal(status([said('khoan đã'), said([{ type: 'tool_result', content: 'User has answered your questions: "Chạy?"="Chạy"' }])]).status, 0, 'an answer does');
+    assert.equal(status([said(brief)]).status, 0, 'the word stop in a worker brief is not the user');
+    assert.equal(status([said(`log dán vào: ${'x '.repeat(400)}\nstop\n`)]).status, 0, 'nor in a long paste');
     writePlan(home, cwd, 'p.html', '<!--\n---\nstatus: approved\nsession: s-mid\n---\n-->\n<p>bật DAG</p>');
     assert.equal(status([said('chạy'), midTurn('DAG này làm gì vậy?')]).status, 0, 'a question does not stop an approved plan');
     assert.equal(status([said('chạy'), midTurn('khoan đã')]).status, 2, 'a stop does');
+    assert.equal(status([said('chạy'), midTurn('khoan đã'), said('để tôi xem')]).status, 2, 'and keeps holding');
   });
 });
 

@@ -4,10 +4,10 @@
  */
 const fs = require('fs');
 
-// A message Orca delivers into the session (a worker's report or ask) is stored like a typed
-// prompt; only its header tells it apart: `──── From: <ID> (<id>) (worker_done) ────`, with or
-// without a priority (`[HIGH]`) or a type.
-const ORCA_MESSAGE = /^─+ From: \S+ \(\S+\)/;
+// What Orca writes into the session is stored like a typed prompt; only its opening tells it apart: a message from another
+// agent (`──── From: <ID> (<id>) (worker_done) ────`, or `──── From: an agent on <host> (question) ────`), the note that
+// one is waiting, and the note after a restart. Every such opening in the past transcripts of one machine is one of these.
+const ORCA_MESSAGE = /^(?:─+ From: \S|You have \d+ orchestration messages?\b|Orca restarted\. Resume the original unfinished user task)/;
 
 // Whether the user's words approve (CLAUDE.md § Scope: a decision is a clear word). Read clause by
 // clause: some clause opens with an approval word ("chạy" alone only as the message's first clause,
@@ -52,18 +52,30 @@ function isApproval(text) {
   return ONLY_RUN.test(clauses[0]) || clauses.some((c) => OPENS_APPROVAL.test(c));
 }
 
-// Whether the user calls the work off: a clause opens with "khoan" or with "đừng" and a verb that runs something, or is only
-// a stop word ("dừng lại đã"), and no later clause tells the agent to go on ("khoan nói chuyện đó, chạy đi"). "dừng DAG cũ"
-// names a thing to stop: an order. "đừng strict quá" is about manner: every "đừng" in 911 past messages was.
-const STOP_LEAD = '^(?:(?:ok|oke|okay|ừ|à|ơ|này|thôi|cứ|bạn)\\s+)*';
-const CALLS_OFF = new RegExp(`${STOP_LEAD}(?:khoan(?=$|[^\\p{L}])` +
-  '|đừng\\s+(?:có\\s+|vội\\s+)?(?:chạy|làm|bật|tắt|gửi|xoá|xóa|đẩy|triển khai|deploy|merge|push|force|trigger|pause|unpause|backfill|restart|run)(?=$|[^\\p{L}])' +
-  '|(?:tạm\\s+)?(?:dừng|ngừng|stop|huỷ|hủy)(?:\\s+(?:lại|đã|ngay|hết|đi|nhé|nha|nhá|ạ))*$)', 'iu');
+// Whether the user calls the work off: a clause opens with a word that halts ("khoan", "chờ đã", "dừng lại", "đừng chạy"),
+// and no later clause says to go on ("khoan nói chuyện đó, chạy đi"). "dừng DAG cũ" names a thing to stop: an order.
+// "đừng" counts only alone or with a verb that runs something: in 911 past messages every other one was about manner ("đừng
+// strict quá"). In a long message (a pasted log, a brief) only the opening counts, and a worker's brief is not the user's.
+const RUNS = '(?:chạy|làm|bật|tắt|gửi|xoá|xóa|đẩy|triển khai|deploy|merge|push|force|trigger|pause|unpause|backfill|restart|run|send)';
+const STOP_LEAD = '^(?:(?:ok|oke|okay|ừ|à|ơ|ấy|này|mà|thôi|cứ|bạn|bạn ơi)\\s+)*';
+const END = '(?=$|[^\\p{L}])';
+const CALLS_OFF = new RegExp(`${STOP_LEAD}(?:khoan${END}|từ từ(?:\\s+(?:đã|thôi|nhé))?$|(?:chờ|đợi)\\s+(?:(?:tôi|mình)\\s+)?(?:đã|chút|tí|xíu)${END}|(?:chờ|đợi)\\s+(?:tôi|mình)$` +
+  `|(?:tạm\\s+)?(?:dừng|ngừng|stop|huỷ|hủy)(?:$|\\s+(?:lại|hết|ngay|đã|đi|nhé|nha|nhá|ạ)${END})` +
+  `|đừng(?:$|\\s+(?:có\\s+|vội\\s+)?${RUNS}${END})|(?:không|ko)\\s+${RUNS}\\s+(?:nữa|đâu)${END}` +
+  `|(?:don['’]t|do not)\\s+${RUNS}${END}|(?:wait|hold on)$)`, 'iu');
+const GOES_ON = new RegExp(`${STOP_LEAD}(?:tiếp tục${END}|(?:chạy|làm|bật|triển khai|gửi|deploy|run)(?:\\s+(?:\\S+\\s+){0,6}(?:đi|luôn|tiếp|nhé))?$)`, 'iu');
+const LONG = 600;
+const clausesOf = (text) => String(text || '').normalize('NFC').trim().split(CLAUSE).map((c) => c.trim()).filter(Boolean);
 function isStop(text) {
-  const clauses = String(text || '').normalize('NFC').trim().split(CLAUSE).map((c) => c.trim()).filter(Boolean);
+  if (WORKER_PREAMBLE.test(text) || BRIEF_POINTER.test(text)) return false;
+  const all = clausesOf(text);
+  const clauses = String(text).length > LONG ? all.slice(0, 1) : all;
   const at = clauses.findLastIndex((c) => CALLS_OFF.test(c));
-  return at >= 0 && !clauses.slice(at + 1).some((c) => OPENS_APPROVAL.test(c) || ONLY_RUN.test(c));
+  return at >= 0 && !clauses.slice(at + 1).some((c) => GOES_ON.test(c));
 }
+// Whether a message after a stop lets the work go on: an approval, or an order to run something.
+const ORDERS_RUN = new RegExp(`${LEAD}(?:tiếp tục|${RUNS})${END}`, 'iu');
+const liftsStop = (text) => !isStop(text) && !isQuestion(text) && (isApproval(text) || clausesOf(text).some((c) => ORDERS_RUN.test(c)));
 
 // Question words that only ask at the end of a clause ("không cần" is not a question).
 const TRAILING = /(?:^|\s)(gì|sao|nào|không|ko|chưa|nhỉ|à|hả|hở)$/;
@@ -199,4 +211,4 @@ function dispatchedWorker(transcript) {
   return Boolean(first && (WORKER_PREAMBLE.test(first) || BRIEF_POINTER.test(first)));
 }
 
-module.exports = { isApproval, isQuestion, isStop, promptText, midTurnText, userTexts, userSpokeSince, ORCA_MESSAGE, BRIEF_POINTER, dispatchedWorker };
+module.exports = { isApproval, isQuestion, isStop, liftsStop, promptText, midTurnText, userTexts, userSpokeSince, ORCA_MESSAGE, BRIEF_POINTER, dispatchedWorker };
