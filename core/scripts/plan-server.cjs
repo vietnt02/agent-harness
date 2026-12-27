@@ -31,6 +31,7 @@ const MAX_BODY = 20000;
 const WAITING_MS = 5000;
 const RUN_MS = 60 * 60 * 1000;
 const STALE = 'Plan đã đổi, hay đã quá một giờ, sau khi bạn bấm Chạy: xem lại rồi bấm lần nữa';
+const TAKEN_BACK = 'Bạn nhắn thêm nên lần bấm Chạy trước đã huỷ: khi ổn thì bấm Chạy lần nữa';
 
 const plain = (ip) => String(ip || '').replace(/^::ffff:/, '');
 const isLoopback = (ip) => ip === '::1' || /^127\./.test(ip);
@@ -42,7 +43,7 @@ function stateOf(plan) {
   const dir = path.join(os.tmpdir(), `plan-server-${os.userInfo().username}`);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const f = (ext) => path.join(dir, `${id}.${ext}`);
-  return { real, meta: f('json'), inbox: f('inbox'), waiting: f('waiting'), run: f('run'), notice: f('notice') };
+  return { real, meta: f('json'), inbox: f('inbox'), waiting: f('waiting'), run: f('run'), notice: f('notice'), withdrawn: f('withdrawn') };
 }
 // The bytes the user reads name the version, so an approval is always for the text on their screen.
 const versionOf = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex').slice(0, 24);
@@ -55,9 +56,20 @@ function peekRun(st) {
   let run;
   try { run = JSON.parse(read(st.run)); } catch { return null; }
   if (run.version === versionOf(fs.readFileSync(st.real)) && Date.now() - Date.parse(run.at) < RUN_MS) return run;
-  drop(st.run);
-  fs.writeFileSync(st.notice, STALE);
+  withdraw(st, STALE);
   return null;
+}
+// The page tells the user; the hook tells the agent, once (`takeWithdrawn`).
+function withdraw(st, why) {
+  drop(st.run);
+  fs.writeFileSync(st.notice, why);
+  fs.writeFileSync(st.withdrawn, '');
+}
+function takeWithdrawn(plan) {
+  const { withdrawn } = stateOf(plan);
+  const was = fs.existsSync(withdrawn);
+  drop(withdrawn);
+  return was;
 }
 function takeRun(plan, stillWanted = () => true) {
   const st = stateOf(plan);
@@ -81,9 +93,12 @@ function fileFor(real, rel) {
   } catch { return null; }
 }
 
-function handler({ real, inbox, waiting, run, notice }, key, allow, origin) {
+function handler(st, key, allow, origin) {
+  const { real, inbox, waiting, run, notice, withdrawn } = st;
   const mayAnswer = (req) => { const ip = plain(req.socket.remoteAddress); return allow.has(ip) || (allow.has('127.0.0.1') && isLoopback(ip)); };
-  return (req, res) => {
+  // A plan moved or deleted while its page is open is a 404, not the end of the server.
+  const safely = (res, f) => { try { return f(); } catch { if (!res.headersSent) res.writeHead(404); return res.end(); } };
+  return (req, res) => safely(res, () => {
     const end = (code, body, type) => {
       res.writeHead(code, { 'cache-control': 'no-store', 'referrer-policy': 'same-origin', ...(type ? { 'content-type': type } : {}) });
       res.end(req.method === 'HEAD' ? undefined : body);
@@ -104,7 +119,7 @@ function handler({ real, inbox, waiting, run, notice }, key, allow, origin) {
       let raw = '';
       req.setEncoding('utf8');
       req.on('data', (c) => { raw += c; if (raw.length > MAX_BODY) req.destroy(); });
-      req.on('end', () => {
+      req.on('end', () => safely(res, () => {
         let m;
         try { m = JSON.parse(raw); } catch { return json(400, { error: 'Tin gửi hỏng' }); }
         if (!m || typeof m !== 'object') return json(400, { error: 'Tin gửi hỏng' });
@@ -114,16 +129,17 @@ function handler({ real, inbox, waiting, run, notice }, key, allow, origin) {
         const now = fs.readFileSync(real);
         if (m.version !== versionOf(now)) return json(409, { error: 'Chưa gửi: plan vừa đổi, đọc lại rồi bấm gửi lần nữa' });
         // The last word counts: a later message without Run takes an earlier click back.
-        drop(run);
         drop(notice);
+        drop(withdrawn);
+        if (m.run !== true && fs.existsSync(run)) withdraw(st, TAKEN_BACK);
         const said = { text, run: m.run === true, from: plain(req.socket.remoteAddress), at: new Date().toISOString() };
         if (said.run) {
           if (readPlan(now.toString('utf8')).front.status !== 'draft') return json(409, { error: 'Plan này đã được duyệt rồi' });
           fs.writeFileSync(run, JSON.stringify({ version: m.version, from: said.from, at: said.at }), { mode: 0o600 });
         }
         fs.appendFileSync(inbox, `${JSON.stringify(said)}\n`, { mode: 0o600 });
-        json(200, { ok: true });
-      });
+        return json(200, { ok: true });
+      }));
       return undefined;
     }
     if (!['GET', 'HEAD'].includes(req.method)) return end(404);
@@ -137,7 +153,7 @@ function handler({ real, inbox, waiting, run, notice }, key, allow, origin) {
       body = Buffer.concat([body, Buffer.from(`\n<meta name="plan-version" content="${versionOf(body)}">\n`)]);
     }
     return end(200, body, type);
-  };
+  });
 }
 
 function serve(plan, host, allow) {
@@ -189,6 +205,7 @@ function wait(plan) {
     for (const m of got) console.log(`${m.run ? 'BẬT CÔNG TẮC CHẠY' : 'TRẢ LỜI'} (từ ${m.from}, ${m.at}):\n${m.text || '(không ghi gì thêm)'}`);
     if (!got.some((m) => m.run)) process.exit(0);
     if (!got[got.length - 1].run) console.log('\nTin sau cùng không bật Chạy: chưa được duyệt.');
+    else if (!fs.existsSync(st.run) && !read(st.notice)) console.log('\nCú bấm Chạy này đã được nhận trước đó.');
     else if (!peekRun(st)) console.log('\nPlan đã đổi sau cú bấm Chạy: chưa được duyệt. Trang đã báo user bấm lại; chạy lại `wait`, không hỏi trong chat.');
     else console.log(`\nTrước khi sửa plan, gọi AskUserQuestion một câu "Chạy plan ${path.basename(st.real)}?" (Chạy / Chưa): hook điền lựa chọn user đã bấm trên trang.`);
     process.exit(0);
@@ -197,7 +214,7 @@ function wait(plan) {
   setInterval(tick, 500);
 }
 
-module.exports = { fileFor, stateOf, takeRun };
+module.exports = { fileFor, stateOf, takeRun, takeWithdrawn };
 
 if (require.main === module) {
   const [cmd, plan, ...rest] = process.argv.slice(2);

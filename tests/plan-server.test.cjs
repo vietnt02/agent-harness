@@ -65,6 +65,7 @@ async function withPlan(fn, { args = [], status = 'draft' } = {}) {
     const ask = (question, session = SESSION, transcript = undefined) => {
       const input = { questions: [{ question, header: 'Plan', options: [{ label: 'Chạy' }, { label: 'Chưa' }], multiSelect: false }] };
       const r = spawnSync(process.execPath, [HOOK], { env, cwd, encoding: 'utf8', input: JSON.stringify({ tool_name: 'AskUserQuestion', tool_input: input, session_id: session, cwd, transcript_path: transcript }) });
+      if (r.status === 2) return r.stderr;
       assert.equal(r.status, 0);
       return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput : null;
     };
@@ -135,13 +136,15 @@ test('a Run click no longer approves once the plan changed, a later message, a c
   await send({ run: true });
   fs.appendFileSync(plan, '<p>thêm một bước</p>');
   assert.match(await ended(run('wait', plan)), /chưa được duyệt/);
-  assert.equal(ask(Q), null, 'the plan changed after the click');
+  assert.match(ask(Q), /không còn tính/, 'the plan changed after the click: the agent goes back to the page');
+  assert.equal(ask(Q), null, 'said once: asked again, the question reaches the user');
   assert.match(JSON.parse((await call(`${base}/state`)).text).notice, /bấm lần nữa/);
 
   await send({ run: true });
   await send({ text: 'khoan, đừng chạy' });
   assert.match(await ended(run('wait', plan)), /Tin sau cùng không bật Chạy/);
-  assert.equal(ask(Q), null, 'a later message takes the click back');
+  assert.match(JSON.parse((await call(`${base}/state`)).text).notice, /đã huỷ/);
+  assert.match(ask(Q), /không còn tính/, 'a later message takes the click back');
 
   const chat = path.join(root, 'chat.jsonl');
   const line = (o) => fs.writeFileSync(chat, `${JSON.stringify({ timestamp: new Date(Date.now() + 1000).toISOString(), ...o })}\n`);
@@ -149,8 +152,22 @@ test('a Run click no longer approves once the plan changed, a later message, a c
   line({ type: 'user', message: { content: 'khoan đã' } });
   assert.equal(ask(Q, SESSION, chat), null, 'the user wrote in chat after the click');
   await send({ run: true });
-  line({ type: 'attachment', attachment: { type: 'queued_command', origin: { kind: 'human' }, prompt: 'khoan đã' } });
+  const queued = (o) => line({ type: 'attachment', attachment: { type: 'queued_command', ...o } });
+  queued({ rowSource: 'local', prompt: [{ type: 'text', text: 'khoan đã, đừng chạy' }] });
   assert.equal(ask(Q, SESSION, chat), null, 'typed while the agent worked');
+  await send({ run: true });
+  line({ type: 'queue-operation', operation: 'enqueue' });
+  assert.equal(ask(Q, SESSION, chat), null, 'queued, not delivered yet');
+  for (const program of [
+    () => queued({ rowSource: 'local', prompt: [{ type: 'text', text: '──── From: worker_1 (abc) (worker_done) ────' }] }),
+    () => queued({ origin: { kind: 'peer' }, prompt: '<agent-message from="x">done' }),
+    () => line({ type: 'queue-operation', operation: 'enqueue', content: '<task-notification>done' }),
+    () => line({ type: 'user', message: { content: [{ type: 'tool_result', content: 'x' }] } }),
+  ]) {
+    await send({ run: true });
+    program();
+    assert.equal(ask(Q, SESSION, chat).updatedInput.answers[Q], 'Chạy', String(program));
+  }
   await send({ run: true });
   line({ type: 'user', origin: { kind: 'task-notification' }, message: { content: '<task-notification>done</task-notification>' } });
   assert.equal(ask(Q, SESSION, chat).updatedInput.answers[Q], 'Chạy', 'a notification is not the user');
@@ -159,7 +176,7 @@ test('a Run click no longer approves once the plan changed, a later message, a c
   const mark = runMark(tmp);
   const old = JSON.parse(fs.readFileSync(mark, 'utf8'));
   fs.writeFileSync(mark, JSON.stringify({ ...old, at: new Date(Date.now() - 61 * 60 * 1000).toISOString() }));
-  assert.equal(ask(Q), null, 'an hour old');
+  assert.match(ask(Q), /không còn tính/, 'an hour old');
 }));
 
 test('the page carries the version of the text it shows, so an edit before its first poll is not approved', () => withPlan(async ({ plan, url, send }) => {
@@ -173,6 +190,10 @@ test('a broken body is refused and the server stays up; the newest wait takes th
   const bad = await call(`${base}/send`, { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: 'null' });
   assert.equal(bad.status, 400);
   assert.equal((await call(url)).status, 200);
+  fs.renameSync(plan, `${plan}.bak`);
+  assert.equal((await call(`${base}/state`)).status, 404);
+  fs.renameSync(`${plan}.bak`, plan);
+  assert.equal((await call(url)).status, 200, 'the server outlives a plan moved away');
   const older = ended(run('wait', plan));
   await new Promise((r) => setTimeout(r, 700));
   const newer = ended(run('wait', plan));

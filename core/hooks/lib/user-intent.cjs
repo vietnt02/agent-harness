@@ -107,9 +107,8 @@ function promptText(rec) {
 }
 
 // The texts of the transcript's user prompts (not tool results, meta lines, notifications or Orca
-// messages), in order, NFC with LF line ends. `maxBytes` reads only the head of the file; `since` (ISO time) keeps the
-// later ones only.
-function userTexts(transcript, maxBytes = Infinity, since = '') {
+// messages), in order, NFC with LF line ends. `maxBytes` reads only the head of the file.
+function userTexts(transcript, maxBytes = Infinity) {
   let raw = '';
   try {
     if (maxBytes === Infinity) raw = fs.readFileSync(transcript, 'utf8');
@@ -126,10 +125,6 @@ function userTexts(transcript, maxBytes = Infinity, since = '') {
   for (const line of raw.split('\n')) {
     let d;
     try { d = JSON.parse(line); } catch { continue; }
-    if (since && !(String(d.timestamp || '') > since)) continue;
-    // Typed while the agent was working.
-    const queued = d.type === 'attachment' && d.attachment;
-    if (since && queued && queued.type === 'queued_command' && queued.origin?.kind === 'human') { out.push(String(queued.prompt || '')); continue; }
     if (d.type !== 'user' || d.isMeta || !d.message || d.isCompactSummary) continue;
     // A task notification or a message from another session carries `origin.kind` other than `human`.
     if (d.origin && typeof d.origin === 'object' && d.origin.kind && d.origin.kind !== 'human') continue;
@@ -141,6 +136,29 @@ function userTexts(transcript, maxBytes = Infinity, since = '') {
     out.push(t.normalize('NFC').replace(/\r\n?/g, '\n'));
   }
   return out;
+}
+
+// Whether the user may have written in the chat after `since` (ISO time), a message still queued or typed while the agent
+// worked included. Only what is known to come from a program is left out (a background task, another agent, Orca): the
+// records of a typed message differ by host and version, so an unknown one counts as the user.
+const PROGRAM_TEXT = /^<(task-notification|agent-message|cross-session|command-|local-command|system-reminder)/;
+function userSpokeSince(transcript, since) {
+  for (const line of fs.readFileSync(transcript, 'utf8').split('\n')) {
+    let d;
+    try { d = JSON.parse(line); } catch { continue; }
+    if (!d || d.isMeta || d.isSidechain || d.isCompactSummary || !(String(d.timestamp || '') > since)) continue;
+    let content;
+    let origin = d.origin;
+    if (d.type === 'user') content = d.message?.content;
+    else if (d.type === 'attachment' && d.attachment?.type === 'queued_command') ({ prompt: content, origin } = d.attachment);
+    else if (d.type === 'queue-operation' && d.operation === 'enqueue') content = d.content || '';
+    else continue;
+    if (origin && origin.kind && origin.kind !== 'human') continue;
+    if (Array.isArray(content) && content.some((b) => b?.type === 'tool_result')) continue;
+    const text = (Array.isArray(content) ? content.map((b) => b?.text || '').join('\n') : String(content ?? '')).trim();
+    if (!PROGRAM_TEXT.test(text) && !ORCA_MESSAGE.test(text)) return true;
+  }
+  return false;
 }
 
 // True when the session is an Orca dispatched worker: Orca opens a worker's conversation with this
@@ -157,4 +175,4 @@ function dispatchedWorker(transcript) {
   return Boolean(first && (WORKER_PREAMBLE.test(first) || BRIEF_POINTER.test(first)));
 }
 
-module.exports = { isApproval, isQuestion, promptText, userTexts, ORCA_MESSAGE, BRIEF_POINTER, dispatchedWorker };
+module.exports = { isApproval, isQuestion, promptText, userTexts, userSpokeSince, ORCA_MESSAGE, BRIEF_POINTER, dispatchedWorker };

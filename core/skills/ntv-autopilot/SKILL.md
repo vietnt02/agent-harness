@@ -58,7 +58,7 @@ quay lại được. **Gỡ khi:** nền tảng có cơ chế duyệt và chạy
   "chạy", hay công tắc Chạy trên trang.
 - `wait` in `BẬT CÔNG TẮC CHẠY`: trước khi sửa plan, gọi `AskUserQuestion` đúng một câu `Chạy plan <tên file>?`, hai lựa
   chọn `Chạy` và `Chưa`. Hook `plan-run-answer` điền lựa chọn user đã bấm; câu trả lời đó mới là lời duyệt, tin nền thì
-  chưa. Câu hỏi vẫn hiện ra thì chờ user. Được `Chạy`: ghi các câu trả lời đi kèm, duyệt với
+  chưa. Hook từ chối thì làm theo câu nó dặn; câu hỏi vẫn hiện ra thì chờ user. Được `Chạy`: ghi các câu trả lời đi kèm, duyệt với
   `approved: "Chạy (công tắc trên trang)" <giờ>`, chạy luôn.
 - Duyệt: lời chốt của user sau khi trang đã trình → `status: approved` và dòng `approved:`. Lời duyệt kèm
   một việc cụ thể ("thêm X rồi chạy"): ghi X vào plan rồi chạy, không trình lại; X không quay lại được

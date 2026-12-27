@@ -8,8 +8,8 @@
  */
 const path = require('path');
 const { sessionPlans } = require('./lib/approved-plan.cjs');
-const { userTexts } = require('./lib/user-intent.cjs');
-const { takeRun } = require('../scripts/plan-server.cjs');
+const { userSpokeSince } = require('./lib/user-intent.cjs');
+const { takeRun, takeWithdrawn } = require('../scripts/plan-server.cjs');
 
 const ASKS = /^Chạy plan ([^\s/\\]+\.html)\?$/;
 const RUN = 'Chạy';
@@ -24,8 +24,15 @@ process.stdin.on('end', () => {
     if (!name || !(q.options || []).some((o) => o.label === RUN)) process.exit(0);
     const plan = sessionPlans(session, cwd, transcript, 'draft').find((p) => path.basename(p.file) === name);
     // Anything the user typed in chat after the click may take it back: they answer the question themselves.
-    const quiet = (run) => !transcript || userTexts(transcript, Infinity, run.at).length === 0;
-    if (!plan || !takeRun(plan.file, quiet)) process.exit(0);
+    if (!plan) process.exit(0);
+    if (!takeRun(plan.file, (run) => !transcript || !userSpokeSince(transcript, run.at))) {
+      // The user is on the page, not in the chat: a question here would wait for nobody.
+      if (takeWithdrawn(plan.file)) {
+        process.stderr.write('plan-run-answer: lời duyệt trên trang không còn tính (user nhắn thêm, plan đổi, hay quá một giờ). Trang đã báo user bấm Chạy lại; chạy lại `wait` và làm theo tin mới, không hỏi trong chat.\n');
+        process.exit(2);
+      }
+      process.exit(0);
+    }
     process.stdout.write(JSON.stringify({
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',
