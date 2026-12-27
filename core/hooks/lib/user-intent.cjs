@@ -1,6 +1,6 @@
 /**
- * user-intent.cjs - what the user's latest words mean, shared by tier-c-guard, secret-guard,
- * and agent-background-guard so they agree on "is this a question / an approval" and userTexts.
+ * user-intent.cjs - what the user's latest words mean, shared by tier-c-guard and secret-guard
+ * so they agree on "is this a question / an approval" and userTexts.
  */
 const fs = require('fs');
 
@@ -138,6 +138,29 @@ function userTexts(transcript, maxBytes = Infinity) {
   return out;
 }
 
+// Whether the user may have written in the chat after `since` (ISO time), a message still queued or typed while the agent
+// worked included. Only what is known to come from a program is left out (a background task, another agent, Orca): the
+// records of a typed message differ by host and version, so an unknown one counts as the user.
+const PROGRAM_TEXT = /^<(task-notification|agent-message|cross-session|command-|local-command|system-reminder)/;
+function userSpokeSince(transcript, since) {
+  for (const line of fs.readFileSync(transcript, 'utf8').split('\n')) {
+    let d;
+    try { d = JSON.parse(line); } catch { continue; }
+    if (!d || d.isMeta || d.isSidechain || d.isCompactSummary || !(String(d.timestamp || '') > since)) continue;
+    let content;
+    let origin = d.origin;
+    if (d.type === 'user') content = d.message?.content;
+    else if (d.type === 'attachment' && d.attachment?.type === 'queued_command') ({ prompt: content, origin } = d.attachment);
+    else if (d.type === 'queue-operation' && d.operation === 'enqueue') content = d.content || '';
+    else continue;
+    if (origin && origin.kind && origin.kind !== 'human') continue;
+    if (Array.isArray(content) && content.some((b) => b?.type === 'tool_result')) continue;
+    const text = (Array.isArray(content) ? content.map((b) => b?.text || '').join('\n') : String(content ?? '')).trim();
+    if (!PROGRAM_TEXT.test(text) && !ORCA_MESSAGE.test(text)) return true;
+  }
+  return false;
+}
+
 // True when the session is an Orca dispatched worker: Orca opens a worker's conversation with this
 // preamble (`You are working inside Orca, a multi-agent IDE. You are a dispatched worker.`), alone or
 // inside a pasted block after a line of its own ("Please carry out this task from my Orca
@@ -152,21 +175,4 @@ function dispatchedWorker(transcript) {
   return Boolean(first && (WORKER_PREAMBLE.test(first) || BRIEF_POINTER.test(first)));
 }
 
-// Claude does work as a worker, a subagent (`ntv-scout` and the tool stand-ins aside) or kongming only when
-// the user asked for it in this block (core/CLAUDE.md § Điều không được xảy ra), or on the harness itself (meant for its loaded text,
-// which only Claude reads as an agent does; the check cannot tell text from code) (from its cwd, or a call whose text targets the repo URL or a path segment `agent-harness`). A reminder that
-// must land before the spawn, said once (lib/block-once.cjs); null when it need not be said.
-// A word, not a `.claude` path or CLAUDE.md.
-const CLAUDE_ASKED = /(?<![\w./-])(?:claude|opus|sonnet|fable|haiku|kongming|subagents?)(?!\w|\.\w)/i;
-const CLAUDE_PROMPTS = 10;
-const HARNESS_CWD = /[\\/]agent-harness(?:[\\/-]|$)/;
-const HARNESS_CALL = /github\.com[/:]vietnt02\/agent-harness(?![\w-])|[\\/]agent-harness(?:[\\/-]|(?!\w|\.\w))/i;
-function claudeUnasked(transcript, cwd, callText) {
-  if (HARNESS_CWD.test(String(cwd || '')) || HARNESS_CALL.test(String(callText || ''))) return null;
-  if (userTexts(transcript).slice(-CLAUDE_PROMPTS).some((t) => CLAUDE_ASKED.test(t))) return null;
-  return 'Claude (worker, subagent, kongming) works only when the user asked for it in this block, or on harness text ' +
-    'Claude Code loads (rules, CLAUDE.md, skills, hook reminders): do it yourself, give it to an Agy worker ' +
-    'after reading its quota, or ask the user. Read-only scouting is `ntv-scout`.';
-}
-
-module.exports = { isApproval, isQuestion, promptText, userTexts, ORCA_MESSAGE, BRIEF_POINTER, dispatchedWorker, claudeUnasked };
+module.exports = { isApproval, isQuestion, promptText, userTexts, userSpokeSince, ORCA_MESSAGE, BRIEF_POINTER, dispatchedWorker };
