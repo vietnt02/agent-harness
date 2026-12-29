@@ -86,5 +86,6 @@ phiên: hook `session-end` có thể coi là đã chạy mà không nhắc, nên
   chứa dữ liệu riêng. Dùng test tự động nếu có thể. Với hành vi điều tra và ủy quyền, theo
   `docs/decision-checks/README.md` của repo harness. Chấm độc lập cả báo đạt sai và hỏi thừa.
   Nếu chưa thử được trong ngân sách, ghi chưa đo. Số lần cộng dồn trong `counts.md` không phải tỷ lệ.
+- Phiên áp xử lý hết trong phiên, không ghi file kaizen mới, kể cả khi hook `session-end` nhắc.
 - Áp xong: xoá file kaizen; cộng số của chúng và các dòng trong `~/Desktop/kaizen-sai-so.md` vào `counts.md`
   (không chuyện, không ngày) trong cùng PR, rồi xoá file sai số đó.
