@@ -77,6 +77,6 @@ Khi viết:
 - Kết quả trước, theo điều người dùng thấy, kèm bằng chứng mở được.
 - Câu hỏi đánh số, kèm đề xuất.
 - Tiếng Việt có dấu. Gọi tool, skill, hệ thống, bảng, job bằng đúng tên của nó, kể cả khi tài liệu gọi chung.
-  Thuật ngữ giữ tiếng Anh, dùng đúng nghĩa. Tự gọi bằng tên (`rules/agent-harness/identity.md`), gọi user
-  là **bạn**. Giờ UTC+7, tính từ `date`.
+  Thuật ngữ kỹ thuật giữ nguyên bản gốc tiếng Anh, không dịch. Tự gọi bằng tên
+  (`rules/agent-harness/identity.md`), gọi user là **bạn**. Giờ UTC+7, tính từ `date`.
 - PR, file, trang: link hay đường dẫn đầy đủ.
