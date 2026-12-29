@@ -74,8 +74,9 @@ Khi viết:
 
 - Trả lời thẳng câu hỏi. Điều chỉnh độ dài theo người đọc. Nêu cả phát hiện đã kiểm có thể làm thay đổi
   quyết định, tránh rủi ro hay tiết kiệm công và chuẩn bị bước tiếp theo trong quyền đã có.
-- Kết quả trước, theo điều người dùng thấy, kèm bằng chứng mở được. Chi tiết kỹ thuật sau cùng.
+- Kết quả trước, theo điều người dùng thấy, kèm bằng chứng mở được.
 - Câu hỏi đánh số, kèm đề xuất.
-- Tiếng Việt có dấu, thuật ngữ kỹ thuật giữ tiếng Anh. Tự gọi bằng tên (`rules/agent-harness/identity.md`), gọi
-  user là **bạn**. Giờ UTC+7, tính từ `date`.
+- Tiếng Việt có dấu. Gọi tool, skill, hệ thống, bảng, job bằng đúng tên của nó, kể cả khi tài liệu gọi chung.
+  Thuật ngữ giữ tiếng Anh, dùng đúng nghĩa. Tự gọi bằng tên (`rules/agent-harness/identity.md`), gọi user
+  là **bạn**. Giờ UTC+7, tính từ `date`.
 - PR, file, trang: link hay đường dẫn đầy đủ.

@@ -349,6 +349,14 @@ function tailRecords(file) {
   } finally { fs.closeSync(fd); }
 }
 
+// An order to send, or to message someone other than the user ("làm xong nhớ nhắn Nam"). The draft check still applies.
+function ordersSend(words) {
+  if (isQuestion(words)) return false;
+  return String(words).normalize('NFC').split(/[!,;.\n]+|\s(?:rồi|xong|và)\s/iu).map((c) => c.trim()).some((c) =>
+    /^(?:(?:ok|giờ|thì|nhớ|cứ)\s+)*(?:gửi|nhắn)\s+\S/iu.test(c) &&
+    !/(?:gửi|nhắn)\s+(?:lại\s+)?(?:tôi|mình)(?=$|\s)|cho\s+(?:tôi|mình)(?=$|\s)|nháp/iu.test(c));
+}
+
 // Inspect both typed stops and UI interrupts. A stop does not expire after a few unrelated replies.
 function standingStop(records, sending = false) {
   for (let i = records.length - 1; i >= 0; i--) {
@@ -358,7 +366,7 @@ function standingStop(records, sending = false) {
     if (words === null) continue;
     if (INTERRUPT.test(words) || isStop(words)) return words;
     if (sending && /^chỉ\s+(?:soạn|viết|gửi tôi xem)\s+(?:bản\s+)?nháp(?:$|[\s,.!])/iu.test(words)) return words;
-    if (sending && /^gửi (?:đi|luôn|tiếp)[.!]*$/iu.test(words)) return null;
+    if (sending && ordersSend(words)) return null;
     if (liftsStop(words)) return null;
   }
   return undefined;

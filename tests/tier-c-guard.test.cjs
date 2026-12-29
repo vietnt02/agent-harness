@@ -456,5 +456,13 @@ test('a message draft belongs to its destination and a stop holds even a visible
     assert.equal(send('oc_demo', [said(body), said('chỉ soạn nháp, đừng gửi')]), 2);
     assert.equal(send('oc_demo', [said(body), said('chỉ soạn nháp')]), 2);
     assert.equal(send('oc_demo', [said(body), said('chỉ soạn nháp'), said('gửi đi')]), 0);
+    // An order to message someone, given after a stop about something else, is a go-ahead to send.
+    const paused = [said(body), said('Từ từ đã, đọc tin nhắn cả ngày nay đi')];
+    for (const order of ['Làm xong nhớ nhắn Nam như phần tôi nói. Nhắn chứ không phải gửi tôi nháp', 'gửi qua lark đi, bản này gửi Nam']) {
+      assert.equal(send('oc_demo', [...paused, said(order)]), 0, order);
+    }
+    for (const other of ['gửi tôi bản nháp', 'gửi ảnh cho tôi xem', 'nhắn tôi khi xong', 'gửi Nam chưa?', 'đừng gửi Nam', 'chưa gửi Nam vội']) {
+      assert.equal(send('oc_demo', [...paused, said(other)]), 2, other);
+    }
   });
 });
