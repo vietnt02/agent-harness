@@ -66,6 +66,20 @@ Harness không đụng:
 - Khi repo có thêm file mới hoặc thư mục skill mới: chạy lại `./install.sh` (trên Windows: `node install.cjs`) để tạo symlink cho các item mới (skill `ntv-*` được nối vào cả `~/.claude/skills/` và `~/.gemini/config/skills/`).
 - Khi thêm một file trong `core/rules/agent-harness/`: chạy lại `./install.sh` (trên Windows: `node install.cjs`) để tạo symlink cho Claude. Bản cho `agy` ở `~/.gemini/config/rules/` do bridge tự đồng bộ ở mỗi lượt (`syncAgyRules`), kể cả khi sửa `~/.claude/rules/mine/*.md`.
 
+### Kiểm sau cập nhật
+
+Sau khi chạy bộ cài, kiểm từng file settings đang dùng, gồm cả bản riêng của IDE nếu có.
+
+```sh
+node tools/check-claude-profile.cjs ~/.claude/settings.json /path/to/profile/settings.json
+```
+
+Công cụ chỉ đọc, in số thứ tự file và các mục lệch so với checkout này. Nó so sự hiện diện của từng hook theo sự kiện, matcher, tên script và so phần `autoMode`. Mã thoát 1 khi có khác biệt hoặc không đọc được. Mục khác biệt có thể do tùy chỉnh riêng. Kiểm trước khi đồng bộ, giữ nguyên các thiết lập cá nhân. Chạy `claude auto-mode config` trong đúng profile để đối chiếu luật hữu hiệu. Kiểm tĩnh chưa chứng minh hook đã chạy hay classifier sẽ cho phép một lệnh.
+
+Với thay đổi cách khảo sát hoặc duyệt, xem [bộ tình huống so sánh hành vi](docs/decision-checks/README.md). Các bài dùng dữ liệu giả, tách việc chạy model khỏi test CI.
+
+Plan cũ thiếu `data-command` vẫn đọc được. Khi có câu hỏi xen giữa, ngoại lệ của plan cho lệnh Airflow hay Docker qua SSH cần đúng chuỗi lệnh đã trình trong bước C. Nếu thiếu, trình lại bước cần duyệt. Không tự thêm dấu vào plan đã duyệt. Hook chỉ phát hiện một số dạng lệnh và lời dừng. Vẫn cần kiểm quyền thực hiện, nơi nhận, đúng bản được duyệt và yêu cầu riêng của hệ đích.
+
 ## Gỡ bỏ / Khôi phục
 
 - Trước khi ghi đè hoặc thay thế bất kỳ file/thư mục nào đã tồn tại, bộ cài sẽ tự động chuyển bản cũ vào thư mục sao lưu:

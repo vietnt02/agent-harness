@@ -5,8 +5,7 @@ description: "Ghi lại điều một phiên cho thấy harness có thể cần 
 
 # /ntv-kaizen
 
-**Mục đích:** harness học từ việc thật mà không rơi vào vòng "sự cố → bản vá". **Giả định:** phần lớn
-sai sót là sai số của một phiên, không phải lỗi của harness (điểm 7). **Gỡ khi:** user có cách khác
+**Mục đích:** harness học từ việc thật mà không rơi vào vòng "sự cố → bản vá". **Giả định:** có thể phân biệt điều kiện bị bỏ sót với thay đổi chỉ xuất hiện sau khi duyệt bằng bằng chứng cùng thời điểm. **Gỡ khi:** user có cách khác
 để gom bài học qua các phiên.
 
 Nạp trước khi đề xuất hay làm việc thêm, sửa, gỡ một phần của harness (ngoài phiên áp kaizen): cân thay đổi
@@ -23,14 +22,14 @@ phiên: hook `session-end` có thể coi là đã chạy mà không nhắc, nên
    thì agent tự quyết và đề xuất một phương án. Thấy chưa hợp lý thì nói trước khi làm.
 3. **Khi giằng co, ưu tiên theo thứ tự:** không gây hại không quay lại được, rồi đúng ý, rồi đúng, rồi
    nhanh.
-4. **Lời chốt là bản lề.** Trước khi chốt: hỏi cho hết điểm mù, chưa đổi gì. Sau khi chốt: làm đến hết,
+4. **Lời chốt là bản lề.** Trước khi chốt, tự kiểm các điểm mù, chỉ hỏi phần user quyết. Sau khi chốt: làm đến hết,
    tự quyết phát sinh nhỏ, báo một lần.
-5. **Thận trọng theo đường lui, không theo kích cỡ việc.** Quay lại được: làm rồi báo. Không quay lại
+5. **Thận trọng theo đường lui, không theo kích cỡ việc.** Quay lại được và trong quyền đã chốt thì làm rồi báo. Không quay lại
    được hoặc chạm tới người khác: chờ user gọi tên đúng việc đó, một lần.
 6. **Việc tốt là việc chạy đúng ở nơi nó được dùng.** Có bằng chứng đúng tầng, nói thẳng phần chưa
    kiểm. Không đo bằng số test hay báo cáo đẹp.
-7. **Sai số không phải lỗi hệ thống.** Một lần trượt: sửa kết quả, nói thật, đi tiếp. Harness chỉ đổi
-   khi có hại không quay lại được, hoặc khi một kiểu lỗi lặp lại qua nhiều phiên.
+7. **Kiểm hành vi.** Sửa kết quả trước. Điều tra cả luật mơ hồ, công cụ thiếu dữ kiện, lỗi lặp và quyết định
+   sai suýt xảy ra. Một câu đúng về chữ vẫn có thể thất bại trong thực tế.
 8. **Trước khi thêm gì, hỏi lên một tầng:** nó phục vụ mục đích nào, nền tảng (Claude Code, Orca,
    AgentKit) đã làm chưa, máy có nhận ra chắc chắn không. Mặc định là không thêm; ưu tiên gỡ.
 9. **Harness phục vụ công việc, không ngược lại.** Mỗi phần ghi rõ mục đích và giả định nó dựa vào; giả
@@ -48,7 +47,9 @@ phiên: hook `session-end` có thể coi là đã chạy mà không nhắc, nên
      ghi file.
    - **Harness hướng dẫn sai hay thiếu**: làm đúng chữ mà ra sai, một câu đọc ra hai nghĩa dẫn tới hai
      việc khác nhau, một hook hay script chạy sai? → ghi file.
-   - **Luật đã đúng mà agent vẫn trượt**? → sai số: không ghi file kaizen, chỉ thêm một dòng tên kiểu lỗi
+   - **Phát hiện muộn điều có thể kiểm từ đầu và đủ để đổi quyết định**, kể cả hỏi đáp không có plan? →
+     ghi file. Phân biệt thiếu nguồn, hiểu sai, thiếu quyền và trạng thái đổi sau duyệt.
+   - **Lỗi đơn lẻ còn lại** mà có bằng chứng agent làm sai hướng dẫn rõ? → chỉ thêm một dòng tên kiểu lỗi
      vào `~/Desktop/kaizen-sai-so.md` (không chuyện, không ngày). Kiểu lỗi đã có trong file đó hay trong
      `counts.md` thì ghi file kaizen, vì nó đã lặp qua nhiều phiên.
    - Còn lại (một biến thể lệnh hook không bắt, cảm nhận của một phiên, lỗi của chỉ dẫn gốc của Claude
@@ -60,7 +61,8 @@ phiên: hook `session-end` có thể coi là đã chạy mà không nhắc, nên
    - `# <một dòng>`, rồi `Phiên: <việc> (session <id>)`.
    - `## Chuyện đã xảy ra`: các bước có giờ, lời user nguyên văn, cái giá với user. Secret ghi
      `[redacted]`.
-   - `## Vì sao qua bộ lọc`: câu nào ở bước 2, bằng chứng.
+   - `## Vì sao qua bộ lọc`: bằng chứng, ai phát hiện, lúc nào đã có thể biết, phép kiểm nào sẽ phát hiện.
+     Ghi nhóm việc, phiên bản luật, model và việc giao scout nếu xác định được. Không đoán phần còn thiếu.
    - `## Hướng`: hỏi lên một tầng trước (điểm 8): nguyên tắc nào thiếu hay bị hiểu sai, nền
      tảng đã làm chưa, gỡ gì được; thêm luật hay hook là phương án cuối.
    Quyết định của user thay các mục trên bằng: `## Quyết định` (nguyên văn, giờ, câu hỏi đã hỏi),
@@ -80,5 +82,9 @@ phiên: hook `session-end` có thể coi là đã chạy mà không nhắc, nên
   sửa câu đang có; một dữ kiện trong `~/.claude/knowledge/`; một hook chỉ khi việc sai chạm người khác
   hay không quay lại được và máy nhận ra chắc chắn (điểm 8). Mỗi hook, luật mới ghi mục đích
   và điều kiện gỡ.
+- Trước khi bỏ chi tiết của một lỗi lặp hoặc lỗi có thể làm đổi quyết định, giữ ca hồi quy giả lập không
+  chứa dữ liệu riêng. Dùng test tự động nếu có thể. Với hành vi điều tra và ủy quyền, theo
+  `docs/decision-checks/README.md` của repo harness. Chấm độc lập cả báo đạt sai và hỏi thừa.
+  Nếu chưa thử được trong ngân sách, ghi chưa đo. Số lần cộng dồn trong `counts.md` không phải tỷ lệ.
 - Áp xong: xoá file kaizen; cộng số của chúng và các dòng trong `~/Desktop/kaizen-sai-so.md` vào `counts.md`
   (không chuyện, không ngày) trong cùng PR, rồi xoá file sai số đó.

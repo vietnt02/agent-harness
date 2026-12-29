@@ -29,8 +29,8 @@ Tài khoản: <lệnh gh/glab/git kèm đúng tài khoản, nếu repo không d�
 
 Câu chèn sẵn (giữ nguyên, bỏ câu không áp dụng):
 
-- Trước khi sửa: đọc đúng chỗ thiết kế nêu và docs ở trên. Code, dữ liệu hay quy chuẩn của repo trái
-  thiết kế thì gửi `ask` (file:dòng, output thô) và chờ; không trái thì làm đúng thiết kế, không làm thêm.
+- Trước khi sửa: đọc các nguồn đã nêu, theo cả phụ thuộc và ngoại lệ có thể làm đổi thiết kế trong quyền đọc. Code, dữ liệu hay quy chuẩn của repo trái
+  thiết kế thì gửi `ask` (file:dòng, bằng chứng đã che dữ liệu nhạy cảm) và chờ; không trái thì làm đúng thiết kế, không làm thêm.
 - Chạy `orca orchestration check --peek` trước mỗi commit, trước lệnh dài và sau khoảng mỗi 10 lệnh;
   có tin mới của coordinator thì làm theo trước.
 - Lệnh nặng (build, cả bộ test, cài deps) chạy qua `node ~/.claude/scripts/heavy.cjs -- <lệnh>`.

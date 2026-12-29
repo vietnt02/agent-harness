@@ -9,13 +9,33 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { isApproval, isQuestion, isStop, liftsStop, promptText, midTurnText, dispatchedWorker } = require('./lib/user-intent.cjs');
-const { approvedPlan, approvedPlans } = require('./lib/approved-plan.cjs');
+const { isQuestion, isStop, liftsStop, promptText, midTurnText, dispatchedWorker } = require('./lib/user-intent.cjs');
+const { approvedPlans } = require('./lib/approved-plan.cjs');
 const { commands, program, innerScript, assignments, scriptsRun, dropHeredocs } = require('./lib/shell-words.cjs');
 
 const TAIL_BYTES = 1024 * 1024;
-const POST_INTERRUPT_PROMPTS = 3;
-const ASK_ANSWER = /(Your questions have been answered|User has answered your questions?)/;
+// Only an answer to the Run question changes a pause. A negative answer is a new pause.
+function runAnswer(records, index) {
+  const rec = records[index];
+  if (rec.type !== 'user' || rec.isMeta || rec.isSidechain ||
+      (rec.origin?.kind && rec.origin.kind !== 'human') || !Array.isArray(rec.message?.content)) return null;
+  for (const b of rec.message.content) {
+    if (b?.type !== 'tool_result' || b.is_error) continue;
+    const match = /^(?:Your questions have been answered|User has answered your questions?):\s*"(Chạy(?: plan [^"\n]+\.html)?\?)"\s*=\s*"([^"\n]+)"(?:\.|$)/u.exec(textOf(b.content).trim());
+    if (!match || !b.tool_use_id) continue;
+    // Log output can contain the answer format too. Verify the originating question.
+    for (let j = index - 1; j >= 0; j--) {
+      const prev = records[j];
+      if (prev.type !== 'assistant' || prev.isSidechain || !Array.isArray(prev.message?.content)) continue;
+      const tool = prev.message.content.find(t => t?.type === 'tool_use' && t.id === b.tool_use_id);
+      if (!tool) continue;
+      if (tool.name !== 'AskUserQuestion' || tool.input?.questions?.length !== 1 ||
+          tool.input.questions[0]?.question !== match[1]) break;
+      return match[2] === 'Chạy' ? 'chạy' : 'dừng';
+    }
+  }
+  return null;
+}
 const INTERRUPT = /^\[Request interrupted by user/;
 const baseExe = (s) => path.posix.basename(String(s || '').replace(/\\/g, '/')).replace(/\.exe$/i, '').toLowerCase();
 const escapeRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -72,9 +92,9 @@ function resolveBody(value, flag, raw, vars, cwd) {
   return v;
 }
 
-function larkSendTexts(raw, cwd) {
+function larkMessages(raw, cwd) {
   const vars = {};
-  const texts = [];
+  const messages = [];
   for (const words of commands(raw)) {
     const set = assignments(words);
     if (set) { for (const [k, x] of set) vars[k] = x; continue; }
@@ -87,21 +107,32 @@ function larkSendTexts(raw, cwd) {
     if (imAt >= 0 && LARK_IM_SEND.test(w[imAt + 1] || '')) start = imAt + 2;
     else if (mailAt >= 0 && LARK_MAIL_SEND.test(w[mailAt + 1] || '')) start = mailAt + 2;
     if (start < 0) continue;
+    // A plan draft is for one literal destination. Do not infer it from the draft text.
+    const targets = [];
+    for (let k = start; k < w.length; k++) {
+      const flag = /^--(?:chat-id|user-id|message-id|to|cc|bcc)(?:=(.*))?$/.exec(w[k]);
+      if (flag) targets.push(flag[1] ?? w[++k]);
+    }
+    const to = targets.length === 1 ? targets[0] : null;
     for (let k = start; k < w.length; k++) {
       const eq = /^--(text|markdown|content|body|html)=([\s\S]*)$/.exec(w[k]);
       if (eq) {
         const body = resolveBody(eq[2], eq[1], raw, vars, cwd);
-        if (body !== null) texts.push(body);
+        if (body !== null) messages.push({ to, body });
         break;
       }
       if (BODY_FLAG.test(w[k]) && k + 1 < w.length) {
         const body = resolveBody(w[k + 1], w[k].slice(2), raw, vars, cwd);
-        if (body !== null) texts.push(body);
+        if (body !== null) messages.push({ to, body });
         break;
       }
     }
   }
-  return texts;
+  return messages;
+}
+
+function larkSendTexts(raw, cwd) {
+  return larkMessages(raw, cwd).map((m) => m.body);
 }
 
 function larkSendText(raw, cwd) {
@@ -163,10 +194,6 @@ function matchesPlanSend(draft, text) {
     fixed += f;
   }
   return fixed >= MIN_FIXED_CHARS && fixed * 2 >= totalChars;
-}
-
-function shownInApprovedPlan(sessionId, cwd, transcript, text) {
-  return approvedPlans(sessionId, cwd, transcript).some((p) => p.sends.some((s) => matchesPlanSend(s.text, text)));
 }
 
 const textOf = (content) =>
@@ -316,45 +343,43 @@ function tailRecords(file) {
     fs.readSync(fd, buf, 0, buf.length, start);
     const lines = buf.toString('utf8').split('\n');
     if (start > 0) lines.shift();
-    return lines.map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+    const tail = lines.map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+    // If the tail has neither a stop nor a resume, the last decision can be before a long tool result.
+    return start && standingStop(tail) === undefined ? allRecords(file) : tail;
   } finally { fs.closeSync(fd); }
 }
 
-// The user's words that called the work off, while nothing later let it go on: a remark or an image after "khoan đã" does
-// not; a go-ahead, an order to run something or an answered question does.
-function standingStop(records) {
+// An order to send, or to message someone other than the user ("làm xong nhớ nhắn Nam"). The draft check still applies.
+function ordersSend(words) {
+  if (isQuestion(words)) return false;
+  return String(words).normalize('NFC').split(/[!,;.\n]+|\s(?:rồi|xong|và)\s/iu).map((c) => c.trim()).some((c) =>
+    /^(?:(?:ok|giờ|thì|nhớ|cứ)\s+)*(?:gửi|nhắn)\s+\S/iu.test(c) &&
+    !/(?:gửi|nhắn)\s+(?:lại\s+)?(?:tôi|mình)(?=$|\s)|cho\s+(?:tôi|mình)(?=$|\s)|nháp/iu.test(c));
+}
+
+// Inspect both typed stops and UI interrupts. A stop does not expire after a few unrelated replies.
+function standingStop(records, sending = false) {
   for (let i = records.length - 1; i >= 0; i--) {
     const rec = records[i];
-    if (rec.type === 'user' && !rec.isMeta && ASK_ANSWER.test(textOf(rec.message?.content).trim())) return null;
-    const words = midTurnText(rec) ?? promptText(rec);
+    if (rec.isSidechain) continue;
+    const words = runAnswer(records, i) ?? midTurnText(rec) ?? promptText(rec);
     if (words === null) continue;
-    if (isStop(words)) return words;
+    if (INTERRUPT.test(words) || isStop(words)) return words;
+    if (sending && /^chỉ\s+(?:soạn|viết|gửi tôi xem)\s+(?:bản\s+)?nháp(?:$|[\s,.!])/iu.test(words)) return words;
+    if (sending && ordersSend(words)) return null;
     if (liftsStop(words)) return null;
   }
-  return null;
+  return undefined;
 }
 
 function latestHuman(records) {
-  let askAnswered = false;
-  let prompt = null;
-  let prompts = 0;
   for (let i = records.length - 1; i >= 0; i--) {
     const rec = records[i];
-    let human = midTurnText(rec);
-    if (rec.type === 'user' && !rec.isMeta) {
-      const t = textOf(rec.message?.content).trim();
-      if (INTERRUPT.test(t)) return { prompt, askAnswered, sinceInterrupt: prompts };
-      if (prompt === null && ASK_ANSWER.test(t)) askAnswered = true;
-      const p = promptText(rec);
-      if (p !== null && !/^<(task-notification|local-command|system)/.test(p)) human = p;
-    }
-    if (human !== null) {
-      if (prompt === null) prompt = human;
-      prompts++;
-      if (prompts >= POST_INTERRUPT_PROMPTS) return { prompt, askAnswered, sinceInterrupt: Infinity };
-    }
+    if (rec.isSidechain) continue;
+    const prompt = runAnswer(records, i) ?? midTurnText(rec) ?? promptText(rec);
+    if (prompt !== null && !/^<(task-notification|local-command|system)/.test(prompt)) return { prompt };
   }
-  return { prompt, askAnswered, sinceInterrupt: Infinity };
+  return { prompt: null };
 }
 
 module.exports = { forcePush, FORCE_WORDS, planAllowsForce, promptAllowsForce, latestHuman, remoteDockerWrite, larkSendText, larkSendTexts, airflowTierC, shownToUser, matchesPlanSend };
@@ -392,8 +417,8 @@ process.stdin.on('end', () => {
           stop = standingStop(tail);
         } catch { prompt = null; }
       }
-      const named = promptAllowsForce(prompt, forced.branches) ||
-        !stop && approvedPlans(data.session_id, data.cwd, data.transcript_path).some((p) => planAllowsForce(p, forced.branches));
+      const named = !stop && (promptAllowsForce(prompt, forced.branches) ||
+        approvedPlans(data.session_id, data.cwd, data.transcript_path).some((p) => planAllowsForce(p, forced.branches)));
       if (!named) {
         process.stderr.write(`${what}Merge the base instead of rebasing a pushed branch. If it must be forced, ask the user ` +
           'or add `data-force-push="<branch>"` in the approved plan.\n');
@@ -404,22 +429,21 @@ process.stdin.on('end', () => {
     if (remote && data.agent_id) refuse('a subagent never makes; report what you need read');
     if (data.agent_id) process.exit(0);
 
-    const larkSends = data.transcript_path ? larkSendTexts(raw, data.cwd) : [];
+    const larkSends = data.transcript_path ? larkMessages(raw, data.cwd) : [];
     if (larkSends.length) {
-      let tail = [];
       let all = [];
-      try { tail = tailRecords(data.transcript_path); } catch { tail = []; }
-      try { all = allRecords(data.transcript_path); } catch { all = []; }
-      for (const larkText of larkSends) {
-        if (!shownToUser(tail, larkText) &&
-          !shownToUser(all, larkText) &&
-          !shownInApprovedPlan(data.session_id, data.cwd, data.transcript_path, larkText) &&
-          !automationRun(data.transcript_path)) {
-          process.stderr.write(
-            'tier-c-guard: the message this command sends never appeared to the user as text (not in your replies, ' +
-              'not in their words, and not in `<blockquote data-send="...">` of an approved plan). ' +
-              'Write the full draft in your reply first, then send exactly that text.\n'
-          );
+      try { all = allRecords(data.transcript_path); } catch { /* unknown history */ }
+      if (standingStop(all, true)) {
+        process.stderr.write('tier-c-guard: sending is paused. Wait for the user to resume.\n');
+        process.exit(2);
+      }
+      const drafts = approvedPlans(data.session_id, data.cwd, data.transcript_path).flatMap((p) => p.sends);
+      for (const { to, body } of larkSends) {
+        const matching = drafts.filter((s) => matchesPlanSend(s.text, body));
+        if (matching.length ? !matching.some((s) => to && s.to === to)
+          : !shownToUser(all, body) && !automationRun(data.transcript_path)) {
+          process.stderr.write('tier-c-guard: check the exact recipient and show the full draft before sending. ' +
+            'A plan must name that recipient in data-send.\n');
           process.exit(2);
         }
       }
@@ -439,17 +463,15 @@ process.stdin.on('end', () => {
       human = latestHuman(tail);
       stop = standingStop(tail);
     } catch { process.exit(0); }
-    const { prompt, askAnswered, sinceInterrupt } = human;
-    if (prompt === null || askAnswered || (!stop && /<command-name>/.test(prompt))) process.exit(0);
-    const approves = isApproval(prompt);
-    const afterInterrupt = sinceInterrupt < POST_INTERRUPT_PROMPTS && !approves;
-    if (!afterInterrupt && !stop && approvedPlan(data.session_id, data.cwd, data.transcript_path)) process.exit(0);
-    const asking = isQuestion(prompt);
-    if (!asking && !stop && !afterInterrupt) process.exit(0);
+    const { prompt } = human;
+    if (!stop && (prompt === null || !isQuestion(prompt))) process.exit(0);
+    // A plan keeps its named work running through a side question, never another command.
+    if (!stop && approvedPlans(data.session_id, data.cwd, data.transcript_path)
+        .some((p) => p.commands.includes(raw.trim()))) process.exit(0);
     const quote = (stop || prompt).replace(/\s+/g, ' ').slice(0, 160);
     process.stderr.write(
       `tier-c-guard: "${tierC ? tierC : remoteText}" is tier C, but the user's ${stop ? 'last word on it' : 'latest words'} ("${quote}") ` +
-        (stop ? 'asked to stop. ' : asking ? 'are a question, not a go-ahead. ' : 'come right after an interrupt. ') +
+        (stop ? 'asked to stop. ' : 'are a question, not a go-ahead. ') +
         'Answer first, state what you would run, and ask.' + (tierC ? '' : readHint(remote.hit)) + '\n'
     );
     process.exit(2);

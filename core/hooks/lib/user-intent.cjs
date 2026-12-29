@@ -9,17 +9,10 @@ const fs = require('fs');
 // one is waiting, and the note after a restart. Every such opening in the past transcripts of one machine is one of these.
 const ORCA_MESSAGE = /^(?:─+ From: \S|You have \d+ orchestration messages?\b|Orca restarted\. Resume the original unfinished user task)/;
 
-// Whether the user's words approve (CLAUDE.md § Scope: a decision is a clear word). Read clause by
-// clause: some clause opens with an approval word ("chạy" alone only as the message's first clause,
-// so "tôi sửa tay rồi chạy" reports), and no clause stops the work: a stop or drop word ("dừng",
-// "huỷ", "khoan", "để sau", "bỏ đi", "chưa cần"), a negation of a work verb within two words ("đừng
-// merge", "không cần phải merge"), or a mistake reported with one ("chạy nhầm repo", "merge bị lỗi").
-// A negation about something else ("… mà tôi không nắm được") cancels nothing. A bare numbered answer
-// ("1 2 3") approves. Read narrow: asking once more costs less than a tier-C step run by mistake.
-// A dot or colon ends a clause only before a space or the end, so a link stays whole.
+// A choice or agreement with a proposal is not consent to resume execution.
 const CLAUSE = /[!,;\n]+|[.:]+(?=\s|$)|\s(?:rồi|nhưng|mà|và|xong|sau đó|then|but|and)\s/iu;
 const LEAD = String.raw`^(?:https?:\/\/\S+\s+)?(?:(?:ok|oke|okay|yeah|ừ|thì|giờ thì|cứ|vậy|bạn)\s+)*`;
-const OPENS_APPROVAL = new RegExp(`${LEAD}(?:(?:duyệt|chốt|đồng ý|làm hết|làm luôn|làm đi|làm tiếp|xử luôn|xử đi|triển khai|merge|follow deploy|approved?)(?=$|[^\\p{L}])|chạy\\s+(?:đi|luôn|tiếp|plan|autopilot)$)`, 'iu');
+const OPENS_APPROVAL = new RegExp(`${LEAD}(?:(?:(?:duyệt|chốt|đồng ý)(?:\\s+(?:chạy|thực hiện))?$|làm hết|làm luôn|làm đi|làm tiếp|xử luôn|xử đi|triển khai|merge|follow deploy|approved?)(?=$|[^\\p{L}])|chạy\\s+(?:đi|luôn|tiếp(?:\\s+đi)?|plan|autopilot)$)`, 'iu');
 // "ok" approves only on its own, or with a particle ("ok nhé", "ok luôn", "ok ok"): it answers the question just asked.
 // With another clause it is a filler, so the rest decides ("ok, để tôi xem lại đã" approves nothing,
 // "ok, merge đi" approves by "merge"): reading it as a go-ahead would let a tier-C step through.
@@ -42,7 +35,7 @@ const REFUSAL = /^(?:không|ko|chưa|no|bỏ|thôi)(?=$|[^\p{L}])/iu;
 const unmark = (t) => t.replace(/(^|[\n,;.])\s*(\d+)\s*[.):]\s+/g, '$1 $2 ').trim();
 function isApproval(text) {
   const t = unmark(String(text || '').normalize('NFC').trim());
-  if (/^[\s\d,]+$/.test(t) && /\d/.test(t)) return true;
+  if (t.includes('?')) return false;
   if (OK_ALONE.test(t)) return true;
   const clauses = t.split(CLAUSE).map((c) => c.trim()).filter(Boolean);
   if (clauses.length && clauses.every((c) => ITEM.test(c))) {
@@ -59,7 +52,7 @@ function isApproval(text) {
 const RUNS = '(?:chạy|làm|bật|tắt|gửi|xoá|xóa|đẩy|triển khai|deploy|merge|push|force|trigger|pause|unpause|backfill|restart|run|send)';
 const STOP_LEAD = '^(?:(?:ok|oke|okay|ừ|à|ơ|ấy|này|mà|thôi|cứ|bạn|bạn ơi)\\s+)*';
 const END = '(?=$|[^\\p{L}])';
-const CALLS_OFF = new RegExp(`${STOP_LEAD}(?:khoan${END}|từ từ(?:\\s+(?:đã|thôi|nhé))?$|(?:chờ|đợi)\\s+(?:(?:tôi|mình)\\s+)?(?:một\\s+)?(?:đã|chút|tí|xíu)${END}|(?:chờ|đợi)\\s+(?:tôi|mình)$` +
+const CALLS_OFF = new RegExp(`${STOP_LEAD}(?:khoan${END}|từ từ(?:\\s+(?:đã|thôi|nhé))?$|(?:chờ|đợi)\\s+(?:(?:tôi|mình)\\s+)?(?:một\\s+)?(?:đã|chút|tí|xíu)${END}|(?:chờ|đợi)\\s+(?:tôi|mình)(?:\\s+duyệt(?:\\s+đã)?)?$` +
   `|(?:tạm\\s+)?(?:dừng|ngừng|stop|huỷ|hủy)(?:$|\\s+(?:lại|hết|ngay|luôn|đã|đi|nhé|nha|nhá|ạ)${END})|để sau${END}` +
   `|đừng(?:$|\\s+(?:có\\s+|vội\\s+)?${RUNS}${END})|(?:không|ko)\\s+${RUNS}\\s+(?:nữa|đâu)${END}` +
   `|(?:don['’]t|do not)\\s+${RUNS}${END}|(?:wait|hold on)$)`, 'iu');
@@ -77,12 +70,12 @@ function isStop(text) {
 }
 // Whether a message after a stop lets the work go on: an approval, a plain yes, or an order for what the guard holds. A
 // failure told with the verb ("chạy sai rồi") or a wish to see something ("gửi tôi bản nháp") does not.
-const ORDERS_RUN = new RegExp(`${LEAD}(?:giờ\\s+)?(?:tiếp tục|chạy|bật|tắt|trigger|pause|unpause|backfill|restart|deploy|triển khai|push|force push|run)${END}`, 'iu');
+const ORDERS_RUN = new RegExp(`${LEAD}(?:giờ\\s+)?(?:bật|tắt|trigger|pause|unpause|backfill|restart|deploy|triển khai|push|force push)${END}`, 'iu');
 const YES = /^(?:ừ|ừm|uh|được|yes|yep|go ahead|go)(?:\s+(?:rồi|đó|nhé|nha|đi|em|bạn))*$/iu;
 function liftsStop(text) {
   const t = String(text || '').slice(0, LONG);
   if (isStop(t) || isQuestion(t) || STOPS.test(t)) return false;
-  return isApproval(t) || clausesOf(t).some((c, k) => ORDERS_RUN.test(c) || (k === 0 && YES.test(c)));
+  return isApproval(t) || clausesOf(t).some((c, k) => GOES_ON.test(c) || ORDERS_RUN.test(c) || (k === 0 && YES.test(c)));
 }
 
 // Question words that only ask at the end of a clause ("không cần" is not a question).
