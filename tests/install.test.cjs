@@ -17,6 +17,7 @@ const KEPT_HOOKS = [
   'secret-guard.cjs',
   'session-end.cjs',
   'session-servers-guard.cjs',
+  'subagent-background.cjs',
   'tier-c-guard.cjs',
 ];
 
