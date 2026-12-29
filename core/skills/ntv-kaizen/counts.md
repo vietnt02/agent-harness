@@ -1,5 +1,7 @@
 # Số lần theo kiểu lỗi
 
+Số tích lũy dùng để nhận ra lỗi lặp. Muốn so chất lượng hai bản, dùng cùng bộ ca và mẫu số theo `docs/decision-checks/README.md` trong repo harness.
+
 Mỗi dòng một kiểu lỗi; phiên áp kaizen cộng số từ các file kaizen và từ `~/Desktop/kaizen-sai-so.md`
 (`SKILL.md`), qua PR. Không chuyện, không ngày. Kiểu lỗi đã có từ một lần trở lên mà gặp lại thì ghi file kaizen.
 

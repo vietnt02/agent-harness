@@ -114,7 +114,7 @@ test('tier-c-guard gates Airflow pause/unpause/backfill/trigger --conf and allow
     assert.equal(runHook({ tool_name: 'Bash', tool_input: { command: 'airflow dags trigger my_dag' }, transcript_path: tx, cwd, session_id: 's1' }, { home, autos }).status, 0);
 
     // Approved plan allows Airflow tier C.
-    writePlan(home, cwd, 'a.html', '<!--\n---\nstatus: approved\nsession: s1\n---\n-->\n<div data-tier="C">pause dag</div>');
+    writePlan(home, cwd, 'a.html', '<!--\n---\nstatus: approved\nsession: s1\n---\n-->\n<div data-tier="C" data-command="airflow dags pause my_dag">pause my_dag</div>');
     assert.equal(runHook({ tool_name: 'Bash', tool_input: { command: 'airflow dags pause my_dag' }, transcript_path: tx, cwd, session_id: 's1' }, { home, autos }).status, 0);
 
     // Right after interrupt: still blocked even with approved plan.
@@ -321,6 +321,11 @@ test('latestHuman reads a message typed while the agent works, in every recorded
   ]) assert.equal(last(program), 'chạy đi', JSON.stringify(program));
 });
 
+const askRun = (question = 'Chạy?', name = 'AskUserQuestion') => ({
+  type: 'assistant', message: { content: [{ type: 'tool_use', id: 'ask', name, input: { questions: [{ question }] } }] },
+});
+const answer = s => said([{ type: 'tool_result', tool_use_id: 'ask', content: 'User has answered your questions: ' + s }]);
+
 test('tier-c-guard holds an Airflow write on a question or a stop, typed normally or mid-turn, until the user says go', () => {
   withSandbox(({ dir, home, autos }) => {
     const cwd = '/fake/ws';
@@ -353,10 +358,10 @@ test('tier-c-guard holds an Airflow write on a question or a stop, typed normall
     assert.equal(status([said('khoan đã'), midTurn('You have 1 orchestration message (msg_1).')]).status, 2, 'Orca does not');
     assert.equal(status([said('khoan đã'), said('tôi đang xem lại'), said('ok')]).status, 0, 'a go-ahead does');
     assert.equal(status([said('khoan đã'), said('bật DAG my_dag đi')]).status, 0, 'an order to run it does');
-    assert.equal(status([said('khoan đã'), said([{ type: 'tool_result', content: 'User has answered your questions: "Chạy?"="Chạy"' }])]).status, 0, 'an answer does');
+    assert.equal(status([said('khoan đã'), askRun(), answer('"Chạy?"="Chạy"')]).status, 0, 'an answer does');
     assert.equal(status([said(brief)]).status, 0, 'the word stop in a worker brief is not the user');
     assert.equal(status([said(`log dán vào: ${'x '.repeat(400)}\nstop\n`)]).status, 0, 'nor in a long paste');
-    writePlan(home, cwd, 'p.html', '<!--\n---\nstatus: approved\nsession: s-mid\n---\n-->\n<p>bật DAG</p>');
+    writePlan(home, cwd, 'p.html', '<!--\n---\nstatus: approved\nsession: s-mid\n---\n-->\n<p data-tier="C" data-command="airflow dags unpause my_dag">bật DAG my_dag</p>');
     assert.equal(status([said('chạy'), midTurn('DAG này làm gì vậy?')]).status, 0, 'a question does not stop an approved plan');
     assert.equal(status([said('chạy'), midTurn('khoan đã')]).status, 2, 'a stop does');
     assert.equal(status([said('chạy'), midTurn('khoan đã'), said('để tôi xem')]).status, 2, 'and keeps holding');
@@ -376,5 +381,80 @@ test('tier-c-guard: a mid-turn message takes back a force push the user had name
     writePlan(home, '/fake/ws', 'p.html', '<!--\n---\nstatus: approved\nsession: s-fp\n---\n-->\n<p data-force-push="feat/x">x</p>');
     assert.equal(push([said('chạy')]), 0);
     assert.equal(push([said('chạy'), midTurn('khoan đã')]), 2, 'a stop holds a force push the plan had named');
+  });
+});
+
+test('a choice or agreement about criteria does not resume a stopped write', () => {
+  withSandbox(({ dir, home, autos }) => {
+    const tx = path.join(dir, 'events.txt');
+    const status = (stop, ...replies) => {
+      writeTranscript(tx, [said(stop), ...replies]);
+      return runHook({ tool_name: 'Bash', tool_input: { command: 'airflow dags pause demo' },
+        transcript_path: tx, cwd: '/fake/ws', session_id: 'resume' }, { home, autos }).status;
+    };
+    assert.equal(status('khoan đã', askRun('Chạy?', 'Bash'), answer('"Chạy?"="Chạy"')), 2);
+    assert.equal(status('khoan đã', askRun('Chọn giờ?'), answer('"Chạy?"="Chạy"')), 2);
+    assert.equal(status('chạy', askRun(), answer('"Chạy?"="Chưa"')), 2);
+    assert.equal(status('chạy', askRun('Chạy plan x.html?'), answer('"Chạy plan x.html?"="Không"')), 2);
+    assert.equal(status('khoan đã', { type: 'assistant', message: { content: 'x'.repeat(1024 * 1024) } }, said('đang xem')), 2);
+    assert.equal(status('khoan đã', said('chạy query kiểm tra trước đi')), 2);
+    for (const stop of ['khoan đã', '[Request interrupted by user]']) {
+      for (const reply of ['2', 'chốt tiêu chí thôi', 'đồng ý với nhận xét', 'duyệt bố cục', 'ok, còn giá thì sao?']) {
+        assert.equal(status(stop, said(reply)), 2, stop + ' / ' + reply);
+      }
+      for (const reply of ['chạy tiếp đi', 'chạy tiếp', 'chạy plan']) {
+        assert.equal(status(stop, midTurn(reply)), 0, stop + ' / ' + reply);
+      }
+      assert.equal(status(stop, answer('"Chạy?"="Chưa"')), 2);
+      assert.equal(status(stop, answer('"Chọn giờ?"="08:00"')), 2);
+      assert.equal(status(stop, askRun('Chạy plan test.html?'), answer('"Chạy plan test.html?"="Chạy"')), 0);
+      assert.equal(status(stop, said('xem lại'), said('đang đọc'), said('chốt tiêu chí thôi')), 2);
+    }
+    assert.equal(status('đợi tôi duyệt đã'), 2);
+  });
+});
+
+test('the plan exception belongs to the reviewed command, including the target', () => {
+  withSandbox(({ dir, home, autos }) => {
+    const cwd = '/fake/ws';
+    const tx = path.join(dir, 'events.txt');
+    const cmd = 'airflow dags pause demo';
+    const status = (body, command, words = 'DAG nào?') => {
+      writeTranscript(tx, [said('chạy'), said(words)]);
+      writePlan(home, cwd, 'p.html', '<!--\n---\nstatus: approved\nsession: scope\n---\n-->\n' + body);
+      return runHook({ tool_name: 'Bash', tool_input: { command }, transcript_path: tx, cwd,
+        session_id: 'scope' }, { home, autos }).status;
+    };
+    const plan = '<li data-tier="C" data-command="airflow dags pause demo">Pause demo</li>';
+    assert.equal(status(plan, cmd), 0);
+    assert.equal(status(plan, cmd + '_other'), 2);
+    assert.equal(status(plan, 'airflow dags unpause demo'), 2);
+    assert.equal(status(plan, cmd + ' && airflow dags pause other'), 2);
+    assert.equal(status(plan, cmd, 'khoan đã'), 2);
+    assert.equal(status('<li data-tier="C">Việc khác</li>', cmd), 2);
+    assert.equal(status('<!--' + plan + '-->', cmd), 2);
+    assert.equal(status(plan.replace('tier="C"', 'tier="A"'), cmd), 2);
+  });
+});
+
+test('a message draft belongs to its destination and a stop holds even a visible draft', () => {
+  withSandbox(({ dir, home, autos }) => {
+    const tx = path.join(dir, 'events.txt');
+    const cwd = '/fake/ws';
+    const body = 'Meeting moved to Tuesday';
+    const send = (target, records) => {
+      writeTranscript(tx, records);
+      const command = 'lark-cli im +messages-send --chat-id ' + target + ' --text "' + body + '"';
+      return runHook({ tool_name: 'Bash', tool_input: { command }, transcript_path: tx, cwd, session_id: 'dest' },
+        { home, autos }).status;
+    };
+    writePlan(home, cwd, 'p.html', '<!--\n---\nstatus: approved\nsession: dest\n---\n-->\n' +
+      '<blockquote data-send="oc_demo">' + body + '</blockquote>');
+    assert.equal(send('oc_demo', [said('chạy')]), 0);
+    assert.equal(send('oc_other', [said('chạy')]), 2);
+    assert.equal(send('oc_demo', [said(body), midTurn('khoan đã')]), 2);
+    assert.equal(send('oc_demo', [said(body), said('chỉ soạn nháp, đừng gửi')]), 2);
+    assert.equal(send('oc_demo', [said(body), said('chỉ soạn nháp')]), 2);
+    assert.equal(send('oc_demo', [said(body), said('chỉ soạn nháp'), said('gửi đi')]), 0);
   });
 });

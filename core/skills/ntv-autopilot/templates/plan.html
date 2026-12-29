@@ -10,7 +10,7 @@ cwd: {thư mục mở phiên}
   Trang plan VÍ DỤ, không phải khung. Soạn trang theo nội dung của việc (ntv-autopilot SKILL.md § 1); dùng lại khối
   nào hợp, bỏ khối nào không cần, thêm hình khi có thứ để thấy.
   Máy chỉ đọc: front matter ở comment đầu file (mở bằng "<!--" rồi "---", mỗi cái một dòng), data-tier="C",
-  data-force-push="<nhánh>", <blockquote data-send="<nơi gửi>">. Giữ nguyên link tới .plan-kit/ (hook chép bộ khối
+  data-command="<lệnh chính xác nếu cần>", data-force-push="<nhánh>", <blockquote data-send="<nơi gửi>">. Giữ nguyên link tới .plan-kit/ (hook chép bộ khối
   cạnh plan; trình duyệt của Orca không tải gì ngoài thư mục của trang). Ảnh để trong "<tên plan>.files/".
   Các khối có sẵn trong plan.css: .summary, .tldr, .weak, .q/.opts/.opt(.rec)/.g/.m/.khi/.ans,
   ol.steps > li[data-step], table.ba, figure/.board/.beat, details.trust.
@@ -26,44 +26,45 @@ cwd: {thư mục mở phiên}
 <h1>Báo cáo tuần gửi nhóm bán hàng tự động</h1>
 
 <div class="summary">
-  <div><b>Ai thấy gì đổi</b>Nhóm bán hàng nhận báo cáo thứ Hai 8:00, không chờ ai xuất tay</div>
-  <div><b>Chi phí</b>Không tốn thêm; khoảng 2 phút chạy mỗi tuần</div>
-  <div><b>Đường lui</b>Tắt lịch là về như cũ</div>
+  <div><b>Ai thấy gì đổi</b>Nhóm bán hàng nhận số đã chốt trước cuộc họp thứ Hai lúc 9:00 nếu nguồn về đúng hẹn.</div>
+  <div><b>Chi phí</b>Dùng lịch và dữ liệu sẵn có. Mỗi lượt mất khoảng hai phút.</div>
+  <div><b>Đường lui</b>Tắt lịch sẽ dừng tin mới. Tin đã gửi không thu hồi được.</div>
 </div>
 
-<div class="tldr"><p>Mỗi tuần tự đọc số từ bảng doanh thu, dựng một tin tóm tắt và gửi vào nhóm. Tuần đầu gửi bản thử cho user xem trước khi bật lịch.</p></div>
+<div class="tldr"><p>Ví dụ minh hoạ với dữ liệu giả. Nguồn cam kết chốt tuần trước lúc 8:30 thứ Hai. Hai trong bốn tuần gần nhất còn thiếu đơn lúc 8:00. Cả bốn tuần đều đủ lúc 8:45.</p></div>
+
+<div class="weak"><b>Nếu nguồn trễ</b> Chỉ gửi khi có xác nhận chốt đúng tuần. Đến 8:45 vẫn thiếu thì giữ tin và ghi lỗi cho người trực. Cả hai lựa chọn đều áp dụng điều kiện này.</div>
 
 <h2>Cần bạn quyết</h2>
 <div class="q" data-n="1">
-  <p class="ask">1. Gửi lúc nào · đề xuất: thứ Hai 8:00, vì nhóm họp 9:00</p>
+  <p class="ask">1. Nhóm cần giờ cố định hay cần số ngay khi chốt?</p>
   <div class="opts">
-    <div class="opt rec" data-v="thứ Hai 8:00"><b>thứ Hai 8:00</b><p class="g">+ Có số trước cuộc họp</p><p class="m">− Số chủ nhật có thể chưa đủ nếu đơn về trễ</p><p class="khi">Chọn khi: báo cáo dùng cho cuộc họp sáng thứ Hai</p></div>
-    <div class="opt" data-v="chủ nhật 20:00"><b>chủ nhật 20:00</b><p class="g">+ Đọc trước khi vào tuần</p><p class="m">− Gửi vào giờ nghỉ</p><p class="khi">Chọn khi: nhóm muốn xem từ tối chủ nhật</p></div>
+    <div class="opt rec" data-v="8:45"><b>Thứ Hai 8:45</b><p class="g">+ Dễ hẹn giờ đọc trước cuộc họp.</p><p class="m">− Ít thời gian chuẩn bị hơn.</p><p class="khi">Chọn khi nhóm cần giờ cố định.</p></div>
+    <div class="opt" data-v="Ngay khi chốt"><b>Ngay khi chốt</b><p class="g">+ Có thể đọc sớm hơn.</p><p class="m">− Giờ nhận thay đổi mỗi tuần.</p><p class="khi">Chọn khi cần chuẩn bị ngay.</p></div>
   </div>
 </div>
 
-<div class="weak"><b>Điểm yếu nhất:</b> số chủ nhật có thể thiếu đơn về trễ; kiểm ở dòng 1 của bảng kiểm.</div>
-
 <h2>Khi bạn gõ chạy, các việc này sẽ diễn ra</h2>
 <ol class="steps">
-  <li data-step="1">Có một bản tin tóm tắt số tuần, dựng tự động từ bảng doanh thu</li>
-  <li data-step="2">Bản tin của tuần trước ra đúng số như bảng gốc</li>
-  <li data-step="3">Gửi bản thử cho riêng user
-    <blockquote data-send="user (tin riêng)">Báo cáo tuần 51: doanh thu 1,2 tỷ (+8%), 3 khách mới…</blockquote></li>
-  <li data-step="4" data-tier="C">Bật lịch gửi thứ Hai 8:00 vào nhóm bán hàng: từ đó mọi người trong nhóm nhận tin mỗi tuần, tin đã gửi không thu lại được</li>
+  <li data-step="1">Dựng tin và kiểm trên bản sao cả tuần đủ đơn lẫn tuần có đơn về trễ.</li>
+  <li data-step="2">So số theo từng nhóm khách với số đã chốt. Kiểm việc giữ tin khi thiếu xác nhận hoặc sai tuần.</li>
+  <li data-step="3" data-tier="C">Gửi bản thử cho riêng bạn
+    <blockquote data-send="ou_demo">Báo cáo thử tuần 51. Doanh thu 1,2 tỷ đồng, tăng 8%. Có 3 khách mới.</blockquote></li>
+  <li data-step="4" data-tier="C">Khi kiểm tra đạt và bot còn quyền gửi, bật lịch thứ Hai theo lựa chọn trên cho nhóm bán hàng. Mỗi tuần gửi tối đa một tin, không thu hồi được.</li>
 </ol>
 
 <h2>Bạn sẽ thấy gì để biết nó chạy đúng</h2>
 <table>
   <tr><th>Kết quả</th><th>Bằng chứng</th><th>Ai xem</th></tr>
-  <tr><td>Số trong tin đúng</td><td>Bảng so số tuần trước: tin và bảng gốc, từng nhóm khách</td><td>agent, gửi bạn ảnh bảng so</td></tr>
-  <tr><td>Tin đọc rõ trên điện thoại</td><td>Tin thử ở bước 3</td><td>bạn</td></tr>
+  <tr><td>Đúng kỳ, đủ đơn</td><td>Giờ chốt và danh sách đơn tại giờ gửi so với bản chốt. Ca trễ sau 8:45 không gửi tin.</td><td>Người trực</td></tr>
+  <tr><td>Tính đúng</td><td>Bảng so từng nhóm khách với nguồn đã chốt.</td><td>Bạn</td></tr>
+  <tr><td>Đúng nơi nhận</td><td>Tin thử riêng và lần gửi đầu tiên vào nhóm sau khi bật lịch.</td><td>Bạn và người trực</td></tr>
 </table>
 
 <h2>Trước và sau</h2>
 <table class="ba">
   <tr><th>Việc</th><th>Trước</th><th>Sau</th></tr>
-  <tr><td>Nhóm bán hàng</td><td>Chờ một người xuất file thứ Hai</td><td>Nhận tin lúc 8:00</td></tr>
+  <tr><td>Nhóm bán hàng</td><td>Chờ một người xuất file thứ Hai</td><td>Nhận số đã chốt theo giờ đã chọn</td></tr>
 </table>
 
 <p><b>Không làm:</b> báo cáo theo ngày ("tuần là đủ").</p>
@@ -71,8 +72,8 @@ cwd: {thư mục mở phiên}
 <details class="trust">
   <summary>Cho agent: thiết kế, cách kiểm, thư mục, worker</summary>
   <p><b>Thiết kế:</b> job <code>jobs/weekly_report.py</code> đọc bảng bằng client có sẵn của repo; tin dựng từ một template; lịch bằng scheduler của repo.</p>
-  <p><b>Cách kiểm:</b> bước 2 so tổng từng nhóm khách với một query riêng trên dữ liệu thật của tuần trước.</p>
-  <p><b>Cần sẵn:</b> quyền gửi vào nhóm của bot (kiểm: gọi API danh sách nhóm của bot, thấy nhóm) · có.</p>
+  <p><b>Cách kiểm:</b> phát lại bốn ảnh dữ liệu lúc 8:00 và 8:45, so tập mã đơn với bản chốt cuối mỗi kỳ. Kiểm riêng phép cộng trên bản sao.</p>
+  <p><b>Cần sẵn:</b> hồ sơ quyền gửi tin của bot tại nhóm oc_demo và với người nhận ou_demo cho phép gửi trong ví dụ này. Kiểm lại trước khi gửi. Nếu chỉ thấy tên nhóm thì chưa đủ căn cứ bật lịch.</p>
   <p><b>Thư mục:</b> <code>{đường dẫn tuyệt đối của repo hay worktree}</code></p>
   <p><b>Worker:</b> không, coordinator tự làm.</p>
 </details>

@@ -107,6 +107,7 @@ test('install.cjs --home <tmp> unregisters retired hooks, prunes dead symlinks, 
     assert.throws(() => fs.lstatSync(deadLink));
 
     const installed = JSON.parse(fs.readFileSync(path.join(claudeDir, 'settings.json'), 'utf8'));
+    assert.deepEqual(require('../tools/check-claude-profile.cjs').differences(installed), []);
     const rawSettings = JSON.stringify(installed.hooks);
     for (const h of RETIRED_HOOKS) {
       assert.doesNotMatch(rawSettings, new RegExp(h.replace('.', '\\.')), `retired ${h} should be unregistered`);
@@ -150,6 +151,7 @@ test('install.cjs --home <dir with spaces> removes retired and dead hooks', () =
     });
     assert.equal(r.status, 0, `install failed: ${r.stderr}\n${r.stdout}`);
     const installed = JSON.parse(fs.readFileSync(path.join(claudeDir, 'settings.json'), 'utf8'));
+    assert.deepEqual(require('../tools/check-claude-profile.cjs').differences(installed), []);
     const rawSettings = JSON.stringify(installed.hooks);
     assert.doesNotMatch(rawSettings, /watch-guard\.cjs/, 'watch-guard should be removed even when $HOME has spaces');
     assert.doesNotMatch(rawSettings, /turn-guard\.cjs/, 'turn-guard should be removed even when $HOME has spaces');
@@ -185,4 +187,16 @@ test('install.cjs adds the harness env keys, keeps the user\'s env and other set
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }
+});
+
+test('profile check reports missing registrations and Auto Mode drift without exposing settings', () => {
+  const { differences } = require('../tools/check-claude-profile.cjs');
+  const settings = structuredClone(require('../settings/claude-settings.shared.json'));
+  assert.deepEqual(differences(settings), []);
+  const group = settings.hooks.PreToolUse.find(g => g.matcher === 'Agent|Task');
+  group.hooks[0] = { type: 'command', command: 'node', args: ['C:\\User Dir\\hooks\\subagent-background.cjs'] };
+  assert.deepEqual(differences(settings), []);
+  group.matcher = 'Other';
+  settings.autoMode.allow.push('private local note');
+  assert.deepEqual(differences(settings), ['PreToolUse Agent|Task subagent-background.cjs', 'autoMode']);
 });

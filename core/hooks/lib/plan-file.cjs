@@ -1,9 +1,9 @@
 'use strict';
 /**
  * plan-file.cjs - Đọc file plan HTML (~/.claude/plans/<cwd-slug>/*.html).
- * Chỉ đọc 4 dấu máy đọc được:
+ * Đọc các dấu máy đọc được:
  * - front matter trong comment mở đầu file (`<!--\n---\n...\n---\n-->`): status, session, approved
- * - phần tử có `data-tier="C"` (chữ của bước không quay lại được)
+ * - phần tử có `data-tier="C"` và data-command (lệnh đã trình cho bước đó)
  * - thuộc tính `data-force-push="<nhánh>"`
  * - `<blockquote data-send="<nơi gửi>">` (chữ tin sẽ gửi, nguyên văn)
  * Bỏ qua mọi chữ trong comment, script, style, svg, textarea, template, noscript, head.
@@ -102,6 +102,7 @@ function readPlan(html) {
   const { front, body } = parseFrontMatter(html);
   const clean = stripIgnored(body);
   const tierC = [];
+  const commands = [];
   const forcePush = [];
   const sends = [];
 
@@ -124,7 +125,10 @@ function readPlan(html) {
     if (Object.prototype.hasOwnProperty.call(attrs, 'data-tier') && attrs['data-tier'].trim().toUpperCase() === 'C') {
       const inner = selfClosing ? '' : findInnerHtml(clean, tag, afterOpen);
       const text = htmlToText(inner, false);
-      if (text) tierC.push(text);
+      if (text) {
+        tierC.push(text);
+        if (attrs['data-command']?.trim()) commands.push(attrs['data-command'].trim());
+      }
     }
 
     if (tag === 'blockquote' && Object.prototype.hasOwnProperty.call(attrs, 'data-send')) {
@@ -134,7 +138,7 @@ function readPlan(html) {
     }
   }
 
-  return { front, tierC, forcePush, sends };
+  return { front, tierC, commands, forcePush, sends };
 }
 
 // Copy core/scripts/plan-kit into `<planDir>/.plan-kit/` when missing or changed.

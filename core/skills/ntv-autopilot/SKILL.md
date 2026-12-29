@@ -1,6 +1,6 @@
 ---
 name: ntv-autopilot
-description: "Quy trình cho một khối việc cần chốt phạm vi (từ hai phần thay đổi riêng trở lên trong repo, hoặc ảnh hưởng tới thứ người khác đang dùng mà user chưa nói rõ): plan, duyệt, chạy, giao worker, review, ship, báo cáo. Nạp trước khi viết plan, trước thay đổi đầu tiên của khối như vậy, trước khi giao worker Orca hay giao review, hoặc khi user gõ /ntv-autopilot. Việc nhỏ hơn mà user giao rõ thì làm luôn (CLAUDE.md § Lời chốt và câu hỏi); câu hỏi hay việc chỉ đọc thì trả lời luôn."
+description: "Quy trình cho một khối việc cần chốt phạm vi (từ hai phần thay đổi riêng trở lên trong repo, hoặc ảnh hưởng tới thứ người khác đang dùng mà user chưa nói rõ): plan, duyệt, chạy, giao worker, review, ship, báo cáo. Nạp trước khi viết plan, trước thay đổi đầu tiên của khối như vậy, trước khi giao worker Orca hay giao review, hoặc khi user gõ /ntv-autopilot. Việc nhỏ hơn mà user giao rõ thì làm luôn (CLAUDE.md § Lời chốt và câu hỏi); hỏi đáp chỉ đọc vẫn kiểm căn cứ và tính khả thi theo luật lõi, không cần plan."
 ---
 
 # /ntv-autopilot
@@ -19,15 +19,20 @@ quay lại được. **Gỡ khi:** nền tảng có cơ chế duyệt và chạy
     `cwd: <thư mục>`, và khi duyệt `approved: "<lời user>" <yyyy-mm-dd HH:MM> UTC+7`;
   - bước không quay lại được hay chạm người khác: phần tử có `data-tier="C"` (thuộc tính user không thấy), chữ nêu
     từng tác động;
+  - với lệnh Airflow hoặc Docker qua SSH thuộc diện `tier-c-guard`, thêm `data-command` vào chính bước C
+    có nội dung hiển thị. Ghi đúng lệnh sẽ chạy (mã hoá HTML, không secret), cho xem lệnh trong phần kỹ thuật
+    trước khi duyệt. Khi user hỏi xen, hook chỉ dùng ngoại lệ của plan cho đúng lệnh đó. Không thêm vào plan
+    đã duyệt để vượt chặn. Nếu không thể ghi lệnh an toàn, để trống và nêu giới hạn trước khi trình.
   - force push: `data-force-push="<nhánh>"`;
-  - tin sẽ gửi: `<blockquote data-send="<nơi gửi>">` chữ nguyên văn sẽ gửi.
+  - tin sẽ gửi: `<blockquote data-send="<ID hoặc địa chỉ nhận chính xác>">` chữ nguyên văn sẽ gửi.
 - **Phần user đọc**: soạn theo nội dung của việc và theo kết quả, để đọc một lần là quyết được; không
   file, lệnh, tên hàm hay chữ kỹ thuật nào ngoài phần cho agent. Có đủ các ý sau, thứ tự và hình thức tuỳ
   việc:
   - đầu trang: việc gì đổi cho ai, cách làm, chi phí, đường lui, rủi ro chính;
   - các quyết định của user lên trước, đánh số; mỗi câu là một lựa chọn thật, đề xuất trước, mỗi phương
     án có được, mất và "Chọn khi"; không có lựa chọn thật thì không thành câu hỏi;
-  - điểm yếu nhất của plan và chỗ kiểm nó;
+  - điều kiện có thể đổi lựa chọn, kết quả kiểm và cách xử lý khi thiếu, ngay cạnh đề xuất. Không giấu
+    điều kiện chưa rõ trong phần kỹ thuật hay coi lời duyệt là bằng chứng rằng điều kiện đã đạt.
   - các bước làm theo kết quả mỗi bước đem lại, dưới ý "khi bạn gõ chạy, các việc này sẽ diễn ra"; lời thường,
     không gắn nhãn cảnh báo hay "chạm người khác"; bước nào không lấy lại được thì nói thẳng trong câu của nó;
   - user sẽ thấy gì để biết việc chạy đúng (ảnh trang, số khớp nguồn, tin thử đã nhận) và ai xem;
@@ -38,10 +43,14 @@ quay lại được. **Gỡ khi:** nền tảng có cơ chế duyệt và chạy
   - hình khi có thứ để thấy (storyboard, bảng dữ liệu mẫu, mockup, sơ đồ luồng);
   - cuối trang, phần cho agent, gập sẵn: thiết kế, file, lệnh, thư mục, cách kiểm kỹ thuật, thứ cần sẵn
     và kết quả kiểm hôm nay, worker và model.
-- Trước khi trình: đọc mọi thứ đọc được; bước nào chạy thử an toàn được (tạo mới, xoá được, không tốn
-  tiền, không chạm ai) thì chạy thử luôn và ghi kết quả. Chỉ điều chỉ user quyết mới thành câu hỏi.
-  Việc khó đảo ngược (schema, migration, contract công khai, dữ liệu người khác đọc): thêm một thiết kế
-  độc lập (context mới, không nhận thiết kế của coordinator) rồi so, ghi chỗ nhận và chỗ bỏ.
+- Trước khi trình, đi ngược từ từng kết quả tới nguồn, quyền, khả năng đáp ứng và hạn cuối. Tìm tình huống
+  các dẫn chứng đều đúng mà kế hoạch vẫn thất bại. Kiểm ngay phần đọc được trong quyền và ngân sách.
+  Thử bước chưa thể xác minh qua đọc nếu được phép, cô lập, dọn được, miễn phí và không chạm ai.
+- Nếu thiếu điều kiện làm phương án bất khả thi, tìm phương án khác trước khi xin duyệt. Nếu chỉ biết lúc chạy,
+  nêu tín hiệu cần kiểm, nhánh thay thế đã dự trù và điểm dừng trước tác động. Chỉ hỏi điều user phải quyết.
+- Với việc khó đảo ngược hoặc tốn kém nếu làm lại, dùng một phiên độc lập trong hạn mức. Cho mục tiêu, ràng buộc
+  và nguồn, chưa cho thiết kế của tác giả. Yêu cầu tìm điều kiện bị bỏ sót và thiết kế độc lập rồi đối chiếu.
+  Coordinator tự kiểm bằng chứng có thể đảo quyết định, kể cả khi scout hoặc reviewer báo đạt.
 
 ## 2. Trình và duyệt
 
@@ -67,13 +76,13 @@ quay lại được. **Gỡ khi:** nền tảng có cơ chế duyệt và chạy
 
 ## 3. Chạy
 
-- Đầu tiên kiểm lại thứ cần sẵn; thiếu thì để lại bước cần nó, chạy phần còn lại.
-- Mọi bước plan có thì làm, không hỏi lại, kể cả bước `data-tier="C"`.
-- Phát sinh: sửa để kết quả đúng điều đã duyệt → làm, báo một dòng. Điểm đổi phạm vi, rủi ro, chi phí,
-  thứ người dùng thấy, hay cần đoán ý user → để lại, hỏi trong báo cáo. Còn lại agent tự quyết, ghi
-  vào `Quyết định thay bạn`.
-- User nhắn giữa chừng: câu hỏi thì trả lời rồi chạy tiếp; tin đổi việc hay bảo dừng thì dừng sau bước
-  đang làm, plan về `draft`. User ngắt lượt (bấm dừng, không nhắn): hỏi lại các bước `data-tier="C"` còn
+- Kiểm lại điều kiện dễ đổi sát bước phụ thuộc. Khi thiếu, theo nhánh đã duyệt hoặc để lại bước phụ thuộc,
+  tiếp tục phần độc lập. Đúng việc, đích, tác động và quyền còn hiệu lực thì làm đến hết, kể cả bước C.
+  Tuân thủ xác nhận bắt buộc ở hệ đích. Bản nháp đã hiện chưa chứng minh quyền gửi.
+- Phát sinh: tự xử lý trong giới hạn đã duyệt, báo một dòng. Điểm đổi phạm vi, rủi ro, chi phí,
+  thứ người dùng thấy, hay cần đoán ý user → để lại, hỏi trong báo cáo. Ghi lựa chọn ảnh hưởng kết quả vào `Quyết định thay bạn`.
+- User nhắn giữa chừng: câu hỏi thì trả lời rồi chạy tiếp; tin đổi việc hay bảo dừng thì ngừng bước mới,
+  đưa plan về `draft`. Duyệt tiêu chí hay trả lời bằng một số không gỡ lệnh dừng. User ngắt lượt (bấm dừng, không nhắn): hỏi lại các bước `data-tier="C"` còn
   lại một lần.
 - Bước chỉ user làm được: báo ngay (việc gì, link), chạy tiếp phần khác.
 
@@ -99,7 +108,7 @@ quay lại được. **Gỡ khi:** nền tảng có cơ chế duyệt và chạy
   reviewer, trừ việc nhỏ (một sửa đổi, không ở đường nhạy cảm) đã có bằng chứng đúng tầng (UI: ảnh;
   logic: test đỏ rồi xanh).
 - Vòng 1 đọc cả diff, báo mọi thứ thấy. Vòng 2 (tối đa): reviewer mới, chỉ đọc bản sửa và danh sách
-  finding. Coordinator quyết từng finding, đối chiếu ít nhất một bằng chứng với nguồn thật; PASS chỉ là
+  finding. Coordinator quyết từng finding, kiểm từng bằng chứng có thể đổi quyết định tại nguồn; PASS chỉ là
   đầu vào. Không sửa thì ghi vào PR và báo user.
 - Đường nhạy cảm (tiền, quyền, dữ liệu riêng tư, migration, tin gửi khách, dữ liệu người khác đọc): thêm
   phép so số với nguồn trên bản sao dữ liệu.
@@ -108,12 +117,15 @@ quay lại được. **Gỡ khi:** nền tảng có cơ chế duyệt và chạy
 
 ## 6. Ship
 
-- Trước merge: đọc toàn bộ diff tới đúng SHA sẽ merge, chạy check của repo trên SHA đó, đọc test nào
-  thật sự đã chạy. Head chứa base mới nhất trước lần push cuối.
+- Chỉ merge khi quyền bao gồm merge và tác động sau merge. Trên đúng SHA, đọc cả diff, kiểm review,
+  check của repo, test thực chạy và quy định nhánh. Head chứa base mới nhất trước lần push cuối.
+  CI đang chạy thì chờ. Không có checks thì xác minh vì sao từ cấu hình và trạng thái CI, ghi bằng chứng
+  kiểm thay thế nếu repo cho phép. Thiếu kiểm bắt buộc hoặc không rõ nguyên nhân thì giữ bước merge.
+  SHA đổi thì kiểm lại. Phân biệt chờ CI, review, quyền hệ đích, hook hay Auto mode với chờ user quyết.
 - Nhiều PR một lúc: gộp lên một nhánh tích hợp từ base mới nhất, test một lần, mở một PR từ nhánh đó để
   pipeline nhánh chính chạy một lần. PR kế chỉ merge khi pipeline nhánh chính của lần trước đã xanh.
-- Sau merge: "đã deploy" chỉ khi đọc lại đích (thứ đang chạy trên production). Sai sau deploy: nguyên
-  nhân chưa chứng minh, hay bản sửa ra chậm hơn một lần revert, thì revert trước.
+- Sau merge: "đã deploy" chỉ khi đọc lại đích (thứ đang chạy trên production). Khi sai, theo đường lui
+  đã duyệt và quy định hệ đích. Chỉ revert nếu được phép và an toàn, giữ nguyên lệnh cấm bật lại hệ cũ.
 
 ## 7. Báo cáo
 
