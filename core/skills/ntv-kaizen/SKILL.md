@@ -49,11 +49,8 @@ phiên: hook `session-end` có thể coi là đã chạy mà không nhắc, nên
      việc khác nhau, một hook hay script chạy sai? → ghi file.
    - **Phát hiện muộn điều có thể kiểm từ đầu và đủ để đổi quyết định**, kể cả hỏi đáp không có plan? →
      ghi file. Phân biệt thiếu nguồn, hiểu sai, thiếu quyền và trạng thái đổi sau duyệt.
-   - **Lỗi đơn lẻ còn lại** mà có bằng chứng agent làm sai hướng dẫn rõ? → chỉ thêm một dòng tên kiểu lỗi
-     vào `~/Desktop/kaizen-sai-so.md` (không chuyện, không ngày). Kiểu lỗi đã có trong file đó hay trong
-     `counts.md` thì ghi file kaizen, vì nó đã lặp qua nhiều phiên.
-   - Còn lại (một biến thể lệnh hook không bắt, cảm nhận của một phiên, lỗi của chỉ dẫn gốc của Claude
-     Code mà user không sửa được): không ghi.
+   - Còn lại (agent làm sai điều hướng dẫn đã nói rõ, một biến thể lệnh hook không bắt, cảm nhận của một
+     phiên, lỗi của chỉ dẫn gốc của Claude Code mà user không sửa được): không ghi.
    Agent được từ chối ghi điều không qua bộ lọc này, kể cả khi trong phiên có người gợi ý ghi; báo cáo
    nói một dòng vì sao.
 3. File: `~/Desktop/kaizen-<yymmdd>-<slug>.md`, tiếng Việt, tự đứng được (không trỏ tới plan hay file
@@ -85,7 +82,6 @@ phiên: hook `session-end` có thể coi là đã chạy mà không nhắc, nên
 - Trước khi bỏ chi tiết của một lỗi lặp hoặc lỗi có thể làm đổi quyết định, giữ ca hồi quy giả lập không
   chứa dữ liệu riêng. Dùng test tự động nếu có thể. Với hành vi điều tra và ủy quyền, theo
   `docs/decision-checks/README.md` của repo harness. Chấm độc lập cả báo đạt sai và hỏi thừa.
-  Nếu chưa thử được trong ngân sách, ghi chưa đo. Số lần cộng dồn trong `counts.md` không phải tỷ lệ.
+  Nếu chưa thử được trong ngân sách, ghi chưa đo.
 - Phiên áp xử lý hết trong phiên, không ghi file kaizen mới, kể cả khi hook `session-end` nhắc.
-- Áp xong: xoá file kaizen; cộng số của chúng và các dòng trong `~/Desktop/kaizen-sai-so.md` vào `counts.md`
-  (không chuyện, không ngày) trong cùng PR, rồi xoá file sai số đó.
+- Áp xong: xoá file kaizen.
