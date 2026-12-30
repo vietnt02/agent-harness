@@ -1,6 +1,6 @@
 ---
 name: ntv-autopilot
-description: "Quy trình cho một khối việc cần chốt phạm vi (từ hai phần thay đổi riêng trở lên trong repo, hoặc ảnh hưởng tới thứ người khác đang dùng mà user chưa nói rõ): plan, duyệt, chạy, giao worker, review, ship, báo cáo. Nạp trước khi viết plan, trước thay đổi đầu tiên của khối như vậy, trước khi giao worker Orca hay giao review, hoặc khi user gõ /ntv-autopilot. Việc nhỏ hơn mà user giao rõ thì làm luôn (CLAUDE.md § Lời chốt và câu hỏi); hỏi đáp chỉ đọc vẫn kiểm căn cứ và tính khả thi theo luật lõi, không cần plan."
+description: "Lập plan, duyệt, chạy, giao worker, review, ship và báo cáo cho thay đổi không nhẹ: từ hai thay đổi riêng (dù chung một PR), làm gián đoạn hệ thống đang chạy, hoặc khó lùi (nâng phiên bản, migration, đổi quyền), kể cả khi user đã bảo làm. Nạp trước khi viết plan, trước thay đổi đầu tiên của việc như vậy (gồm lúc khảo sát xong và user bảo làm), trước khi giao worker Orca hay giao review, hoặc khi user gõ /ntv-autopilot. Một thay đổi nhỏ, lùi lại được bằng một bước thì làm luôn (CLAUDE.md § Lời chốt và câu hỏi); hỏi đáp chỉ đọc vẫn kiểm căn cứ và tính khả thi theo luật lõi, không cần plan."
 ---
 
 # /ntv-autopilot
@@ -43,8 +43,12 @@ quay lại được. **Gỡ khi:** nền tảng có cơ chế duyệt và chạy
   - hình khi có thứ để thấy (storyboard, bảng dữ liệu mẫu, mockup, sơ đồ luồng);
   - cuối trang, phần cho agent, gập sẵn: thiết kế, file, lệnh, thư mục, cách kiểm kỹ thuật, thứ cần sẵn
     và kết quả kiểm hôm nay, worker và model.
-- Trước khi trình, đi ngược từ từng kết quả tới nguồn, quyền, khả năng đáp ứng và hạn cuối. Tìm tình huống
-  các dẫn chứng đều đúng mà kế hoạch vẫn thất bại. Kiểm ngay phần đọc được trong quyền và ngân sách.
+- Trước khi trình, rà hết đường từ bước đầu tới lúc dọn xong, như thể user vắng mặt ngay sau khi duyệt. Chỗ nào
+  sẽ phải dừng để xin quyền, nhờ user thao tác hay đổi cách làm thì khảo sát luôn và ghi vào plan. Hay sót nhất:
+  merge và deploy, cổng duyệt ở repo kế tiếp, token có đủ quyền không, máy sẽ chạy có kết nối được không, nguồn dự
+  phòng, đường lui, dọn dẹp. Lời duyệt plan bao luôn các quyền và phương án dự phòng nêu ở phần user đọc.
+- Với từng kết quả, kiểm nguồn, khả năng đáp ứng và hạn cuối. Tìm tình huống mọi dẫn chứng đều đúng mà kế hoạch vẫn
+  thất bại. Kiểm ngay phần đọc được trong quyền và ngân sách.
   Thử bước chưa thể xác minh qua đọc nếu được phép, cô lập, dọn được, miễn phí và không chạm ai.
 - Nếu thiếu điều kiện làm phương án bất khả thi, tìm phương án khác trước khi xin duyệt. Nếu chỉ biết lúc chạy,
   nêu tín hiệu cần kiểm, nhánh thay thế đã dự trù và điểm dừng trước tác động. Chỉ hỏi điều user phải quyết.
@@ -80,11 +84,11 @@ quay lại được. **Gỡ khi:** nền tảng có cơ chế duyệt và chạy
   tiếp tục phần độc lập. Đúng việc, đích, tác động và quyền còn hiệu lực thì làm đến hết, kể cả bước C.
   Tuân thủ xác nhận bắt buộc ở hệ đích. Bản nháp đã hiện chưa chứng minh quyền gửi.
 - Phát sinh: tự xử lý trong giới hạn đã duyệt, báo một dòng. Điểm đổi phạm vi, rủi ro, chi phí,
-  thứ người dùng thấy, hay cần đoán ý user → để lại, hỏi trong báo cáo. Ghi lựa chọn ảnh hưởng kết quả vào `Quyết định thay bạn`.
+  thứ người dùng thấy, hay cần đoán ý user → để lại, hỏi trong báo cáo (cần quyền ngoài plan thì báo ngay, xem dưới). Ghi lựa chọn ảnh hưởng kết quả vào `Quyết định thay bạn`.
 - User nhắn giữa chừng: câu hỏi thì trả lời rồi chạy tiếp; tin đổi việc hay bảo dừng thì ngừng bước mới,
   đưa plan về `draft`. Duyệt tiêu chí hay trả lời bằng một số không gỡ lệnh dừng. User ngắt lượt (bấm dừng, không nhắn): hỏi lại các bước `data-tier="C"` còn
   lại một lần.
-- Bước chỉ user làm được: báo ngay (việc gì, link), chạy tiếp phần khác.
+- Bước chỉ user làm được, hay cần quyền ngoài plan: báo ngay (việc gì, link), chạy tiếp phần khác.
 
 ## 4. Ai làm
 
@@ -134,7 +138,8 @@ quay lại được. **Gỡ khi:** nền tảng có cơ chế duyệt và chạy
   `**Đã park:**` (vì sao, cần lệnh hay quyết định gì), `**Ngoài phạm vi:**`, `**CHƯA kiểm:**`; câu hỏi
   đánh số ở cuối, đề xuất trước. Mục nào không có gì thì bỏ.
 - `status: done` khi mọi bước đã chạy, mọi kết quả và mọi cách kiểm có `→ đạt:` hay `→ bạn ok:`, và không còn
-  điều chưa kiểm. Lời user duyệt một việc gọi tên trong báo cáo: thêm vào plan rồi chạy, không trình lại.
+  điều chưa kiểm. Lời user duyệt một việc gọi tên trong báo cáo: thêm vào plan rồi chạy, không trình lại;
+  việc không nhẹ thì trình phần thêm trước.
 
 ## 8. Khi không có người (automation Orca, bot)
 

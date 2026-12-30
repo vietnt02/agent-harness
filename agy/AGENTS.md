@@ -14,7 +14,7 @@ Phiên Orca khởi chạy như dispatched worker (prompt đầu có preamble `Yo
 
 Skill `ntv-*` trong `~/.gemini/config/skills/` nối thẳng từ `core/skills/` của `agent-harness`, dùng thuật ngữ của Claude Code: "Claude" trong skill là agent đang chạy (ở đây là Agy), trừ chỗ nói model Claude làm worker hay subagent. Trên Agy:
 
-- **Lời chốt:** như Claude: việc cần chốt phạm vi thì nạp `ntv-autopilot` theo mô tả của nó; việc nhỏ hơn mà user giao rõ thì làm luôn (`CLAUDE.md` § Lời chốt và câu hỏi).
+- **Lời chốt:** như Claude: thay đổi không nhẹ thì nạp `ntv-autopilot` và lập plan trước, thay đổi nhẹ thì làm luôn (`CLAUDE.md` § Lời chốt và câu hỏi).
 - **Tên công cụ:** `Read` → `read_file`, `Write` → `write_file`, `Edit` → `edit_file`, `Bash` → `run_command`, `AskUserQuestion` → `ask_question`; `run_in_background` → `WaitMsBeforeAsync: 500` (lệnh tự thoát) hay `IsDaemon: true` (tiến trình chạy mãi).
 - **File plan và session ID:** plan ở `~/.claude/plans/<cwd-slug>/<yymmdd>-<topic>.html`, chép từ `templates/plan.html` của `ntv-autopilot` (`<cwd-slug>`: mọi ký tự ngoài `[A-Za-z0-9]` trong đường dẫn cwd thành `-`) với `session: <Conversation ID>` lấy từ `<user_information>`, để hook nhận đúng plan đã duyệt.
 - **Hook:** bridge `~/.gemini/config/claude-hook-bridge.cjs` chạy đúng các hook Claude Code chạy (registry `settings/claude-settings.shared.json`); câu hook nhắc tên công cụ Claude thì đọc theo bảng trên.

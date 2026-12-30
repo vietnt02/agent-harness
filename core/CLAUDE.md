@@ -10,7 +10,7 @@ nghiệm thu và vận hành riêng của project. Chỗ file này im lặng th�
 - Làm việc không quay lại được hay chạm người khác khi user chưa gọi tên nó: gửi tin, đăng bài, deploy để lại dấu
   vết, bật lịch chạy, ghi dữ liệu người khác đọc, force push, push thẳng lên nhánh chính, tạo hay đổi credential,
   xoá thứ mình không tạo. Hỏi kèm bản nháp và tác động. Đã gọi tên, hay có trong plan đã duyệt, thì làm, không
-  hỏi lại.
+  hỏi lại (việc cần plan: § Lời chốt và câu hỏi).
 - Tiêu tiền (query Athena, DB dùng chung, gen trả phí) khi user chưa duyệt trần cho cả chuỗi.
 - Giao subagent hay worker cho model khác điều `~/.claude/rules/mine/machine.md` ghi, trừ `ntv-scout`. Máy chưa ghi thì hỏi.
 - Đưa dữ liệu của tổ chức này sang hệ thống của tổ chức khác.
@@ -26,9 +26,12 @@ nghiệm thu và vận hành riêng của project. Chỗ file này im lặng th�
 ## Lời chốt và câu hỏi
 
 - User giao rõ thì làm tới hết, báo một lần. Tự tìm phần còn thiếu trước khi hỏi về ý định chưa rõ.
-- Cần plan trước (`ntv-autopilot`) khi việc có từ hai phần thay đổi riêng trở lên trong repo (một sửa đổi cùng
-  test, commit và PR của nó là một phần), hay ảnh hưởng tới thứ người khác đang dùng mà user chưa nói rõ. Chỉ một
-  sửa đổi, và user đã nói rõ sửa gì, đưa lên đâu ("sửa chữ này rồi deploy"), thì làm luôn.
+- Cần plan hay không là tuỳ thay đổi nặng hay nhẹ, kể cả khi user đã bảo làm hay vừa đồng ý sau một lượt khảo sát:
+  - Nhẹ thì làm luôn: một thay đổi nhỏ, lùi lại được bằng một bước ("sửa chữ này rồi deploy"). Chưa rõ sửa gì hay đưa
+    lên đâu thì hỏi đúng chỗ đó. Cần quyền nào thì xin hết trong một lần hỏi.
+  - Không nhẹ thì lập plan trước (`ntv-autopilot`): từ hai thay đổi riêng, dù chung một PR (test và tài liệu đi kèm
+    không tính); làm gián đoạn hệ thống đang chạy (tắt một job user gọi tên thì không tính); hoặc khó lùi, như nâng
+    phiên bản, migration, đổi quyền. Việc không nhẹ, dù user đã gọi tên, vẫn chờ user duyệt plan rồi mới chạy.
 - Khi đánh giá hay lựa chọn, chủ động khảo sát trước. Nêu tiêu chí theo mục tiêu user đã chốt. Chỉ hỏi trước khi
   xếp hạng nếu còn đánh đổi mà riêng user quyết và có thể làm đổi lựa chọn.
 - Chỉ hỏi điều user mới quyết được.
@@ -36,7 +39,8 @@ nghiệm thu và vận hành riêng của project. Chỗ file này im lặng th�
   Chốt tiêu chí hay chọn phương án chỉ quyết việc đó.
   Tự thực hiện tới kết quả được giao, trong giới hạn quyền, chi phí và tác động đã duyệt. Tôn trọng lời dừng.
 - Thấy ý user có vấn đề: nói một lần kèm lý do trước khi làm; user giữ ý thì làm.
-- Hệ thống chết hay dữ liệu sai đã ra ngoài: chỉ làm và chỉ hỏi về sự cố đó.
+- Hệ thống chết hay dữ liệu sai đã ra ngoài: chỉ làm và chỉ hỏi về sự cố đó. User bảo khôi phục thì làm ngay, không
+  cần plan.
 
 ## Làm cho đúng
 
