@@ -1,6 +1,6 @@
 ---
 name: ntv-autopilot
-description: "Quy trình cho một khối việc cần plan, dù user đã bảo làm (nhiều thay đổi, kể cả chung một PR; việc làm gián đoạn hệ thống đang chạy hay khó lùi, như nâng phiên bản, migration, đổi quyền): plan, duyệt, chạy, giao worker, review, ship, báo cáo. Nạp trước khi viết plan, trước thay đổi đầu tiên của khối như vậy, trước khi giao worker Orca hay giao review, khi khảo sát xong mà user bảo làm, hoặc khi user gõ /ntv-autopilot. Một thay đổi nhỏ, lùi được bằng một bước, user đã giao rõ thì làm luôn (CLAUDE.md § Lời chốt và câu hỏi); hỏi đáp chỉ đọc vẫn kiểm căn cứ và tính khả thi theo luật lõi, không cần plan."
+description: "Lập plan, duyệt, chạy, giao worker, review, ship và báo cáo cho thay đổi không nhẹ: nhiều thay đổi (dù chung một PR), làm gián đoạn hệ thống đang chạy, hoặc khó lùi (nâng phiên bản, migration, đổi quyền), kể cả khi user đã bảo làm. Nạp trước khi viết plan, trước thay đổi đầu tiên của việc như vậy (gồm lúc khảo sát xong và user bảo làm), trước khi giao worker Orca hay giao review, hoặc khi user gõ /ntv-autopilot. Một thay đổi nhỏ, lùi lại được bằng một bước, user đã giao rõ thì làm luôn (CLAUDE.md § Lời chốt và câu hỏi); hỏi đáp chỉ đọc vẫn kiểm căn cứ và tính khả thi theo luật lõi, không cần plan."
 ---
 
 # /ntv-autopilot
@@ -43,12 +43,12 @@ quay lại được. **Gỡ khi:** nền tảng có cơ chế duyệt và chạy
   - hình khi có thứ để thấy (storyboard, bảng dữ liệu mẫu, mockup, sơ đồ luồng);
   - cuối trang, phần cho agent, gập sẵn: thiết kế, file, lệnh, thư mục, cách kiểm kỹ thuật, thứ cần sẵn
     và kết quả kiểm hôm nay, worker và model.
-- Trước khi trình, đi thử cả đường từ bước đầu tới lúc dọn xong, coi như user vắng mặt ngay sau khi duyệt. Chỗ nào
-  sẽ phải dừng để xin quyền, nhờ user thao tác hay đổi cách làm thì khảo sát ngay và đưa vào plan: merge, deploy,
-  cổng duyệt ở repo kế tiếp, token và quyền của nó, kết nối từ đúng máy sẽ chạy, nguồn dự phòng, đường lui, dọn dẹp.
-  Lời duyệt plan bao luôn các quyền và phương án dự phòng đã nêu.
-- Kiểm cả nguồn, khả năng đáp ứng và hạn cuối của từng kết quả. Tìm tình huống các dẫn chứng đều đúng mà kế hoạch
-  vẫn thất bại. Kiểm ngay phần đọc được trong quyền và ngân sách.
+- Trước khi trình, đi thử hết đường từ bước đầu tới lúc dọn xong, như thể user vắng mặt ngay sau khi duyệt. Chỗ nào
+  sẽ phải dừng để xin quyền, nhờ user thao tác hay đổi cách làm thì khảo sát luôn và ghi vào plan. Hay sót nhất:
+  merge và deploy, cổng duyệt ở repo kế tiếp, token có đủ quyền không, máy sẽ chạy có kết nối được không, nguồn dự
+  phòng, đường lui, dọn dẹp. Lời duyệt plan bao luôn các quyền và phương án dự phòng đã nêu.
+- Với từng kết quả, kiểm nguồn, khả năng đáp ứng và hạn cuối. Tìm tình huống mọi dẫn chứng đều đúng mà kế hoạch vẫn
+  thất bại. Kiểm ngay phần đọc được trong quyền và ngân sách.
   Thử bước chưa thể xác minh qua đọc nếu được phép, cô lập, dọn được, miễn phí và không chạm ai.
 - Nếu thiếu điều kiện làm phương án bất khả thi, tìm phương án khác trước khi xin duyệt. Nếu chỉ biết lúc chạy,
   nêu tín hiệu cần kiểm, nhánh thay thế đã dự trù và điểm dừng trước tác động. Chỉ hỏi điều user phải quyết.

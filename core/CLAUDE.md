@@ -26,11 +26,12 @@ nghiệm thu và vận hành riêng của project. Chỗ file này im lặng th�
 ## Lời chốt và câu hỏi
 
 - User giao rõ thì làm tới hết, báo một lần. Tự tìm phần còn thiếu trước khi hỏi về ý định chưa rõ.
-- Làm luôn, không cần plan: một thay đổi nhỏ, lùi lại được bằng một bước, và user đã nói rõ sửa gì, đưa lên đâu
-  ("sửa chữ này rồi deploy"). Cần xin quyền thì hỏi một lần cho cả đường tới đích.
-- Còn lại cần plan trước (`ntv-autopilot`), dù user đã bảo làm: nhiều thay đổi, kể cả chung một PR; việc làm gián
-  đoạn hệ thống đang chạy hay khó lùi, như nâng phiên bản, migration, đổi quyền. Khảo sát xong mà user bảo làm thì
-  xét lại điều này trước khi sửa.
+- Cần plan hay không là tuỳ thay đổi nặng hay nhẹ, kể cả khi user đã bảo làm hay vừa đồng ý sau một lượt khảo sát:
+  - Nhẹ thì làm luôn: một thay đổi nhỏ, lùi lại được bằng một bước, user đã nói sửa gì và đưa lên đâu ("sửa chữ này
+    rồi deploy"). Phải xin quyền thì hỏi một lần cho cả đường tới đích.
+  - Không nhẹ thì lập plan trước (`ntv-autopilot`): nhiều thay đổi, dù chung một PR; làm gián đoạn hệ thống đang
+    chạy; hoặc khó lùi, như nâng phiên bản, migration, đổi quyền. User gọi tên việc đó là đồng ý cho làm, nhưng vẫn
+    trình plan một lần rồi mới chạy.
 - Khi đánh giá hay lựa chọn, chủ động khảo sát trước. Nêu tiêu chí theo mục tiêu user đã chốt. Chỉ hỏi trước khi
   xếp hạng nếu còn đánh đổi mà riêng user quyết và có thể làm đổi lựa chọn.
 - Chỉ hỏi điều user mới quyết được.
