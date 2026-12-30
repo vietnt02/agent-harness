@@ -84,7 +84,7 @@ quay lại được. **Gỡ khi:** nền tảng có cơ chế duyệt và chạy
   tiếp tục phần độc lập. Đúng việc, đích, tác động và quyền còn hiệu lực thì làm đến hết, kể cả bước C.
   Tuân thủ xác nhận bắt buộc ở hệ đích. Bản nháp đã hiện chưa chứng minh quyền gửi.
 - Phát sinh: tự xử lý trong giới hạn đã duyệt, báo một dòng. Điểm đổi phạm vi, rủi ro, chi phí,
-  thứ người dùng thấy, hay cần đoán ý user → để lại, hỏi trong báo cáo. Ghi lựa chọn ảnh hưởng kết quả vào `Quyết định thay bạn`.
+  thứ người dùng thấy, hay cần đoán ý user → để lại, hỏi trong báo cáo (cần quyền ngoài plan thì báo ngay, xem dưới). Ghi lựa chọn ảnh hưởng kết quả vào `Quyết định thay bạn`.
 - User nhắn giữa chừng: câu hỏi thì trả lời rồi chạy tiếp; tin đổi việc hay bảo dừng thì ngừng bước mới,
   đưa plan về `draft`. Duyệt tiêu chí hay trả lời bằng một số không gỡ lệnh dừng. User ngắt lượt (bấm dừng, không nhắn): hỏi lại các bước `data-tier="C"` còn
   lại một lần.
