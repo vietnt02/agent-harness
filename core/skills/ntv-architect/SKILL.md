@@ -29,7 +29,8 @@ Chưa sửa code hay cấu hình nào ở đây.
    theo ca xấu nhất có thể. Chọn một theo mục đích và cách nó lớn lên, không theo số hôm nay. Hướng bị loại: một
    dòng "đã loại X vì …".
 6. **Lời khuyên:** nhận định thẳng (ý yếu hay chưa đến lúc thì nói); làm gì theo thứ tự, tránh gì; được, mất, và
-   điều gì thay đổi thì lời khuyên hết đúng; điều chưa kiểm. Nói bằng lời thường nguyên tắc nào dẫn tới lựa chọn
-   nào, chỉ nêu principle đã đọc trong phiên này.
+   điều gì thay đổi thì lời khuyên hết đúng; điều chưa kiểm. Câu trả lời luôn có phần "Dựa trên nguyên tắc nào": mỗi
+   principle đã quyết một lựa chọn là một dòng, gồm tên principle, ý của nó bằng lời thường, và lựa chọn nó dẫn tới.
+   Chỉ nêu principle đã đọc trong phiên này; không cái nào đổi lựa chọn thì nói vậy.
 7. **Khi user muốn làm:** việc nhẹ thì làm luôn (`CLAUDE.md` § Lời chốt và câu hỏi); không nhẹ thì thành plan của
    `ntv-autopilot`, điều còn mở thành câu hỏi đánh số.
