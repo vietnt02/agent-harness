@@ -7,9 +7,9 @@ Mỗi dòng một kiểu lỗi; phiên áp kaizen cộng số từ các file kai
 
 | Kiểu lỗi | Số lần |
 |---|---|
-| Kết luận, đề xuất hay thiết kế khi chưa đọc nguồn hoặc chưa đo ở đúng nơi | 22 |
-| Hook nhắc hay báo sai với việc đã làm, đã duyệt | 7 |
-| Làm khác hay đổi lại điều user đã chốt | 2 |
+| Kết luận, đề xuất hay thiết kế khi chưa đọc nguồn hoặc chưa đo ở đúng nơi | 26 |
+| Hook nhắc hay báo sai với việc đã làm, đã duyệt | 8 |
+| Làm khác hay đổi lại điều user đã chốt | 3 |
 | Làm thêm thứ user không nhờ | 3 |
 | Tiêu quá mức user đã duyệt, chỉ báo sau | 1 |
 | Lệnh hoàn tác làm mất sửa đổi chưa commit của chính việc đó | 1 |
@@ -27,7 +27,7 @@ Mỗi dòng một kiểu lỗi; phiên áp kaizen cộng số từ các file kai
 | Dùng hết lượt thử có hạn trước khi review xong | 1 |
 | Bỏ một bước của quy trình repo mà không nói với user | 1 |
 | Đem hiện trạng code ra cãi lại ý tưởng user đang kể, thay vì ghi khoảng cách thành việc cần làm | 1 |
-| Không dùng đúng từ user đã dùng, tự đổi sang từ khác | 2 |
+| Không dùng đúng từ user đã dùng, tự đổi sang từ khác | 3 |
 | Viết tài liệu tổng quan từ code và tài liệu cũ trước khi hỏi ý tưởng của người chủ dự án | 1 |
 | Đọc "đưa tôi X rồi làm" thành đưa xong làm luôn, không hỏi có chờ duyệt X không | 1 |
 | Chạy subagent ở foreground làm tin user không vào được | 1 |
@@ -35,6 +35,15 @@ Mỗi dòng một kiểu lỗi; phiên áp kaizen cộng số từ các file kai
 | Hỏi user điều tự suy ra được từ chỗ đặt thay đổi | 1 |
 | Đưa câu hỏi chỉ để thử hệ thống ra cho user như câu hỏi thật | 1 |
 | Vẽ sơ đồ bằng ký tự trong chat dù đã có ghi chép dùng Mermaid | 1 |
+| Không lập plan cho việc nặng, xin quyền từng khúc | 2 |
+| Đặt câu trả lời hay lời báo xong trước tool call cuối nên user không thấy | 2 |
+| Mở chủ đề khác hay làm bước mới khi câu với user còn mở | 1 |
+| Đề xuất một bước do người làm mà không xét họ có làm không | 1 |
+| Giao subagent không đặt model nên chạy model mặc định | 1 |
+| Dùng subagent cho việc code trong khi luật dặn dùng worker Orca | 1 |
+| Script tạm ghi file ra ngoài scratchpad vì dựng sai đường dẫn | 1 |
+| Viết phương án mới trong khuôn luật cũ dù số liệu cho thấy luật đó không hiệu quả | 1 |
+| Bỏ sót một phần câu hỏi của user | 1 |
 
 ## Bộ cũ (trước bản dựng lại, tag `v1-final`)
 
