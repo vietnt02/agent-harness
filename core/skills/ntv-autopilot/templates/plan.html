@@ -72,7 +72,8 @@ cwd: {thư mục mở phiên}
 <details class="trust">
   <summary>Cho agent: thiết kế, cách kiểm, thư mục, worker</summary>
   <p><b>Thiết kế:</b> job <code>jobs/weekly_report.py</code> đọc bảng bằng client có sẵn của repo; tin dựng từ một template; lịch bằng scheduler của repo.</p>
-  <p><b>Cách kiểm:</b> phát lại bốn ảnh dữ liệu lúc 8:00 và 8:45, so tập mã đơn với bản chốt cuối mỗi kỳ. Kiểm riêng phép cộng trên bản sao.</p>
+  <p><b>Cơ sở:</b> playbook <code>feature</code>; <code>principle-make-operations-idempotent</code> → job chạy lại không gửi tin thứ hai trong tuần.</p>
+  <p><b>Cách kiểm:</b> phát lại bốn ảnh dữ liệu lúc 8:00 và 8:45, so tập mã đơn với bản chốt cuối mỗi kỳ. Kiểm riêng phép cộng trên bản sao. Ngắt job ngay sau khi gửi rồi chạy lại trên bản sao: mỗi nhóm vẫn chỉ nhận một tin trong tuần.</p>
   <p><b>Cần sẵn:</b> hồ sơ quyền gửi tin của bot tại nhóm oc_demo và với người nhận ou_demo cho phép gửi trong ví dụ này. Kiểm lại trước khi gửi. Nếu chỉ thấy tên nhóm thì chưa đủ căn cứ bật lịch.</p>
   <p><b>Thư mục:</b> <code>{đường dẫn tuyệt đối của repo hay worktree}</code></p>
   <p><b>Worker:</b> không, coordinator tự làm.</p>

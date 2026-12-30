@@ -43,6 +43,13 @@ quay lại được. **Gỡ khi:** nền tảng có cơ chế duyệt và chạy
   - hình khi có thứ để thấy (storyboard, bảng dữ liệu mẫu, mockup, sơ đồ luồng);
   - cuối trang, phần cho agent, gập sẵn: thiết kế, file, lệnh, thư mục, cách kiểm kỹ thuật, thứ cần sẵn
     và kết quả kiểm hôm nay, worker và model.
+- **Cơ sở thiết kế** (code, job, luồng dữ liệu): đọc tài liệu của repo, rồi pstack trong thư mục
+  `node "$HOME/.claude/scripts/pstack-path.cjs"` in ra: playbook trùng loại việc (`skills/poteto-mode/playbooks/`)
+  và principle có `description` khớp lựa chọn đang cân (`skills/principle-*/SKILL.md`). Phần cho agent ghi
+  playbook sẽ theo và từng `principle → lựa chọn nó quyết`; không có thì ghi không. Chỉ lấy cách làm kỹ thuật:
+  giao việc, model, review, PR theo skill này; trái `CLAUDE.md` hay quy định của repo thì pstack nhường. Không nạp
+  `poteto-mode/SKILL.md`, không chạy `setup-pstack`. Máy chưa có pstack thì báo user, không tự cài. User chọn
+  pstack làm cơ sở thiết kế vì không phải SWE; chỉ gỡ khi user nói rõ.
 - Trước khi trình, rà hết đường từ bước đầu tới lúc dọn xong, như thể user vắng mặt ngay sau khi duyệt. Chỗ nào
   sẽ phải dừng để xin quyền, nhờ user thao tác hay đổi cách làm thì khảo sát luôn và ghi vào plan. Hay sót nhất:
   merge và deploy, cổng duyệt ở repo kế tiếp, token có đủ quyền không, máy sẽ chạy có kết nối được không, nguồn dự
