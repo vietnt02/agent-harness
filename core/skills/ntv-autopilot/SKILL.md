@@ -1,6 +1,6 @@
 ---
 name: ntv-autopilot
-description: "Quy trình cho một khối việc cần chốt phạm vi (từ hai phần thay đổi riêng trở lên trong repo, hoặc ảnh hưởng tới thứ người khác đang dùng mà user chưa nói rõ): plan, duyệt, chạy, giao worker, review, ship, báo cáo. Nạp trước khi viết plan, trước thay đổi đầu tiên của khối như vậy, trước khi giao worker Orca hay giao review, hoặc khi user gõ /ntv-autopilot. Việc nhỏ hơn mà user giao rõ thì làm luôn (CLAUDE.md § Lời chốt và câu hỏi); hỏi đáp chỉ đọc vẫn kiểm căn cứ và tính khả thi theo luật lõi, không cần plan."
+description: "Quy trình cho một khối việc cần plan, dù user đã bảo làm (nhiều thay đổi, kể cả chung một PR; việc làm gián đoạn hệ thống đang chạy hay khó lùi, như nâng phiên bản, migration, đổi quyền): plan, duyệt, chạy, giao worker, review, ship, báo cáo. Nạp trước khi viết plan, trước thay đổi đầu tiên của khối như vậy, trước khi giao worker Orca hay giao review, khi khảo sát xong mà user bảo làm, hoặc khi user gõ /ntv-autopilot. Một thay đổi nhỏ, lùi được bằng một bước, user đã giao rõ thì làm luôn (CLAUDE.md § Lời chốt và câu hỏi); hỏi đáp chỉ đọc vẫn kiểm căn cứ và tính khả thi theo luật lõi, không cần plan."
 ---
 
 # /ntv-autopilot
@@ -43,8 +43,12 @@ quay lại được. **Gỡ khi:** nền tảng có cơ chế duyệt và chạy
   - hình khi có thứ để thấy (storyboard, bảng dữ liệu mẫu, mockup, sơ đồ luồng);
   - cuối trang, phần cho agent, gập sẵn: thiết kế, file, lệnh, thư mục, cách kiểm kỹ thuật, thứ cần sẵn
     và kết quả kiểm hôm nay, worker và model.
-- Trước khi trình, đi ngược từ từng kết quả tới nguồn, quyền, khả năng đáp ứng và hạn cuối. Tìm tình huống
-  các dẫn chứng đều đúng mà kế hoạch vẫn thất bại. Kiểm ngay phần đọc được trong quyền và ngân sách.
+- Trước khi trình, đi thử cả đường từ bước đầu tới lúc dọn xong, coi như user vắng mặt ngay sau khi duyệt. Chỗ nào
+  sẽ phải dừng để xin quyền, nhờ user thao tác hay đổi cách làm thì khảo sát ngay và đưa vào plan: merge, deploy,
+  cổng duyệt ở repo kế tiếp, token và quyền của nó, kết nối từ đúng máy sẽ chạy, nguồn dự phòng, đường lui, dọn dẹp.
+  Lời duyệt plan bao luôn các quyền và phương án dự phòng đã nêu.
+- Kiểm cả nguồn, khả năng đáp ứng và hạn cuối của từng kết quả. Tìm tình huống các dẫn chứng đều đúng mà kế hoạch
+  vẫn thất bại. Kiểm ngay phần đọc được trong quyền và ngân sách.
   Thử bước chưa thể xác minh qua đọc nếu được phép, cô lập, dọn được, miễn phí và không chạm ai.
 - Nếu thiếu điều kiện làm phương án bất khả thi, tìm phương án khác trước khi xin duyệt. Nếu chỉ biết lúc chạy,
   nêu tín hiệu cần kiểm, nhánh thay thế đã dự trù và điểm dừng trước tác động. Chỉ hỏi điều user phải quyết.

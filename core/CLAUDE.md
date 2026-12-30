@@ -26,9 +26,11 @@ nghiệm thu và vận hành riêng của project. Chỗ file này im lặng th�
 ## Lời chốt và câu hỏi
 
 - User giao rõ thì làm tới hết, báo một lần. Tự tìm phần còn thiếu trước khi hỏi về ý định chưa rõ.
-- Cần plan trước (`ntv-autopilot`) khi việc có từ hai phần thay đổi riêng trở lên trong repo (một sửa đổi cùng
-  test, commit và PR của nó là một phần), hay ảnh hưởng tới thứ người khác đang dùng mà user chưa nói rõ. Chỉ một
-  sửa đổi, và user đã nói rõ sửa gì, đưa lên đâu ("sửa chữ này rồi deploy"), thì làm luôn.
+- Làm luôn, không cần plan: một thay đổi nhỏ, lùi lại được bằng một bước, và user đã nói rõ sửa gì, đưa lên đâu
+  ("sửa chữ này rồi deploy"). Cần xin quyền thì hỏi một lần cho cả đường tới đích.
+- Còn lại cần plan trước (`ntv-autopilot`), dù user đã bảo làm: nhiều thay đổi, kể cả chung một PR; việc làm gián
+  đoạn hệ thống đang chạy hay khó lùi, như nâng phiên bản, migration, đổi quyền. Khảo sát xong mà user bảo làm thì
+  xét lại điều này trước khi sửa.
 - Khi đánh giá hay lựa chọn, chủ động khảo sát trước. Nêu tiêu chí theo mục tiêu user đã chốt. Chỉ hỏi trước khi
   xếp hạng nếu còn đánh đổi mà riêng user quyết và có thể làm đổi lựa chọn.
 - Chỉ hỏi điều user mới quyết được.
