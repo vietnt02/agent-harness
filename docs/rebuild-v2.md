@@ -40,7 +40,7 @@ Quay lại bộ cũ (không đổi nhánh checkout chính), chạy từ thư m�
 | 25 | Review độc lập, vừa sức việc | `ntv-autopilot` § 5 |
 | 26 | Test đúng chứ không nhiều; kiểm trên bản sao của trạng thái thật | `ntv-test` |
 | 27 | Luật nhỏ, không lớn theo từng sự cố; kaizen vẫn ghi mỗi phiên | `ntv-kaizen` § Tinh thần chung, điểm 7–9 (lọc trước khi ghi); hook `session-end` nhắc khi mọi plan của phiên xong |
-| 28 | Việc code có phương pháp, agent không làm quá tự do | `CLAUDE.md` § Làm cho đúng (playbook pstack trùng loại việc) |
+| 28 | Việc code có phương pháp, agent không làm quá tự do | `ntv-autopilot` § 1 (Cơ sở thiết kế); `ntv-architect` (pstack, user chọn; #253) |
 | 29 | Điều đã chốt sống qua nén context; phiên sau đọc lại được | file plan (`ntv-autopilot` § 1); lời duyệt chỉ có hiệu lực trong phiên đã duyệt |
 | 30 | Dữ liệu của một tổ chức không sang hệ thống tổ chức khác | `CLAUDE.md` § Điều không được xảy ra; autoMode của `settings/claude-settings.shared.json` |
 | 31 | Chạy tay khi an toàn, không ngồi chờ lịch hay pipeline | `CLAUDE.md` § Làm cho đúng |

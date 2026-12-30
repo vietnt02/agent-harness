@@ -24,6 +24,7 @@ Lỗi ngoài việc được giao: `ask` coordinator, làm tiếp phần không 
 
 Lệnh test của repo: <lệnh, file:dòng nơi repo ghi nó>
 Docs của repo phải đọc: <AGENTS.md, docs/ liên quan>
+Cơ sở thiết kế: <đường dẫn, trên máy worker chạy, của playbook và principle pstack phải đọc; trái spec thì theo spec> | không áp dụng
 Tài khoản: <lệnh gh/glab/git kèm đúng tài khoản, nếu repo không dùng tài khoản mặc định của shell>
 ```
 
