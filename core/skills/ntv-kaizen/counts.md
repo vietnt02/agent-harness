@@ -8,7 +8,7 @@ Mỗi dòng một kiểu lỗi; phiên áp kaizen cộng số từ các file kai
 | Kiểu lỗi | Số lần |
 |---|---|
 | Kết luận, đề xuất hay thiết kế khi chưa đọc nguồn hoặc chưa đo ở đúng nơi | 26 |
-| Hook nhắc hay báo sai với việc đã làm, đã duyệt | 8 |
+| Hook nhắc hay báo sai với việc đã làm, đã duyệt | 7 |
 | Làm khác hay đổi lại điều user đã chốt | 3 |
 | Làm thêm thứ user không nhờ | 3 |
 | Tiêu quá mức user đã duyệt, chỉ báo sau | 1 |

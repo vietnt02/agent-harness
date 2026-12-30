@@ -21,9 +21,8 @@ quay lại được. **Gỡ khi:** nền tảng có cơ chế duyệt và chạy
     từng tác động;
   - với lệnh Airflow hoặc Docker qua SSH thuộc diện `tier-c-guard`, thêm `data-command` vào chính bước C
     có nội dung hiển thị. Ghi đúng lệnh sẽ chạy (mã hoá HTML, không secret), cho xem lệnh trong phần kỹ thuật
-    trước khi duyệt. Khi user hỏi xen, hook chỉ cho qua lệnh trùng nguyên văn với plan, nên ghi sẵn cả lệnh thử lại
-    và lệnh dự phòng. Không thêm vào plan đã duyệt để vượt chặn. Nếu không thể ghi lệnh an toàn, để trống và nêu
-    giới hạn trước khi trình.
+    trước khi duyệt. Khi user hỏi xen, hook chỉ dùng ngoại lệ của plan cho đúng lệnh đó. Không thêm vào plan
+    đã duyệt để vượt chặn. Nếu không thể ghi lệnh an toàn, để trống và nêu giới hạn trước khi trình.
   - force push: `data-force-push="<nhánh>"`;
   - tin sẽ gửi: `<blockquote data-send="<ID hoặc địa chỉ nhận chính xác>">` chữ nguyên văn sẽ gửi.
 - **Phần user đọc**: soạn theo nội dung của việc và theo kết quả, để đọc một lần là quyết được; không
